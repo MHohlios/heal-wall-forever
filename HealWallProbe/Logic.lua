@@ -79,7 +79,7 @@ ns.TESTS = {
 
   { id = "roles_assigned", kind = "auto", keeps = "yes",
     question = "UnitGroupRolesAssigned returns roles in a Forever group" },
-  { id = "roles_sort", kind = "auto", keeps = "yes",
+  { id = "roles_sort", kind = "auto", keeps = "no",
     question = "A header with groupBy=ASSIGNEDROLE puts tanks, then healers, first" },
 
   { id = "renew_mine", kind = "auto", question = "My Renew passes the HELPFUL|PLAYER filter with its time left" },

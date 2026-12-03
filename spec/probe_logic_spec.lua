@@ -41,11 +41,15 @@ describe("HealWallProbe", function()
     it("keeps a roles 'yes' when a later group has no roles", function()
       ns.Record(db, "roles_assigned", "yes", { roles = "TANK,NONE" }, 100)
       ns.Record(db, "roles_assigned", "no", { roles = "NONE,NONE" }, 200)
-      ns.Record(db, "roles_sort", "yes", { shownOrder = "TANK,NONE" }, 100)
-      ns.Record(db, "roles_sort", "no", { shownOrder = "NONE,TANK" }, 200)
 
       assert.equal("yes", db.results.roles_assigned.result)
-      assert.equal("yes", db.results.roles_sort.result)
+    end)
+
+    it("keeps a role-sort failure when a later group happens to show in order", function()
+      ns.Record(db, "roles_sort", "no", { shownOrder = "HEALER,TANK" }, 100)
+      ns.Record(db, "roles_sort", "yes", { shownOrder = "HEALER,DAMAGER" }, 200)
+
+      assert.equal("no", db.results.roles_sort.result)
     end)
 
     it("drops the oldest log entries past the limit", function()

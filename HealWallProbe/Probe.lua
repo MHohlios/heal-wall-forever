@@ -205,9 +205,7 @@ end
 
 -- An initializeFrame function that gives each aura button its parts
 local function IconBuilder(bar, size, parts)
-  local buttonCount = 0
   return function(button)
-    buttonCount = buttonCount + 1
     local ok, err = pcall(function()
       button:SetSize(size, size)
       local icon = button:CreateTexture(nil, "ARTWORK")
@@ -238,7 +236,7 @@ local function IconBuilder(bar, size, parts)
         cure:SetPoint("TOPLEFT", button, "TOPLEFT", -1, 1)
         button:SetDispelTypeText(cure, { customDispelTextMap = CURE_LABELS })
       end
-      if parts.spellName and buttonCount == 1 then
+      if parts.spellName then
         local name = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         name:SetPoint("BOTTOM", bar, "BOTTOM", 0, 2)
         button:SetSpellName(name)
@@ -322,7 +320,11 @@ local function AddAuraContainers(bar)
     candidates = { includeSpellIDs = pom }, parts = { tag = "M" } })
   -- Right end: curable debuffs, newest layout as Milestone 3 plans, with tooltips left on
   AddContainer(bar, { key = "debuffs", filter = "HARMFUL|RAID", point = "TOPRIGHT", x = -2, y = -2, growLeft = true,
-    count = 3, parts = { duration = true, dispel = true, spellName = true, mouse = true } })
+    count = 3, parts = { duration = true, dispel = true, mouse = true } })
+  -- The first curable debuff's name. The container pools its buttons and shows whichever
+  -- it acquires, so every button carries the name and only one is ever shown; its icon is 1px.
+  AddContainer(bar, { key = "debuffName", filter = "HARMFUL|RAID", point = "BOTTOM", x = 0, y = 0, size = 1,
+    parts = { spellName = true } })
   -- Below the bar: curable crowd control, and curable boss or role debuffs
   AddContainer(bar, { key = "crowdControl", filter = "HARMFUL|RAID|CROWD_CONTROL", point = "BOTTOMLEFT",
     x = 20, y = -(SMALL_ICON + 2), size = SMALL_ICON, count = 3, parts = {} })

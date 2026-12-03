@@ -75,7 +75,7 @@ Every test has an entry in `HealWallProbeDB.results`: `pending` until it runs, t
 | `cc_row`, `boss_row` | Checklist |
 | `cc_boss_flags` | Each curable debuff seen, with its crowd-control and boss/role flags |
 | `campfire` | `/hwprobe camp` |
-| `roles_assigned`, `roles_sort` | On joining or changing a group. A `yes` stays even if a later group has no roles |
+| `roles_assigned`, `roles_sort` | On joining or changing a group. A `roles_assigned` `yes` stays even if a later group has no roles; a `roles_sort` `no` stays even if a later group happens to show in order |
 | `renew_mine` | My Renew seen out of combat: passes `HELPFUL\|PLAYER`, with time left |
 | `renew_shown` | Checklist |
 
