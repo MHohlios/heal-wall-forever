@@ -61,9 +61,9 @@ local function Refresh(bar)
   if not unit then return end
   bar.classFile = select(2, UnitClass(unit))
   bar.showsMana = ns.ShowsManaBar(bar.classFile)
-  -- Secret on addon-restricted maps; the bar then fades like any other
+  -- Secret on addon-restricted maps, where the bar keeps what it last knew for this unit
   local isPlayer = UnitIsUnit(unit, "player")
-  bar.isPlayer = not issecretvalue(isPlayer) and isPlayer
+  if not issecretvalue(isPlayer) then bar.isPlayer = isPlayer end
   LayOutBars(bar)
   bar.Name:SetText(UnitName(unit))
   UpdateHealth(bar)
@@ -90,6 +90,7 @@ end
 local function OnAttributeChanged(bar, name, unit)
   if name ~= "unit" or unit == bar.unit then return end
   bar.unit = unit
+  bar.isPlayer = nil   -- what the last unit was says nothing about this one
   bar:UnregisterAllEvents()
   if not unit then return end
   for _, event in ipairs(UNIT_EVENTS) do bar:RegisterUnitEvent(event, unit) end
