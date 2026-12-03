@@ -26,7 +26,7 @@ A small stack of test bars, one for you and one for each party member, with
 |---|---|
 | Left, tagged `R` | My Renew, with time left |
 | Left, tagged `ID` | Weakened Soul, matched by spell ID |
-| Left, tagged `T` | Weakened Soul, matched by traits (no dispel type, 15 s or less, mine, not boss/role) |
+| Left, tagged `T` | Weakened Soul, matched by traits (no Magic, Curse, Disease, Poison, Bleed or Enrage type, 15 s or less, mine, not boss/role) |
 | Top middle, large | Anyone's Prayer of Mending, with charges; flashes when it appears on a bar |
 | Top middle, small `M` | Prayer of Mending that counts as mine |
 | Right end | Up to 3 debuffs I can cure (`HARMFUL\|RAID`), with type border, cure label (`5` disease, `S5` magic) and time left; the first one's name at the bottom of the bar |
@@ -57,11 +57,12 @@ still pending.
 ## The tests
 
 Automatic tests log themselves out of combat, when the game lets addons read aura details.
-Results are `yes`, `no` or `observed` (evidence only, for a person to judge).
+Every test has an entry in `HealWallProbeDB.results`: `pending` until it runs, then `yes`,
+`no` or `observed` (evidence only, for a person to judge).
 
 | Test | How it is answered |
 |---|---|
-| `containers_built` | At login; any error from building the aura containers is in the evidence |
+| `containers_built` | `yes` at login if every container built; turns `no` if any container or aura button fails, even later when its first aura arrives, with the errors in the evidence |
 | `auras_secret_in_combat` | First aura change on you in combat: can the addon read it? |
 | `pom_shown`, `pom_charges`, `pom_jump_pulse`, `pom_mine_icon` | Checklist |
 | `pom_mine_after_jump` | A Prayer of Mending with fewer than 5 charges seen out of combat: is it still marked mine? |

@@ -43,9 +43,12 @@ describe("HealWallProbe", function()
     end)
   end)
 
-  it("keeps results saved from an earlier session", function()
-    local saved = { results = { campfire = { result = "observed" } } }
-    assert.equal("observed", ns.InitDB(saved).results.campfire.result)
+  it("keeps results saved from an earlier session and marks every other test pending", function()
+    local saved = ns.InitDB({ results = { campfire = { result = "observed" } } })
+    assert.equal("observed", saved.results.campfire.result)
+    for _, test in ipairs(ns.TESTS) do
+      if test.id ~= "campfire" then assert.equal("pending", saved.results[test.id].result) end
+    end
   end)
 
   it("lists the tests still without a result", function()
@@ -81,8 +84,11 @@ describe("HealWallProbe", function()
       assert.is_true(ns.MatchesWeakenedSoulTraits(Aura()))
     end)
 
-    it("rejects a debuff with a dispel type", function()
-      assert.is_false(ns.MatchesWeakenedSoulTraits(Aura({ dispelName = "Magic" })))
+    it("rejects every dispel type the trait container excludes, including Bleed and Enrage", function()
+      for dispelType in pairs(ns.WEAKENED_SOUL_EXCLUDED_DISPEL_TYPES) do
+        assert.is_false(ns.MatchesWeakenedSoulTraits(Aura({ dispelName = dispelType })), dispelType)
+      end
+      assert.is_true(ns.WEAKENED_SOUL_EXCLUDED_DISPEL_TYPES.Bleed)
     end)
 
     it("rejects a longer or permanent debuff", function()
@@ -120,6 +126,13 @@ describe("HealWallProbe", function()
     assert.equal("renew", ns.SignalForCast(25315))
     assert.equal("shield", ns.SignalForCast(10901))
     assert.is_nil(ns.SignalForCast(2061))
+  end)
+
+  it("names the signal an aura raises, whoever cast it", function()
+    assert.equal("pom", ns.SignalForAura(ns.SPELL.PRAYER_OF_MENDING_BUFF))
+    assert.equal("shield", ns.SignalForAura(ns.SPELL.WEAKENED_SOUL))
+    assert.equal("renew", ns.SignalForAura(139))
+    assert.is_nil(ns.SignalForAura(2061))
   end)
 
   it("journals each debuff once by spell ID and counts sightings", function()

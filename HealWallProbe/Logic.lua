@@ -21,6 +21,10 @@ end
 
 -- The trait match decided for Weakened Soul when its spell ID can't be filtered
 ns.WEAKENED_SOUL_MAX_DURATION = 15
+-- Shared by the trait container and the logged match, so the two always agree
+ns.WEAKENED_SOUL_EXCLUDED_DISPEL_TYPES = {
+  Magic = true, Curse = true, Disease = true, Poison = true, Bleed = true, Enrage = true,
+}
 
 -- kind "auto": the probe records the answer itself. kind "visual": the human answers
 -- in the after-combat checklist. signal: which fight activity makes a visual test
@@ -85,13 +89,19 @@ for _, test in ipairs(ns.TESTS) do ns.TEST_BY_ID[test.id] = test end
 local RESULTS = { yes = true, no = true, observed = true }
 ns.LOG_LIMIT = 400
 
--- The saved table, or a new one, with its result, log and debuff journal tables
+ns.PENDING = "pending"
+
+-- The saved table, or a new one, with its result, log and debuff journal tables.
+-- Every catalog test without a result gets a pending entry, so the saved file lists them all.
 function ns.InitDB(saved)
   saved = saved or {}
   saved.version = saved.version or 1
   saved.results = saved.results or {}
   saved.log = saved.log or {}
   saved.debuffs = saved.debuffs or {}
+  for _, test in ipairs(ns.TESTS) do
+    saved.results[test.id] = saved.results[test.id] or { test = test.id, result = ns.PENDING, question = test.question }
+  end
   return saved
 end
 
@@ -112,11 +122,11 @@ function ns.Record(db, testId, result, evidence, now, note)
   db.results[testId] = entry
 end
 
--- Tests in catalog order that have no result yet
+-- Tests in catalog order that are still pending
 function ns.PendingTests(db)
   local pending = {}
   for _, test in ipairs(ns.TESTS) do
-    if not db.results[test.id] then pending[#pending + 1] = test end
+    if db.results[test.id].result == ns.PENDING then pending[#pending + 1] = test end
   end
   return pending
 end
@@ -138,14 +148,21 @@ function ns.SignalForCast(spellId)
   if ns.SHIELD_IDS[spellId] then return "shield" end
 end
 
+-- Which signal, if any, an aura seen in a fight raises, whoever cast it
+function ns.SignalForAura(spellId)
+  if spellId == ns.SPELL.PRAYER_OF_MENDING_BUFF then return "pom" end
+  if ns.RENEW_IDS[spellId] then return "renew" end
+  if spellId == ns.SPELL.WEAKENED_SOUL or ns.SHIELD_IDS[spellId] then return "shield" end
+end
+
 function ns.IsBossOrRoleAura(aura)
   return (aura.isBossAura or aura.isTankRoleAura or aura.isHealerRoleAura or aura.isDPSRoleAura) and true or false
 end
 
--- HealBot-style Weakened Soul match: no dispel type, a timed duration of 15 seconds
--- or less, cast by me, and not a boss or role debuff
+-- HealBot-style Weakened Soul match: none of the excluded dispel types, a timed
+-- duration of 15 seconds or less, cast by me, and not a boss or role debuff
 function ns.MatchesWeakenedSoulTraits(aura)
-  return aura.dispelName == nil
+  return not ns.WEAKENED_SOUL_EXCLUDED_DISPEL_TYPES[aura.dispelName or ""]
     and aura.duration ~= nil and aura.duration > 0 and aura.duration <= ns.WEAKENED_SOUL_MAX_DURATION
     and aura.isFromPlayerOrPlayerPet == true
     and not ns.IsBossOrRoleAura(aura)
