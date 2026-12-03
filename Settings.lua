@@ -34,7 +34,7 @@ local function CreateScaleSlider(panel, anchor)
   slider:SetValueStep(SCALE_STEP)
   slider:SetScript("OnValueChanged", function(_, value)
     label:SetText(ScaleText(value))
-    if value ~= HealWallDB.scale then ns.SetScale(value) end
+    ns.SetScale(value)   -- even an unchanged value, to replace a change waiting for combat to end
   end)
 
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
