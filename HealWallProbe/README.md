@@ -62,11 +62,11 @@ Every test has an entry in `HealWallProbeDB.results`: `pending` until it runs, t
 
 | Test | How it is answered |
 |---|---|
-| `containers_built` | `yes` at login if every container built; turns `no` if any container or aura button fails, even later when its first aura arrives, with the errors in the evidence |
+| `containers_built` | `yes` at login if every container built; turns `no` if any container or aura button fails, even later when its first aura arrives, with the errors in the evidence. A `no` stays in later sessions |
 | `auras_secret_in_combat` | First aura change on you in combat: can the addon read it? |
 | `pom_shown`, `pom_charges`, `pom_jump_pulse`, `pom_mine_icon` | Checklist |
 | `pom_mine_after_jump` | A Prayer of Mending with fewer than 5 charges seen out of combat: is it still marked mine? |
-| `ws_never_secret` | At login, from the game's secrecy level for Weakened Soul |
+| `ws_never_secret` | At login, from the game's secrecy level for Weakened Soul; `observed` if the game won't say |
 | `ws_exact_shown`, `ws_trait_shown`, `ws_trait_wrong` | Checklist |
 | `ws_trait_match`, `ws_other_priest` | Weakened Soul seen out of combat, mine or another Priest's: does the trait match catch it? |
 | `ws_trait_false_match` | Any other debuff the trait match catches; stays pending if none is ever seen |
@@ -75,7 +75,7 @@ Every test has an entry in `HealWallProbeDB.results`: `pending` until it runs, t
 | `cc_row`, `boss_row` | Checklist |
 | `cc_boss_flags` | Each curable debuff seen, with its crowd-control and boss/role flags |
 | `campfire` | `/hwprobe camp` |
-| `roles_assigned`, `roles_sort` | On joining or changing a group |
+| `roles_assigned`, `roles_sort` | On joining or changing a group. A `yes` stays even if a later group has no roles |
 | `renew_mine` | My Renew seen out of combat: passes `HELPFUL\|PLAYER`, with time left |
 | `renew_shown` | Checklist |
 

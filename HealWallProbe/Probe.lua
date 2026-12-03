@@ -77,6 +77,23 @@ local function ReadAura(unit, index, filter)
   return aura
 end
 
+-- Calls fn for each readable aura, skipping secret or unreadable ones without
+-- stopping. Returns true if any aura was skipped.
+local function ForEachAura(unit, filter, fn)
+  local skipped = false
+  for index = 1, MAX_AURAS do
+    local aura, secret = ReadAura(unit, index, filter)
+    if aura then
+      fn(aura)
+    elseif secret then
+      skipped = true
+    else
+      break
+    end
+  end
+  return skipped
+end
+
 -- Whether the aura passes a filter string; nil when the game won't say
 local function Passes(unit, aura, filter)
   local ok, filteredOut = pcall(C_UnitAuras.IsAuraFilteredOutByInstanceID, unit, aura.auraInstanceID, filter)
@@ -101,9 +118,7 @@ local function Evidence(unit, aura)
 end
 
 local function ScanHarmful(unit)
-  for index = 1, MAX_AURAS do
-    local aura = ReadAura(unit, index, "HARMFUL")
-    if not aura then return end
+  ForEachAura(unit, "HARMFUL", function(aura)
     local evidence = Evidence(unit, aura)
     evidence.raidPass = Passes(unit, aura, "HARMFUL|RAID")
     evidence.crowdControlPass = Passes(unit, aura, "HARMFUL|CROWD_CONTROL")
@@ -126,15 +141,13 @@ local function ScanHarmful(unit)
     if curable or evidence.raidPass then
       RecordOnce(key .. ":flags", "cc_boss_flags", "observed", evidence)
     end
-  end
+  end)
 end
 
 local lastPrayerOfMendingCast
 
 local function ScanHelpful(unit)
-  for index = 1, MAX_AURAS do
-    local aura = ReadAura(unit, index, "HELPFUL")
-    if not aura then return end
+  ForEachAura(unit, "HELPFUL", function(aura)
     local key = unit .. ":" .. aura.auraInstanceID
 
     if aura.spellId == ns.SPELL.PRAYER_OF_MENDING_BUFF
@@ -152,7 +165,7 @@ local function ScanHelpful(unit)
       local ok = evidence.playerFilterPass and evidence.secondsLeft and evidence.secondsLeft > 0
       RecordOnce(key, "renew_mine", ok and "yes" or "no", evidence)
     end
-  end
+  end)
 end
 
 local function ScanUnit(unit)
@@ -459,17 +472,16 @@ local function SnapshotPlayerAuras()
     return
   end
   local auras = {}
+  local skipped = false
   for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
-    for index = 1, MAX_AURAS do
-      local aura = ReadAura("player", index, filter)
-      if not aura then break end
+    skipped = ForEachAura("player", filter, function(aura)
       local evidence = Evidence("player", aura)
       evidence.harmful = filter == "HARMFUL"
       evidence.permanent = aura.duration == 0
       auras[#auras + 1] = evidence
-    end
+    end) or skipped
   end
-  ns.Record(db, "campfire", "observed", { auras = auras }, Now())
+  ns.Record(db, "campfire", "observed", { auras = auras, skippedUnreadable = skipped }, Now())
   print(("HealWallProbe: recorded %d auras on you for the campfire test."):format(#auras))
 end
 
@@ -498,7 +510,9 @@ end
 function handlers.PLAYER_LOGIN()
   UpdateCureTypes()
   local secrecy = SecrecyOf(ns.SPELL.WEAKENED_SOUL)
-  RecordOnce("ws-secrecy", "ws_never_secret", secrecy == "NeverSecret" and "yes" or "no", { secrecy = secrecy })
+  local known = secrecy ~= "unavailable" and secrecy ~= "unreadable"
+  local result = not known and "observed" or (secrecy == "NeverSecret" and "yes" or "no")
+  RecordOnce("ws-secrecy", "ws_never_secret", result, { secrecy = secrecy })
   Build()
 end
 
@@ -522,12 +536,7 @@ function handlers.PLAYER_REGEN_DISABLED()
   fight = { signals = {} }
   for _, unit in ipairs(UNITS) do
     for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
-      for index = 1, MAX_AURAS do
-        local aura, secret = ReadAura(unit, index, filter)
-        if secret then fight.signals.unknown = true end
-        if not aura then break end
-        NoteAuraSignal(aura)
-      end
+      if ForEachAura(unit, filter, NoteAuraSignal) then fight.signals.unknown = true end
     end
   end
 end

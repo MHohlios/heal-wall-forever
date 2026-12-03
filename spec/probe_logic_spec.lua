@@ -22,12 +22,30 @@ describe("HealWallProbe", function()
       assert.equal(2, #db.log)
     end)
 
-    it("keeps a 'no' for an aggregate test when a later observation says 'yes'", function()
+    it("keeps a dispellable-filter 'no' when a later observation says 'yes'", function()
       ns.Record(db, "raid_only_dispellable", "no", { spellId = 1 }, 100)
       ns.Record(db, "raid_only_dispellable", "yes", { spellId = 2 }, 200)
 
       assert.equal(100, db.results.raid_only_dispellable.at)
       assert.equal(2, #db.log)
+    end)
+
+    it("keeps a container build failure when a later session builds cleanly", function()
+      ns.Record(db, "containers_built", "no", { errors = { "pom: boom" } }, 100)
+      local nextSession = ns.InitDB(db)
+      ns.Record(nextSession, "containers_built", "yes", { errors = {} }, 200)
+
+      assert.same({ "pom: boom" }, nextSession.results.containers_built.evidence.errors)
+    end)
+
+    it("keeps a roles 'yes' when a later group has no roles", function()
+      ns.Record(db, "roles_assigned", "yes", { roles = "TANK,NONE" }, 100)
+      ns.Record(db, "roles_assigned", "no", { roles = "NONE,NONE" }, 200)
+      ns.Record(db, "roles_sort", "yes", { shownOrder = "TANK,NONE" }, 100)
+      ns.Record(db, "roles_sort", "no", { shownOrder = "NONE,TANK" }, 200)
+
+      assert.equal("yes", db.results.roles_assigned.result)
+      assert.equal("yes", db.results.roles_sort.result)
     end)
 
     it("drops the oldest log entries past the limit", function()

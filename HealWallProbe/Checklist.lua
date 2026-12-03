@@ -15,6 +15,12 @@ local function Answer(row, result)
   local note = row.note:GetText()
   ns.Record(ns.db, row.test.id, result, { source = "checklist" }, time(), note ~= "" and note or nil)
   row.status:SetText(result)
+  row.answer, row.savedNote = result, note
+end
+
+-- A note typed after answering is saved when the note box loses focus (Enter does that too)
+local function SaveLateNote(row)
+  if row.answer and row.note:GetText() ~= row.savedNote then Answer(row, row.answer) end
 end
 
 local function CreateRow(index)
@@ -41,6 +47,7 @@ local function CreateRow(index)
   row.note:SetAutoFocus(false)
   row.note:SetScript("OnEnterPressed", row.note.ClearFocus)
   row.note:SetScript("OnEscapePressed", row.note.ClearFocus)
+  row.note:HookScript("OnEditFocusLost", function() SaveLateNote(row) end)
 
   row.status = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   row.status:SetPoint("LEFT", row, "LEFT", 616, 0)
@@ -81,6 +88,7 @@ function ns.ShowChecklist(tests)
     rows[index] = row
     row.test = test
     row.question:SetText(test.question)
+    row.answer = nil
     row.note:SetText("")
     row.status:SetText(AnswerText(test))
     row:Show()

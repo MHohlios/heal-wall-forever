@@ -28,9 +28,11 @@ ns.WEAKENED_SOUL_EXCLUDED_DISPEL_TYPES = {
 
 -- kind "auto": the probe records the answer itself. kind "visual": the human answers
 -- in the after-combat checklist. signal: which fight activity makes a visual test
--- worth asking about. aggregate: one "no" stands even if later observations say "yes".
+-- worth asking about. keeps: once this result is saved, later different results are
+-- only logged, so one counterexample (or one success) stands across sessions.
 ns.TESTS = {
-  { id = "containers_built", kind = "auto", question = "Every aura container was built without an error" },
+  { id = "containers_built", kind = "auto", keeps = "no",
+    question = "Every aura container was built without an error" },
   { id = "auras_secret_in_combat", kind = "auto", question = "Aura details are hidden from addons in combat" },
 
   { id = "pom_shown", kind = "visual", signal = "pom",
@@ -64,7 +66,7 @@ ns.TESTS = {
   { id = "spell_name", kind = "visual", signal = "debuff", question = "The first debuff's name showed on the bar" },
   { id = "raid_only_visual", kind = "visual", signal = "debuff",
     question = "The debuff icons on the right were only ones I could cure" },
-  { id = "raid_only_dispellable", kind = "auto", aggregate = true,
+  { id = "raid_only_dispellable", kind = "auto", keeps = "no",
     question = "HARMFUL|RAID passes exactly the debuffs I can cure" },
 
   { id = "cc_row", kind = "visual", signal = "debuff",
@@ -75,8 +77,10 @@ ns.TESTS = {
 
   { id = "campfire", kind = "auto", question = "The campfire rest debuff's dispel type, duration and spell ID" },
 
-  { id = "roles_assigned", kind = "auto", question = "UnitGroupRolesAssigned returns roles in a Forever group" },
-  { id = "roles_sort", kind = "auto", question = "A header with groupBy=ASSIGNEDROLE puts tanks, then healers, first" },
+  { id = "roles_assigned", kind = "auto", keeps = "yes",
+    question = "UnitGroupRolesAssigned returns roles in a Forever group" },
+  { id = "roles_sort", kind = "auto", keeps = "yes",
+    question = "A header with groupBy=ASSIGNEDROLE puts tanks, then healers, first" },
 
   { id = "renew_mine", kind = "auto", question = "My Renew passes the HELPFUL|PLAYER filter with its time left" },
   { id = "renew_shown", kind = "visual", signal = "renew",
@@ -106,7 +110,7 @@ function ns.InitDB(saved)
 end
 
 -- Saves a test's latest result and appends it to the log, dropping the oldest
--- entries past LOG_LIMIT. For an aggregate test, a "no" is kept until a later "no".
+-- entries past LOG_LIMIT. A test's kept result is never replaced by a different one.
 function ns.Record(db, testId, result, evidence, now, note)
   local test = ns.TEST_BY_ID[testId]
   assert(test, "unknown test " .. tostring(testId))
@@ -118,7 +122,7 @@ function ns.Record(db, testId, result, evidence, now, note)
   while #log > ns.LOG_LIMIT do table.remove(log, 1) end
 
   local previous = db.results[testId]
-  if test.aggregate and previous and previous.result == "no" and result ~= "no" then return end
+  if test.keeps and previous.result == test.keeps and result ~= test.keeps then return end
   db.results[testId] = entry
 end
 
