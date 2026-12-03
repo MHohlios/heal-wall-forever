@@ -15,3 +15,18 @@ read_globals = {
 }
 
 files["spec/"] = { std = "+busted" }
+
+-- HealWallProbe, the throwaway Milestone 0 test addon
+files["HealWallProbe/"] = {
+  globals = {
+    "HealWallProbeDB",        -- SavedVariables
+    "SLASH_HWPROBE1",
+    "SlashCmdList",
+  },
+  read_globals = {
+    "AnchorUtil", "C_Secrets", "C_Timer", "C_UnitAuras", "Enum", "GetNumSubgroupMembers", "GetTime",
+    "InCombatLockdown", "IsInGroup", "IsSpellKnown", "RegisterUnitWatch", "UIParent", "UISpecialFrames",
+    "UnitClass", "UnitExists", "UnitGroupRolesAssigned", "UnitHealth", "UnitHealthMax",
+    "issecretvalue", "time", "tinsert",
+  },
+}
