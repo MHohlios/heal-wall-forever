@@ -3,8 +3,47 @@
 A small click-healing addon for World of Warcraft: Forever. It aims to need almost no setup
 and to ask for attention only when the healer can do something.
 
-**Status:** planning. There is no addon code yet. See [PRD.md](PRD.md) for the requirements
-and milestones.
+**Status:** an empty addon that loads and creates its saved tables. Nothing is shown in
+game yet. See [PRD.md](PRD.md) for the requirements and milestones.
+
+## Install
+
+Link this repo into the game's AddOns folder so edits here load in game:
+
+```sh
+ln -s "$PWD" "/Applications/World of Warcraft/_forever_/Interface/AddOns/HealWall"
+```
+
+Saved data lives in `WTF/Account/<account>/SavedVariables/HealWall.lua` (account-wide) and
+`WTF/Account/<account>/<realm>/<character>/SavedVariables/HealWall.lua` (per character),
+and is not tracked here.
+
+## Development
+
+The checks run outside the game. Nix provides Lua 5.1 (the game's version), luacheck
+and busted:
+
+```sh
+nix develop --command make check
+```
+
+With direnv, `direnv allow` once and then run `make check` directly. `make lint` and
+`make test` run each half alone. `make package-check` lists the files a release would
+package.
+
+- `.luacheckrc` lists the WoW globals the addon uses; add new ones there.
+- `spec/` holds the busted tests. `spec/helpers/addon.lua` stubs just enough WoW API to
+  load every file in `HealWall.toc`, in order, and returns the addon's namespace.
+- The tests cover logic only. The in-game check is still the real test for each change.
+
+## Releasing
+
+Releases are made in the GitHub UI. Draft a new release with a new tag on `main`, write
+the release notes for players and publish. The release workflow then builds the addon and
+uploads it to CurseForge, which shows the release's text as the file's changelog. It needs
+the CurseForge API token as the `CF_API_KEY` repository secret.
+
+TODO: `## X-Curse-Project-ID:` is added to `HealWall.toc` once the CurseForge project exists.
 
 ## License
 

@@ -29,9 +29,9 @@ asks for attention when there is something the healer can do.
 | F2 | The health bar is filled with the player's class color. |
 | F3 | Each bar is 90% health and 10% mana by height. |
 | F4 | Characters that don't use mana get a full-height health bar. |
-| F5 | Tanks are at the top, then healers, then everyone else. |
+| F5 | Tanks first within each party group, then healers, then everyone else. |
 | F6 | Out-of-range players fade. Dead and offline players are clearly marked. |
-| F7 | The frame can be dragged and locked. It has one size setting. |
+| F7 | The frame can be dragged and locked. It has one size setting, a scale slider. |
 
 F4 and F6 were added while drafting, not requested.
 
@@ -196,8 +196,8 @@ Other rules to design around:
 |---|---|---|
 | 0 | **Aura test addon.** Throwaway code that answers the test items above | Each one has a yes or no from a real fight, and the campfire debuff is identified |
 | 1 | **Frames.** F1 to F7 | Usable as a group display in a dungeon |
-| 2 | **Click healing.** C1 to C7 | My Priest heals a dungeon with HealBot disabled |
-| 3 | **Dispels and Priest auras.** D1 to D8 and A1 to A4, adjusted for what Milestone 0 found | A dungeon with magic and disease debuffs goes well, and I can follow Prayer of Mending |
+| 2 | **Click healing.** C1 to C7 and D8 | My Priest heals a dungeon with HealBot disabled |
+| 3 | **Dispels and Priest auras.** D1 to D7 and A1 to A4, adjusted for what Milestone 0 found | A dungeon with magic and disease debuffs goes well, and I can follow Prayer of Mending |
 | Later | **40-player raids** with a focus group | Designed after version 1 has been used in real groups |
 
 Milestone 0 comes first because dispels are the riskiest part and the main reason to
@@ -225,3 +225,16 @@ build this.
 | December 3, 2026 | Version 1 shows Renew, Weakened Soul and Prayer of Mending. |
 | December 3, 2026 | Version 1 targets 5 to 10 players. 40-player raids with a focus group come later. |
 | December 3, 2026 | The addon is named HealWall. |
+| December 3, 2026 | Milestone 0 and Milestone 1 are built in parallel. Milestone 3 waits for Milestone 0's results. |
+| December 3, 2026 | Milestone 0 is a separate throwaway addon, HealWallProbe, in its own folder. It writes its results to its own SavedVariables and is deleted when Milestone 3 lands. |
+| December 3, 2026 | The probe draws a test bar with the real aura APIs and logs every test it can run by itself. After combat it shows a Yes/No checklist, with an optional note, for the tests that need eyes. |
+| December 3, 2026 | Frames have one column of 5 per party group, in role order inside each column, so one secure group header per party group. F5 means tanks first within each group. |
+| December 3, 2026 | I hover a bar and click. The action dropdown starts with Target and Menu, then my spells. The rank dropdown starts with Latest rank. |
+| December 3, 2026 | A new character gets a starter set from the spells it knows, all on Latest rank: Left heal, Right Renew, Shift + Left Shield, Button 5 disease cure, Shift + Button 5 Dispel Magic, Ctrl + Left Target, Ctrl + Right Menu. |
+| December 3, 2026 | The bindings screen has a tab for each modifier (Plain, Shift, Ctrl, Alt), each listing the five buttons. It opens from Esc > Options > AddOns > HealWall and with `/healwall`. |
+| December 3, 2026 | Each bar shows up to 3 curable debuff icons, newest first, on its right end. Renew and Weakened Soul sit on the left end, and Prayer of Mending has its own spot. |
+| December 3, 2026 | If Forever's crowd-control and boss flags are unreliable, version 1 ships the Quiet level only and D7 moves to later. HealWall doesn't guess what counts as serious. |
+| December 3, 2026 | If Weakened Soul can't be filtered by spell ID, HealWall uses HealBot's trait match and accepts its gaps. |
+| December 3, 2026 | If a Prayer of Mending that has jumped no longer counts as mine, HealWall shows any Prayer of Mending. |
+| December 3, 2026 | The CurseForge release setup copies MarketWall's. |
+| December 3, 2026 | Each piece of work opens its own pull request into main after review, and I merge it. There is no feature branch. |
