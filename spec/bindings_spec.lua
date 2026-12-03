@@ -116,13 +116,22 @@ end)
 describe("the cure warning", function()
   local book = Book({ { "Cure Disease", "", 528 }, { "Abolish Disease", "", 552 }, { "Dispel Magic", "Rank 1", 527 } })
 
-  it("is quiet when every known cure's debuff type has a click", function()
+  it("is quiet when every known cure has a click", function()
     local bindings = {
       ["5"] = { action = "spell", spell = "Abolish Disease" },
+      ["alt-5"] = { action = "spell", spell = "Cure Disease" },
       ["shift-5"] = { action = "spell", spell = "Dispel Magic", rank = 1 },
     }
     assert.same({}, ns.UncoveredCures(book, bindings))
     assert.equal("", ns.UncoveredCuresWarning({}))
+  end)
+
+  it("names Cure Disease even when Abolish Disease has a click", function()
+    local bindings = {
+      ["5"] = { action = "spell", spell = "Abolish Disease" },
+      ["shift-5"] = { action = "spell", spell = "Dispel Magic", rank = 1 },
+    }
+    assert.same({ "Cure Disease" }, ns.UncoveredCures(book, bindings))
   end)
 
   it("names each known cure with no click", function()

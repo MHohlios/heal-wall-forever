@@ -24,13 +24,8 @@ ns.MODIFIERS = {
   { prefix = "alt-", label = "Alt" },
 }
 
--- Cures by the debuff type they remove. A type counts as covered when any of its cures
--- has a click, so binding Abolish Disease covers Cure Disease too.
-local CURES = {
-  Disease = { "Abolish Disease", "Cure Disease" },
-  Magic = { "Dispel Magic" },
-}
-local CURE_TYPES = { "Disease", "Magic" }
+-- The cures the D8 warning checks, in the order it names them
+local CURES = { "Abolish Disease", "Cure Disease", "Dispel Magic" }
 
 -- Each click's first known spell, in order of preference
 local STARTER_SPELLS = {
@@ -110,7 +105,7 @@ function ns.EnsureBindings(charDB, book)
   return charDB.bindings
 end
 
--- Known cures, in a fixed order, whose debuff type no click cures
+-- Known cures, in a fixed order, that no click casts
 function ns.UncoveredCures(book, bindings)
   local bound = {}
   for _, binding in pairs(bindings) do
@@ -118,15 +113,8 @@ function ns.UncoveredCures(book, bindings)
   end
 
   local uncovered = {}
-  for _, debuffType in ipairs(CURE_TYPES) do
-    local known, covered = {}, false
-    for _, cure in ipairs(CURES[debuffType]) do
-      if book.ranks[cure] then known[#known + 1] = cure end
-      if bound[cure] then covered = true end
-    end
-    if not covered then
-      for _, cure in ipairs(known) do uncovered[#uncovered + 1] = cure end
-    end
+  for _, cure in ipairs(CURES) do
+    if book.ranks[cure] and not bound[cure] then uncovered[#uncovered + 1] = cure end
   end
   return uncovered
 end
