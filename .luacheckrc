@@ -15,7 +15,7 @@ globals = {
 read_globals = {
   "CreateFrame", "InCombatLockdown", "Settings", "UIParent", "Enum", "RAID_CLASS_COLORS",
   "UnitClass", "UnitName", "UnitIsUnit", "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax",
-  "UnitIsConnected", "UnitIsDead", "UnitIsGhost", "UnitInRange",
+  "UnitIsConnected", "UnitIsDead", "UnitIsGhost", "UnitInRange", "issecretvalue",
 }
 
 files["spec/"] = { std = "+busted" }

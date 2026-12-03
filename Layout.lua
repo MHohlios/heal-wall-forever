@@ -17,7 +17,6 @@ function ns.ShowsManaBar(classFile)
   return not CLASSES_WITHOUT_MANA[classFile]
 end
 
--- Health and mana bar heights: 90/10 by height, or all health without mana.
 function ns.BarHeights(barHeight, showsMana)
   if not showsMana then return barHeight, 0 end
   local manaHeight = math.floor(barHeight * MANA_SHARE + 0.5)

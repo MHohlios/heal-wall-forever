@@ -31,7 +31,7 @@ local function CreateHandle()
     if not InCombatLockdown() then root:StartMoving() end
   end)
   handle:SetScript("OnDragStop", function()
-    if not InCombatLockdown() then SavePosition() end
+    ns.WhenOutOfCombat("position", SavePosition)
   end)
 
   local background = handle:CreateTexture(nil, "BACKGROUND")

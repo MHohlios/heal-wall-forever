@@ -49,7 +49,6 @@ local function UpdateRange(bar)
   end
 end
 
--- Health and mana heights follow the class: Warriors and Rogues get all health
 local function LayOutBars(bar)
   local healthHeight, manaHeight = ns.BarHeights(ns.BAR_HEIGHT, bar.showsMana)
   bar.Health:SetHeight(healthHeight)
@@ -62,7 +61,9 @@ local function Refresh(bar)
   if not unit then return end
   bar.classFile = select(2, UnitClass(unit))
   bar.showsMana = ns.ShowsManaBar(bar.classFile)
-  bar.isPlayer = UnitIsUnit(unit, "player")
+  -- Secret on addon-restricted maps; the bar then fades like any other
+  local isPlayer = UnitIsUnit(unit, "player")
+  bar.isPlayer = not issecretvalue(isPlayer) and isPlayer
   LayOutBars(bar)
   bar.Name:SetText(UnitName(unit))
   UpdateHealth(bar)
