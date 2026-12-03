@@ -3,8 +3,11 @@
 A small click-healing addon for World of Warcraft: Forever. It aims to need almost no setup
 and to ask for attention only when the healer can do something.
 
-**Status:** an empty addon that loads and creates its saved tables. Nothing is shown in
-game yet. See [PRD.md](PRD.md) for the requirements and milestones.
+**Status:** Milestone 1, the group display. One bar per group member, in one column per
+party group with tanks first, then healers. Clicking a bar targets that player; click
+healing comes in Milestone 2. `/healwall` opens its settings (lock and scale), which also
+live in Esc > Options > AddOns > HealWall. See [PRD.md](PRD.md) for the requirements and
+milestones.
 
 ## Install
 

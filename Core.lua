@@ -1,8 +1,9 @@
--- HealWall: namespace and saved tables
+-- HealWall: namespace, saved tables and the after-combat queue
 local ADDON, ns = ...
 HealWall = ns
 
-ns.ACCOUNT_DEFAULTS = { version = 1 }
+-- x and y place the display's top-left corner, measured from the screen's bottom-left
+ns.ACCOUNT_DEFAULTS = { version = 1, locked = false, scale = 1, x = 40, y = 600 }
 ns.CHARACTER_DEFAULTS = { version = 1 }
 
 -- The saved table, or a new one, with each missing key filled from defaults.
@@ -15,11 +16,38 @@ function ns.ApplyDefaults(saved, defaults)
   return saved
 end
 
+-- Secure frames can't change in combat. Runs fn now, or once combat ends; a later call
+-- with the same key replaces an earlier one still waiting.
+local waiting = {}
+function ns.WhenOutOfCombat(key, fn)
+  if InCombatLockdown() then
+    waiting[key] = fn
+  else
+    fn()
+  end
+end
+
+local function RunWaiting()
+  for key, fn in pairs(waiting) do
+    waiting[key] = nil
+    fn()
+  end
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
-frame:SetScript("OnEvent", function(self, _, name)
-  if name ~= ADDON then return end
-  HealWallDB = ns.ApplyDefaults(HealWallDB, ns.ACCOUNT_DEFAULTS)
-  HealWallCharDB = ns.ApplyDefaults(HealWallCharDB, ns.CHARACTER_DEFAULTS)
-  self:UnregisterEvent("ADDON_LOADED")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:SetScript("OnEvent", function(self, event, name)
+  if event == "ADDON_LOADED" then
+    if name ~= ADDON then return end
+    HealWallDB = ns.ApplyDefaults(HealWallDB, ns.ACCOUNT_DEFAULTS)
+    HealWallCharDB = ns.ApplyDefaults(HealWallCharDB, ns.CHARACTER_DEFAULTS)
+    self:UnregisterEvent("ADDON_LOADED")
+  elseif event == "PLAYER_LOGIN" then
+    ns.WhenOutOfCombat("build", ns.CreateDisplay)
+    ns.CreateSettingsPanel()
+  else
+    RunWaiting()
+  end
 end)
