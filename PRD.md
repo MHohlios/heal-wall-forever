@@ -1,0 +1,227 @@
+# HealWall: product requirements
+
+A small click-healing addon for World of Warcraft: Forever (client 1.60.1).
+
+**Status:** draft, December 3, 2026. Nothing is built yet.
+
+## Why
+
+HealBot works, but it is far too complicated to configure, and it treats unimportant
+debuffs as urgent. In one instance, a campfire rest debuff was flagged as something to
+cure, which made it hard to heal.
+
+HealWall does much less. It is built for one player, works with almost no setup, and only
+asks for attention when there is something the healer can do.
+
+## Principles
+
+1. **Actionable or invisible.** If I can't cure it, I don't see it.
+2. **Opinionated over configurable.** A setting has to earn its place.
+3. **Informed choice.** HealWall says what a debuff is. I decide whether to dispel it.
+
+## Requirements: version 1
+
+### Frames
+
+| ID | Requirement |
+|---|---|
+| F1 | One bar per group member, including me, for solo, party and raids of up to 10. |
+| F2 | The health bar is filled with the player's class color. |
+| F3 | Each bar is 90% health and 10% mana by height. |
+| F4 | Characters that don't use mana get a full-height health bar. |
+| F5 | Tanks are at the top, then healers, then everyone else. |
+| F6 | Out-of-range players fade. Dead and offline players are clearly marked. |
+| F7 | The frame can be dragged and locked. It has one size setting. |
+
+F4 and F6 were added while drafting, not requested.
+
+Larger raids still show everyone, in extra columns, but that layout isn't tuned until the
+40-player work described below.
+
+F5 uses the group's assigned roles. If nobody has set roles, the game's normal order is
+used. Pinning a tank by hand is a later item.
+
+### Click healing
+
+| ID | Requirement |
+|---|---|
+| C1 | Clicking a player's bar casts on that player without changing my target. |
+| C2 | Left, Right, Middle, Button 4 and Button 5 work, each plain or with Shift, Ctrl or Alt. |
+| C3 | Each binding is a spell dropdown and a rank dropdown. |
+| C4 | The rank dropdown starts with **Latest rank**, the default, then lists known ranks from highest to lowest. |
+| C5 | **Latest rank** moves up when I train a new rank. A chosen rank never changes. |
+| C6 | Bindings are saved per character. |
+| C7 | Binding changes made in combat apply when combat ends, and HealWall says so. |
+
+The bindings screen is one list:
+
+| Click | Spell | Rank |
+|---|---|---|
+| Left | Power Word: Shield | Latest rank |
+| Shift + Left | Flash Heal | Rank 3 |
+| Button 5 | Abolish Disease | Latest rank |
+| Shift + Button 5 | Dispel Magic | Latest rank |
+
+### Priest auras
+
+| ID | Requirement |
+|---|---|
+| A1 | **Renew:** small icon with time left, for my own Renew. |
+| A2 | **Weakened Soul:** small icon with time left, so I know when I can shield again. |
+| A3 | **Prayer of Mending:** a larger icon in its own fixed spot, with charges left. It pulses when it lands on someone new, so I can see who it jumped to. |
+| A4 | Each aura always sits in the same place on the bar, away from the dispel icons. |
+
+The list is fixed for Priests. Other healing classes get their own short list when I play
+one.
+
+### Dispels
+
+See the next section for the design.
+
+| ID | Requirement |
+|---|---|
+| D1 | Show only debuffs my character can cure now. A Priest never sees curses. |
+| D2 | Learning a new cure turns on its debuff type automatically. |
+| D3 | Each shown debuff has an icon, a border colored by type, and its time left. |
+| D4 | Hovering over the icon shows the game's tooltip, including in combat. |
+| D5 | Clicking on the icon still casts on the player beneath it. |
+| D6 | Rest, campfire and similar debuffs never raise an alert. |
+| D7 | Serious debuffs look clearly different from minor ones. |
+| D8 | The bindings screen warns me if I know a cure but have no click for it. |
+
+## Dispel design
+
+### The constraint
+
+Forever hides debuff details from addons in combat. An addon can ask the game to draw
+debuffs that match a filter, but it can't read what was drawn.
+
+**A general "ignore this debuff" list can't work in combat.** Blizzard's code refuses to
+filter friendly players' debuffs by spell ID, except for spells it marks as never secret.
+The stated reason is to stop addons from giving exact encounter instructions.
+
+So HealWall filters by the *kind* of debuff and helps me judge the rest quickly.
+
+### Two levels
+
+| Level | Which debuffs | What I see |
+|---|---|---|
+| **Quiet** | Any debuff I can cure | Small icon with a type-colored border. The bar keeps its class color. |
+| **Loud** | Debuffs I can cure that are also crowd control, or that the game flags as boss or role debuffs | The bar's edge lights up in the type color and pulses once. No sound. |
+
+Quiet is the important half of the HealBot fix: a minor debuff never hides the health bar.
+
+### Reading it at a glance
+
+- **Cure label.** The icon shows the click that cures it, such as `5` for disease or `S5`
+  for magic. The game can print custom text for each dispel type.
+- **Debuff name.** The first debuff's name can appear in small text on the bar, so I often
+  won't need to hover. The game can fill this in too.
+- **Tooltip.** Hover over the icon for the full description.
+
+### Keeping out the campfire
+
+1. Uncurable debuffs are never shown. If the campfire debuff has no dispel type, this
+   alone fixes it.
+2. Permanent and very long debuffs are hidden. The starting limit is 10 minutes.
+3. Spell IDs the game does allow filtering on go in a short built-in ignore list.
+
+I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
+
+### Ideas to test, not promises
+
+- **`AddBlockedAura`.** An undocumented function that may hide a single debuff instance.
+- **Debuff journal.** Out of combat, details may be readable. HealWall could record what it
+  sees, which would help tune the long-debuff limit and the built-in ignore list.
+
+## Future: 40-player raids with a focus group
+
+Not in version 1, but the frames should be built so this can be added.
+
+- **Focus panel:** full-size bars for the players I'm responsible for, with all the
+  dispel and aura detail.
+- **Rest of the raid:** compact bars beside it. They are still clickable and still show
+  dispels, so I can help elsewhere.
+- **Focus picker:** one dropdown with My group, Group 1 to 8, or Tanks.
+
+Blizzard's secure group header can already filter by raid group and by role, so the panels
+can be separate headers with different filters. The focus can only change out of combat.
+
+## Not in version 1
+
+- Alert sounds. The game can play a sound when a named debuff lands, so this is possible
+  later.
+- Raids of more than 10 as a tuned layout
+- Skins, profiles, import and export, or minimap button
+- Custom bar colors, fonts or textures
+- Buff reminders, such as missing Fortitude
+- Enemy, target, focus or pet frames
+- Automatic choice of spell or target
+- Sorting by health, since health values are hidden in combat
+
+**Later, if missed:** incoming heals, shield amounts, missing Fortitude, hand-pinned tanks.
+
+## Feasibility
+
+| Need | Evidence | Confidence |
+|---|---|---|
+| Class-colored health, mana bar | Other installed addons pass hidden values straight to status bars | High |
+| Click casting with ranks | HealBot binds names such as `Flash Heal(Rank 3)` | High |
+| Tanks first | Blizzard's secure group header supports `groupBy = "ASSIGNEDROLE"` | High, if roles are set |
+| Only debuffs I can cure | Blizzard documents `HARMFUL\|RAID` as harmful auras the player can dispel. HealBot filters by dispel type | High |
+| Renew and Prayer of Mending | Blizzard's source always allows spell ID filters for buffs on group members | High |
+| Prayer of Mending jumps | `AddAuraShownAnimation` and `SetApplicationCount` exist. Whether a jumped buff still counts as mine is unknown | Medium: test it |
+| Weakened Soul | It is a debuff, so the spell ID block applies unless the game marks it never secret. HealBot's fallback matches its traits: no dispel type, 15 seconds or less, cast by me, not a boss or role debuff | Medium: test it |
+| Tooltip in combat | `tooltipHideInCombat` defaults to false in Blizzard's source | Medium: test it |
+| Click through the icon | Aura buttons always propagate input. HealBot turns their mouse handling off | Medium: test it |
+| Custom cure label and debuff name | `SetDispelTypeText` and `SetSpellName` exist in Blizzard's source | Medium: test it |
+| Loud level | `CROWD_CONTROL` and `isBossOrRoleAura` filters exist. How well Forever's debuffs are flagged is unknown | Low: test it |
+| Ignore a debuff by name in combat | Blocked for friendly units, except never-secret spells | Not possible in general |
+
+The Blizzard source checked is the `forever` branch of `Gethe/wow-ui-source` at 1.60.1
+(71139), the same build as the installed client. The spell ID rule is
+`CanApplyIdentityCandidateFilters` in `Blizzard_AuraContainerUtil.lua`.
+
+Other rules to design around:
+
+- The Weakened Soul fallback would miss one caused by another Priest's shield, and could
+  match a different debuff with the same traits.
+- Click bindings and secure frames can't change in combat.
+- HealBot's notes say that creating or enabling an aura container in combat is a hard
+  error. HealWall builds them all beforehand.
+
+## Milestones
+
+| # | Deliverable | Done when |
+|---|---|---|
+| 0 | **Aura test addon.** Throwaway code that answers the test items above | Each one has a yes or no from a real fight, and the campfire debuff is identified |
+| 1 | **Frames.** F1 to F7 | Usable as a group display in a dungeon |
+| 2 | **Click healing.** C1 to C7 | My Priest heals a dungeon with HealBot disabled |
+| 3 | **Dispels and Priest auras.** D1 to D8 and A1 to A4, adjusted for what Milestone 0 found | A dungeon with magic and disease debuffs goes well, and I can follow Prayer of Mending |
+| Later | **40-player raids** with a focus group | Designed after version 1 has been used in real groups |
+
+Milestone 0 comes first because dispels are the riskiest part and the main reason to
+build this.
+
+## Success
+
+- A new healer character is set up in under two minutes.
+- Every alert in a dungeon is something I could have cured.
+- The campfire never shows up.
+- I stop using HealBot.
+
+## Technical approach
+
+- Plain Lua with no libraries, like MarketWall.
+- Lives in `~/dev/personal/heal-wall-forever`, linked into the game's `AddOns` folder.
+- Original code. HealBot and others are references for how the game behaves, not sources
+  to copy from.
+
+## Decisions
+
+| Date | Decision |
+|---|---|
+| December 3, 2026 | No alert sounds in version 1. |
+| December 3, 2026 | Version 1 shows Renew, Weakened Soul and Prayer of Mending. |
+| December 3, 2026 | Version 1 targets 5 to 10 players. 40-player raids with a focus group come later. |
+| December 3, 2026 | The addon is named HealWall. |
