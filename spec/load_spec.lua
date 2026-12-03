@@ -66,6 +66,19 @@ describe("logging in", function()
     assert.equal(9473, FirstBar():GetAttribute("spell1"))
   end)
 
+  it("rereads rank text that loads after login", function()
+    LogIn()
+    addon.spells[1][2], addon.spells[2][2] = "", ""
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Flash Heal", rank = 2 })
+    fire("SPELLS_CHANGED")
+    assert.same({}, _G.HealWall.ChoosableRanks(_G.HealWall.Spellbook(), "Flash Heal"))
+
+    addon.spells[1][2], addon.spells[2][2] = "Rank 1", "Rank 2"
+    fire("SPELL_TEXT_UPDATE")
+    assert.same({ 2, 1 }, _G.HealWall.ChoosableRanks(_G.HealWall.Spellbook(), "Flash Heal"))
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+  end)
+
   it("applies a change made in combat when combat ends, and says so once", function()
     LogIn()
     addon.inCombat = true

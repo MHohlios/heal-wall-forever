@@ -57,6 +57,7 @@ function ns.CreateSettingsPanel()
   panel:SetScript("OnShow", function()
     lock:SetChecked(HealWallDB.locked)
     scale:SetValue(HealWallDB.scale)
+    ns.RefreshBindingsScreen()
   end)
 
   category = Settings.RegisterCanvasLayoutCategory(panel, "HealWall")

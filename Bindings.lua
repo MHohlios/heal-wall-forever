@@ -45,7 +45,8 @@ function ns.NewSpellbook()
 end
 
 -- Adds one known spell rank. subName is the spellbook's "Rank 3"; when it holds no
--- number, ranks count up in the order the spellbook lists them, lowest first.
+-- number, because the spell has no ranks or its text isn't loaded yet, ranks count up
+-- in the order the spellbook lists them, lowest first.
 function ns.AddKnownSpell(book, name, subName, spellID)
   local ranks = book.ranks[name]
   if not ranks then
@@ -53,9 +54,19 @@ function ns.AddKnownSpell(book, name, subName, spellID)
     book.ranks[name] = ranks
     book.names[#book.names + 1] = name
   end
-  local rank = tonumber(subName:match("%d+")) or #ranks + 1
-  ranks[#ranks + 1] = { rank = rank, spellID = spellID }
+  local rankFromText = tonumber(subName:match("%d+"))
+  ranks[#ranks + 1] = { rank = rankFromText or #ranks + 1, spellID = spellID, hasRankText = rankFromText ~= nil }
   table.sort(ranks, function(a, b) return a.rank > b.rank end)
+end
+
+-- The ranks the rank dropdown offers after Latest rank: only those named by the
+-- spellbook, so a spell with no ranks, such as Cure Disease, offers none
+function ns.ChoosableRanks(book, spell)
+  local choosable = {}
+  for _, known in ipairs(book.ranks[spell] or {}) do
+    if known.hasRankText then choosable[#choosable + 1] = known.rank end
+  end
+  return choosable
 end
 
 -- The spell ID a spell binding casts, or nil when that spell or rank isn't known

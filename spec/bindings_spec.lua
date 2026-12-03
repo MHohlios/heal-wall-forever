@@ -26,7 +26,17 @@ describe("rank resolution", function()
 
   it("counts ranks in spellbook order when the rank text isn't loaded", function()
     local book = Book({ { "Renew", "", 139 }, { "Renew", "", 6074 } })
-    assert.same({ rank = 2, spellID = 6074 }, book.ranks.Renew[1])
+    assert.equal(6074, ns.ResolveSpellID(book, { action = "spell", spell = "Renew" }))
+  end)
+
+  it("offers only ranks the spellbook names, highest first", function()
+    local book = Book({
+      { "Renew", "Rank 1", 139 }, { "Renew", "Rank 2", 6074 },
+      { "Cure Disease", "", 528 },
+    })
+    assert.same({ 2, 1 }, ns.ChoosableRanks(book, "Renew"))
+    assert.same({}, ns.ChoosableRanks(book, "Cure Disease"))
+    assert.same({}, ns.ChoosableRanks(book, "Flash Heal"))
   end)
 
   it("casts the highest known rank for Latest rank, and moves up after training", function()

@@ -87,8 +87,8 @@ local function SetUpRankMenu(row)
       Refresh()
     end
     root:CreateRadio("Latest rank", IsSelected, Select, LATEST_RANK)
-    for _, known in ipairs(ns.Spellbook().ranks[binding.spell] or {}) do
-      root:CreateRadio("Rank " .. known.rank, IsSelected, Select, known.rank)
+    for _, rank in ipairs(ns.ChoosableRanks(ns.Spellbook(), binding.spell)) do
+      root:CreateRadio("Rank " .. rank, IsSelected, Select, rank)
     end
   end)
 end
@@ -170,6 +170,4 @@ function ns.CreateBindingsScreen(panel, anchor)
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   note:SetPoint("TOPLEFT", rowAnchor, "BOTTOMLEFT", 0, -12)
   note:SetText("Changes made in combat apply when combat ends.")
-
-  panel:HookScript("OnShow", Refresh)
 end

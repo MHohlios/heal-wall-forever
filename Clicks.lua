@@ -51,7 +51,7 @@ end
 
 -- Rereads the spellbook, so Latest rank follows newly trained ranks, and fills in the
 -- starter set on a character's first load
-function ns.LoadBindings()
+local function LoadBindings()
   ReadSpellbook()
   ns.EnsureBindings(HealWallCharDB, book)
   ns.WhenOutOfCombat("bindings", ApplyToAll)
@@ -69,13 +69,14 @@ function ns.SetBinding(click, binding)
 end
 
 -- Called once at login, before the bars are built. Learning a spell or rank fires
--- SPELLS_CHANGED.
+-- SPELLS_CHANGED; SPELL_TEXT_UPDATE brings rank text that wasn't loaded yet.
 function ns.SetUpClicks()
-  ns.LoadBindings()
+  LoadBindings()
   local frame = CreateFrame("Frame")
   frame:RegisterEvent("SPELLS_CHANGED")
+  frame:RegisterEvent("SPELL_TEXT_UPDATE")
   frame:SetScript("OnEvent", function()
-    ns.LoadBindings()
+    LoadBindings()
     ns.RefreshBindingsScreen()
   end)
 end
