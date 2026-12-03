@@ -1,0 +1,148 @@
+-- HealWall: the pure decisions behind click bindings.
+--
+-- A click is a modifier prefix and a button suffix, as secure buttons name their
+-- attributes: "1" is Left, "shift-5" is Shift + Button 5. A binding is
+-- { action = "target" }, { action = "menu" } or { action = "spell", spell = name, rank = n },
+-- where a nil rank means Latest rank. A click with no binding does nothing.
+--
+-- The spellbook is the character's known helpful spells: book.names in spellbook order,
+-- and book.ranks[name], each { rank = n, spellID = id }, highest rank first.
+local _, ns = ...
+
+ns.BUTTONS = {
+  { suffix = "1", label = "Left" },
+  { suffix = "2", label = "Right" },
+  { suffix = "3", label = "Middle" },
+  { suffix = "4", label = "Button 4" },
+  { suffix = "5", label = "Button 5" },
+}
+
+ns.MODIFIERS = {
+  { prefix = "", label = "Plain" },
+  { prefix = "shift-", label = "Shift" },
+  { prefix = "ctrl-", label = "Ctrl" },
+  { prefix = "alt-", label = "Alt" },
+}
+
+-- Cures by the debuff type they remove. A type counts as covered when any of its cures
+-- has a click, so binding Abolish Disease covers Cure Disease too.
+local CURES = {
+  Disease = { "Abolish Disease", "Cure Disease" },
+  Magic = { "Dispel Magic" },
+}
+local CURE_TYPES = { "Disease", "Magic" }
+
+-- Each click's first known spell, in order of preference
+local STARTER_SPELLS = {
+  ["1"] = { "Flash Heal", "Heal", "Lesser Heal" },
+  ["2"] = { "Renew" },
+  ["shift-1"] = { "Power Word: Shield" },
+  ["5"] = { "Abolish Disease", "Cure Disease" },
+  ["shift-5"] = { "Dispel Magic" },
+}
+local STARTER_ACTIONS = {
+  ["ctrl-1"] = "target",
+  ["ctrl-2"] = "menu",
+}
+
+function ns.NewSpellbook()
+  return { names = {}, ranks = {} }
+end
+
+-- Adds one known spell rank. subName is the spellbook's "Rank 3"; when it holds no
+-- number, ranks count up in the order the spellbook lists them, lowest first.
+function ns.AddKnownSpell(book, name, subName, spellID)
+  local ranks = book.ranks[name]
+  if not ranks then
+    ranks = {}
+    book.ranks[name] = ranks
+    book.names[#book.names + 1] = name
+  end
+  local rank = tonumber(subName:match("%d+")) or #ranks + 1
+  ranks[#ranks + 1] = { rank = rank, spellID = spellID }
+  table.sort(ranks, function(a, b) return a.rank > b.rank end)
+end
+
+-- The spell ID a spell binding casts, or nil when that spell or rank isn't known
+function ns.ResolveSpellID(book, binding)
+  local ranks = book.ranks[binding.spell]
+  if not ranks then return nil end
+  if not binding.rank then return ranks[1].spellID end
+  for _, known in ipairs(ranks) do
+    if known.rank == binding.rank then return known.spellID end
+  end
+  return nil
+end
+
+-- The secure "type" attribute and, for a spell, the spell ID, or nil for a click that
+-- does nothing
+function ns.ClickAction(book, binding)
+  if not binding then return nil end
+  if binding.action == "target" then return "target" end
+  if binding.action == "menu" then return "togglemenu" end
+  local spellID = ns.ResolveSpellID(book, binding)
+  if spellID then return "spell", spellID end
+  return nil
+end
+
+function ns.StarterBindings(book)
+  local bindings = {}
+  for click, action in pairs(STARTER_ACTIONS) do
+    bindings[click] = { action = action }
+  end
+  for click, choices in pairs(STARTER_SPELLS) do
+    for _, spell in ipairs(choices) do
+      if book.ranks[spell] then
+        bindings[click] = { action = "spell", spell = spell }
+        break
+      end
+    end
+  end
+  return bindings
+end
+
+-- A character's first load fills in the starter set, once the spellbook has been read.
+-- Saved bindings, even an empty set, are kept.
+function ns.EnsureBindings(charDB, book)
+  if charDB.bindings == nil and #book.names > 0 then
+    charDB.bindings = ns.StarterBindings(book)
+  end
+  return charDB.bindings
+end
+
+-- Known cures, in a fixed order, whose debuff type no click cures
+function ns.UncoveredCures(book, bindings)
+  local bound = {}
+  for _, binding in pairs(bindings) do
+    if binding.spell then bound[binding.spell] = true end
+  end
+
+  local uncovered = {}
+  for _, debuffType in ipairs(CURE_TYPES) do
+    local known, covered = {}, false
+    for _, cure in ipairs(CURES[debuffType]) do
+      if book.ranks[cure] then known[#known + 1] = cure end
+      if bound[cure] then covered = true end
+    end
+    if not covered then
+      for _, cure in ipairs(known) do uncovered[#uncovered + 1] = cure end
+    end
+  end
+  return uncovered
+end
+
+-- The D8 warning naming the cures UncoveredCures found, or "" when there are none
+function ns.UncoveredCuresWarning(cures)
+  if #cures == 0 then return "" end
+  local pronoun = #cures == 1 and "it" or "them"
+  return "You know " .. table.concat(cures, " and ") .. " but no click casts " .. pronoun .. "."
+end
+
+-- How many of a modifier's five clicks are bound
+function ns.CountBound(bindings, prefix)
+  local count = 0
+  for _, button in ipairs(ns.BUTTONS) do
+    if bindings[prefix .. button.suffix] then count = count + 1 end
+  end
+  return count
+end

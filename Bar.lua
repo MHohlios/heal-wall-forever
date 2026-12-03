@@ -133,7 +133,7 @@ end
 -- plain frame, so fading for range never touches the protected button.
 function ns.SetUpBar(bar)
   bar:RegisterForClicks("AnyUp")
-  bar:SetAttribute("*type1", "target")
+  ns.AddClickBar(bar)
 
   local content = CreateFrame("Frame", nil, bar)
   content:SetAllPoints()

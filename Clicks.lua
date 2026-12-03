@@ -1,0 +1,81 @@
+-- HealWall: reads the spellbook and sets each bar's secure click attributes from the
+-- character's bindings. The bar's "unit" attribute makes every click cast on that
+-- player without changing the target.
+local _, ns = ...
+
+local bars = {}
+local book = ns.NewSpellbook()
+local waitingNoticeShown = false
+
+local function ReadSpellbook()
+  book = ns.NewSpellbook()
+  local bank = Enum.SpellBookSpellBank.Player
+  for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+    local lineInfo = C_SpellBook.GetSpellBookSkillLineInfo(line)
+    for slot = lineInfo.itemIndexOffset + 1, lineInfo.itemIndexOffset + lineInfo.numSpellBookItems do
+      local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
+      if item.itemType == Enum.SpellBookItemType.Spell and not item.isPassive
+          and C_Spell.IsSpellHelpful(item.spellID) then
+        ns.AddKnownSpell(book, item.name, item.subName, item.spellID)
+      end
+    end
+  end
+end
+
+local function ApplyTo(bar)
+  local bindings = HealWallCharDB.bindings or {}
+  for _, modifier in ipairs(ns.MODIFIERS) do
+    for _, button in ipairs(ns.BUTTONS) do
+      local click = modifier.prefix .. button.suffix
+      local actionType, spellID = ns.ClickAction(book, bindings[click])
+      bar:SetAttribute(modifier.prefix .. "type" .. button.suffix, actionType)
+      bar:SetAttribute(modifier.prefix .. "spell" .. button.suffix, spellID)
+    end
+  end
+end
+
+local function ApplyToAll()
+  waitingNoticeShown = false
+  for _, bar in ipairs(bars) do ApplyTo(bar) end
+end
+
+-- Called once per bar as it is built, out of combat
+function ns.AddClickBar(bar)
+  bars[#bars + 1] = bar
+  ApplyTo(bar)
+end
+
+function ns.Spellbook()
+  return book
+end
+
+-- Rereads the spellbook, so Latest rank follows newly trained ranks, and fills in the
+-- starter set on a character's first load
+function ns.LoadBindings()
+  ReadSpellbook()
+  ns.EnsureBindings(HealWallCharDB, book)
+  ns.WhenOutOfCombat("bindings", ApplyToAll)
+end
+
+-- Saves one click's binding, or clears it with nil. In combat the bars change when it ends.
+function ns.SetBinding(click, binding)
+  HealWallCharDB.bindings = HealWallCharDB.bindings or {}
+  HealWallCharDB.bindings[click] = binding
+  if InCombatLockdown() and not waitingNoticeShown then
+    waitingNoticeShown = true
+    print("HealWall: binding changes apply when combat ends.")
+  end
+  ns.WhenOutOfCombat("bindings", ApplyToAll)
+end
+
+-- Called once at login, before the bars are built. Learning a spell or rank fires
+-- SPELLS_CHANGED.
+function ns.SetUpClicks()
+  ns.LoadBindings()
+  local frame = CreateFrame("Frame")
+  frame:RegisterEvent("SPELLS_CHANGED")
+  frame:SetScript("OnEvent", function()
+    ns.LoadBindings()
+    ns.RefreshBindingsScreen()
+  end)
+end

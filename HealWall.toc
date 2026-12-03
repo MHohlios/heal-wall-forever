@@ -8,6 +8,9 @@
 
 Core.lua
 Layout.lua
+Bindings.lua
 Bar.lua
 Frames.lua
+Clicks.lua
 Settings.lua
+BindingsScreen.lua
