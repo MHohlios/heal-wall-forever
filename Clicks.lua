@@ -34,9 +34,11 @@ local function ApplyTo(bar)
   end
 end
 
+-- The debuff icons' cure labels follow the bindings, applied at the same time
 local function ApplyToAll()
   waitingNoticeShown = false
   for _, bar in ipairs(bars) do ApplyTo(bar) end
+  ns.SetCureLabels(ns.CureLabels(book, HealWallCharDB.bindings or {}))
 end
 
 -- Called once per bar as it is built, out of combat

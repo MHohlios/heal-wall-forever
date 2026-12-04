@@ -1,0 +1,196 @@
+-- HealWall: each bar's aura container, filled by the game from the rules in Auras.lua.
+-- Containers are built with the bar, out of combat: building or enabling one in combat is
+-- a hard error. Once built, their buttons can't be touched while auras are secret, so
+-- everything is set up here and only the cure labels change later, out of combat.
+local _, ns = ...
+
+local TEXT_SIZE = 8
+local EDGE = 2   -- the Loud edge's thickness
+local DEBUFF_BORDER = 2
+
+local cureLabels = {}
+local debuffLabels = {}   -- { button, text } for every debuff icon built
+
+local function SmallText(button)
+  local text = button:CreateFontString(nil, "OVERLAY")
+  text:SetFont(GameFontHighlightSmall:GetFont(), TEXT_SIZE, "OUTLINE")
+  return text
+end
+
+local function AddIcon(button, inset)
+  local icon = button:CreateTexture(nil, "ARTWORK")
+  icon:SetPoint("TOPLEFT", inset, -inset)
+  icon:SetPoint("BOTTOMRIGHT", -inset, inset)
+  icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  button:SetIcon(icon)
+end
+
+local function AddTimeLeft(button)
+  local text = SmallText(button)
+  text:SetPoint("BOTTOMRIGHT", 1, -1)
+  button:SetDurationText(text, {})
+end
+
+-- A white texture the game tints with the aura's dispel type color
+local function AddTypeColor(button, texture)
+  texture:SetColorTexture(1, 1, 1)
+  button:AddDispelTypeTexture(texture, { style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset })
+end
+
+-- Clicks fall through to the bar beneath, so they still cast on that player (D5). Hover
+-- stays on only where the game's tooltip is wanted (D4).
+local function PassClicksThrough(button, showsTooltip)
+  button:SetMouseClickEnabled(false)
+  button:SetMouseMotionEnabled(showsTooltip)
+end
+
+-- Plays once each time the button appears, such as a Prayer of Mending landing on this bar
+local function AddFlash(button)
+  local glow = button:CreateTexture(nil, "OVERLAY")
+  glow:SetAllPoints()
+  glow:SetColorTexture(1, 1, 1)
+  glow:SetAlpha(0)
+  local flash = button:CreateAnimationGroup()
+  local fade = flash:CreateAnimation("Alpha")
+  fade:SetTarget(glow)
+  fade:SetFromAlpha(0.9)
+  fade:SetToAlpha(0)
+  fade:SetDuration(0.8)
+  button:AddAuraShownAnimation(flash)
+end
+
+-- Dims and relights the whole button once as it appears
+local function AddPulse(button)
+  local pulse = button:CreateAnimationGroup()
+  local dim = pulse:CreateAnimation("Alpha")
+  dim:SetFromAlpha(1)
+  dim:SetToAlpha(0.2)
+  dim:SetDuration(0.25)
+  dim:SetOrder(1)
+  local relight = pulse:CreateAnimation("Alpha")
+  relight:SetFromAlpha(0.2)
+  relight:SetToAlpha(1)
+  relight:SetDuration(0.25)
+  relight:SetOrder(2)
+  button:AddAuraShownAnimation(pulse)
+end
+
+local function BuildDebuffIcon(button)
+  button:SetSize(ns.DEBUFF_ICON, ns.DEBUFF_ICON)
+  local border = button:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints()
+  AddTypeColor(button, border)
+  AddIcon(button, DEBUFF_BORDER)
+  AddTimeLeft(button)
+  local label = SmallText(button)
+  label:SetPoint("TOPLEFT", -1, 1)
+  button:SetDispelTypeText(label, { customDispelTextMap = cureLabels })
+  debuffLabels[#debuffLabels + 1] = { button = button, text = label }
+  PassClicksThrough(button, true)
+end
+
+local function BuildDebuffName(button)
+  local name = SmallText(button)
+  name:SetAllPoints()
+  name:SetJustifyH("LEFT")
+  name:SetWordWrap(false)
+  button:SetSpellName(name)
+  PassClicksThrough(button, false)
+end
+
+local LOUD_EDGES = {
+  { "TOPLEFT", "TOPRIGHT", "SetHeight" },
+  { "BOTTOMLEFT", "BOTTOMRIGHT", "SetHeight" },
+  { "TOPLEFT", "BOTTOMLEFT", "SetWidth" },
+  { "TOPRIGHT", "BOTTOMRIGHT", "SetWidth" },
+}
+
+-- D7: the bar's edge in the debuff's type color, pulsing once as it lights
+local function BuildLoudEdge(button)
+  for _, edge in ipairs(LOUD_EDGES) do
+    local line = button:CreateTexture(nil, "OVERLAY")
+    line:SetPoint(edge[1])
+    line:SetPoint(edge[2])
+    line[edge[3]](line, EDGE)
+    AddTypeColor(button, line)
+  end
+  AddPulse(button)
+  PassClicksThrough(button, false)
+end
+
+local function BuildTimedIcon(button)
+  AddIcon(button, 1)
+  AddTimeLeft(button)
+  PassClicksThrough(button, false)
+end
+
+local function BuildPrayerOfMending(button)
+  AddIcon(button, 1)
+  local charges = SmallText(button)
+  charges:SetPoint("TOPRIGHT", 1, 1)
+  button:SetApplicationCount(charges, {})
+  AddFlash(button)
+  PassClicksThrough(button, false)
+end
+
+local NEWEST_FIRST = {
+  sortMethod = AuraContainerSortMethod.AuraInstanceIDOnly,
+  sortDirection = AuraContainerSortDirection.Reverse,
+}
+
+-- A spot showing one aura, the first by its sort, covering anchor
+local function AddSlot(container, key, rule, anchor, build, sort)
+  local frame = container:AddAuraSlot(key, rule.filter, {
+    candidateFilters = rule.candidates,
+    initializeFrame = build,
+    sortMethod = sort and sort.sortMethod,
+    sortDirection = sort and sort.sortDirection,
+  })
+  frame:SetAllPoints(anchor)
+end
+
+-- Builds the bar's container into the areas Bar.lua reserved. Renew, Weakened Soul and
+-- Prayer of Mending are a Priest's list, so other classes don't get them.
+function ns.AddBarAuras(bar)
+  local areas = bar.AuraAreas
+  local container = CreateFrame("AuraContainer", nil, bar.Health, "CustomAuraContainerTemplate")
+  container:SetPoint("BOTTOMRIGHT", areas.Debuffs)
+  container:SetFlowLayoutAnchorPoint("BOTTOMRIGHT")
+  container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Left, AnchorUtil.FlowDirection.Up)
+  -- The header hasn't given every bar a unit yet; a hidden bar's container shows nothing
+  container:SetUnit(bar.unit or "player")
+
+  local rules = ns.AURA_RULES
+  local debuffs = rules.curableDebuffs
+  container:AddAuraGroup("curableDebuffs", debuffs.filter, {
+    maxFrameCount = ns.MAX_DEBUFFS,
+    candidateFilters = debuffs.candidates,
+    sortMethod = NEWEST_FIRST.sortMethod,
+    sortDirection = NEWEST_FIRST.sortDirection,
+    initializeFrame = BuildDebuffIcon,
+    layout = { elementWidth = ns.DEBUFF_ICON, elementHeight = ns.DEBUFF_ICON, elementSpacing = ns.DEBUFF_SPACING },
+  })
+  -- The first icon's name, under the player's name
+  AddSlot(container, "debuffName", debuffs, areas.DebuffName, BuildDebuffName, NEWEST_FIRST)
+  AddSlot(container, "loudCrowdControl", rules.loudCrowdControl, bar.Content, BuildLoudEdge)
+  AddSlot(container, "loudBossOrRole", rules.loudBossOrRole, bar.Content, BuildLoudEdge)
+
+  local _, class = UnitClass("player")
+  if class == "PRIEST" then
+    AddSlot(container, "renew", rules.renew, areas.Renew, BuildTimedIcon)
+    AddSlot(container, "weakenedSoul", rules.weakenedSoul, areas.WeakenedSoul, BuildTimedIcon)
+    AddSlot(container, "prayerOfMending", rules.prayerOfMending, areas.PrayerOfMending, BuildPrayerOfMending)
+  end
+
+  container:SetEnabled(true)
+  bar.Auras = container
+end
+
+-- Gives every debuff icon, built now or later, the labels for the current bindings. Only
+-- out of combat: the icons can't be touched while auras are secret.
+function ns.SetCureLabels(labels)
+  cureLabels = labels
+  for _, label in ipairs(debuffLabels) do
+    label.button:SetDispelTypeText(label.text, { customDispelTextMap = labels })
+  end
+end

@@ -20,6 +20,23 @@ local function NewFrame(frames, name)
   end
   -- A dropdown builds its menu at once, so the generator runs
   function frame:SetupMenu(generator) generator(self, NewFrame(frames)) end
+  -- An aura container records its groups and slots, and builds one button for each
+  local function AuraButton(options)
+    local button = NewFrame(frames)
+    if options.initializeFrame then options.initializeFrame(button) end
+    return button
+  end
+  function frame:AddAuraGroup(key, filter, options)
+    self.groups = rawget(self, "groups") or {}
+    self.groups[key] = { filter = filter, options = options, button = AuraButton(options) }
+  end
+  function frame:AddAuraSlot(key, filter, options)
+    self.slots = rawget(self, "slots") or {}
+    self.slots[key] = { filter = filter, options = options, button = AuraButton(options) }
+    return self.slots[key].button
+  end
+  function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
+  function frame:SetEnabled(enabled) self.enabled = enabled end
   frames[#frames + 1] = frame
   if name then _G[name] = frame end
   return setmetatable(frame, { __index = function() return function() return NewFrame(frames) end end })
@@ -56,7 +73,16 @@ function M.Load()
   _G.SlashCmdList = {}
   _G.UIParent = NewFrame(frames)
   _G.Settings = NewFrame(frames)
-  _G.Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } }
+  _G.Enum = {
+    SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
+    CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
+  }
+  _G.AnchorUtil = { FlowDirection = { Left = 1, Up = 2 } }
+  _G.AuraContainerSortMethod = { AuraInstanceIDOnly = 8 }
+  _G.AuraContainerSortDirection = { Reverse = 1 }
+  _G.GameFontHighlightSmall = NewFrame(frames)
+  M.class = "PRIEST"   -- the player's class file
+  _G.UnitClass = function() return "", M.class end
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
   _G.C_Spell = { IsSpellHelpful = function() return true end }

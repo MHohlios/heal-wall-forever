@@ -8,6 +8,9 @@ ns.COLUMN_GAP = 4
 ns.PARTY_GROUPS = 8
 ns.GROUP_SIZE = 5
 ns.OUT_OF_RANGE_ALPHA = 0.4
+ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS curable debuffs at a bar's right end
+ns.DEBUFF_SPACING = 2
+ns.MAX_DEBUFFS = 3
 
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }

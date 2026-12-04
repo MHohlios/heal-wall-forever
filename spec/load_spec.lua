@@ -37,10 +37,14 @@ describe("logging in", function()
   local fire
 
   -- A first login: builds the display, settings panel and bindings screen
-  local function LogIn()
+  local function LogIn(class)
     local _
     _, fire = addon.Load()
-    addon.spells = { { "Flash Heal", "Rank 1", 2061 }, { "Flash Heal", "Rank 2", 9472 }, { "Renew", "Rank 1", 139 } }
+    addon.class = class or addon.class
+    addon.spells = {
+      { "Flash Heal", "Rank 1", 2061 }, { "Flash Heal", "Rank 2", 9472 }, { "Renew", "Rank 1", 139 },
+      { "Cure Disease", "", 528 }, { "Dispel Magic", "Rank 1", 527 },
+    }
     fire("ADDON_LOADED", addon.ADDON)
     fire("PLAYER_LOGIN")
   end
@@ -48,6 +52,46 @@ describe("logging in", function()
   local function FirstBar()
     return _G.HealWallGroup1:GetAttribute("child1")
   end
+
+  local function SortedKeys(map)
+    local keys = {}
+    for key in pairs(map) do keys[#keys + 1] = key end
+    table.sort(keys)
+    return keys
+  end
+
+  it("builds and enables every bar's aura container", function()
+    LogIn()
+    for group = 1, 8 do
+      for index = 1, 5 do
+        assert.is_true(_G["HealWallGroup" .. group]:GetAttribute("child" .. index).Auras.enabled)
+      end
+    end
+    local auras = FirstBar().Auras
+    assert.equal("HARMFUL|RAID", auras.groups.curableDebuffs.filter)
+    assert.same({ "debuffName", "loudBossOrRole", "loudCrowdControl", "prayerOfMending", "renew", "weakenedSoul" },
+      SortedKeys(auras.slots))
+  end)
+
+  it("gives other classes no Priest auras", function()
+    LogIn("MAGE")
+    assert.same({ "debuffName", "loudBossOrRole", "loudCrowdControl" }, SortedKeys(FirstBar().Auras.slots))
+  end)
+
+  it("labels debuff icons with each cure's click, changing after combat like the bindings", function()
+    LogIn()
+    local icon = FirstBar().Auras.groups.curableDebuffs.button
+    assert.same({ Disease = "5", Magic = "S5" }, icon.dispelTextOptions.customDispelTextMap)
+
+    addon.inCombat = true
+    _G.HealWall.SetBinding("shift-5", nil)
+    _G.HealWall.SetBinding("alt-4", { action = "spell", spell = "Dispel Magic" })
+    assert.equal("S5", icon.dispelTextOptions.customDispelTextMap.Magic)
+
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.equal("A4", icon.dispelTextOptions.customDispelTextMap.Magic)
+  end)
 
   it("binds the starter set onto every bar", function()
     LogIn()
