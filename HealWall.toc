@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: HealWall
+## Notes: Simple click healing that only shows the debuffs you can cure.
+## Author: Mike
+## Version: @project-version@
+## SavedVariables: HealWallDB
+## SavedVariablesPerCharacter: HealWallCharDB
+
+Core.lua
