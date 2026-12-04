@@ -5,7 +5,7 @@
 -- { action = "target" }, { action = "menu" } or { action = "spell", spell = name, rank = n },
 -- where a nil rank means Latest rank. A click with no binding does nothing.
 --
--- The spellbook is the character's known helpful spells: book.names in spellbook order,
+-- The spellbook is the character's known helpful spells and cures: book.names in spellbook order,
 -- and book.ranks[name], each { rank = n, spellID = id }, highest rank first.
 local _, ns = ...
 
@@ -39,6 +39,14 @@ local STARTER_ACTIONS = {
   ["ctrl-1"] = "target",
   ["ctrl-2"] = "menu",
 }
+
+-- Dispel Magic can also target enemies, so the game may not call it helpful
+function ns.IsCure(spell)
+  for _, cure in ipairs(CURES) do
+    if cure == spell then return true end
+  end
+  return false
+end
 
 function ns.NewSpellbook()
   return { names = {}, ranks = {} }

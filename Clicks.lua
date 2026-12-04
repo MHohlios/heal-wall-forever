@@ -15,7 +15,7 @@ local function ReadSpellbook()
     for slot = lineInfo.itemIndexOffset + 1, lineInfo.itemIndexOffset + lineInfo.numSpellBookItems do
       local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
       if item.itemType == Enum.SpellBookItemType.Spell and not item.isPassive
-          and C_Spell.IsSpellHelpful(item.spellID) then
+          and (C_Spell.IsSpellHelpful(item.spellID) or ns.IsCure(item.name)) then
         ns.AddKnownSpell(book, item.name, item.subName, item.spellID)
       end
     end

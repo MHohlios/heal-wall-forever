@@ -59,6 +59,23 @@ describe("logging in", function()
     assert.is_nil(FirstBar():GetAttribute("alt-type3"))
   end)
 
+  it("keeps a cure the game doesn't call helpful, and leaves out offensive spells", function()
+    local _
+    _, fire = addon.Load()
+    addon.spells = { { "Renew", "Rank 1", 139 }, { "Dispel Magic", "Rank 1", 527 }, { "Smite", "Rank 1", 585 } }
+    _G.C_Spell.IsSpellHelpful = function(spellID) return spellID == 139 end
+    fire("ADDON_LOADED", addon.ADDON)
+    fire("PLAYER_LOGIN")
+
+    local book = _G.HealWall.Spellbook()
+    assert.same({ "Renew", "Dispel Magic" }, book.names)
+    assert.same({ action = "spell", spell = "Dispel Magic" }, _G.HealWallCharDB.bindings["shift-5"])
+    assert.equal(527, FirstBar():GetAttribute("shift-spell5"))
+
+    _G.HealWall.SetBinding("shift-5", nil)
+    assert.same({ "Dispel Magic" }, _G.HealWall.UncoveredCures(book, _G.HealWallCharDB.bindings))
+  end)
+
   it("moves Latest rank up when a new rank is trained", function()
     LogIn()
     addon.spells[#addon.spells + 1] = { "Flash Heal", "Rank 3", 9473 }
