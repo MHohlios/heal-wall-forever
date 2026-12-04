@@ -7,11 +7,15 @@ globals = {
   "HealWall",
   "HealWallDB",             -- SavedVariables
   "HealWallCharDB",         -- SavedVariablesPerCharacter
+  "SLASH_HEALWALL1",
+  "SlashCmdList",
 }
 
 -- WoW API the addon reads
 read_globals = {
-  "CreateFrame",
+  "CreateFrame", "InCombatLockdown", "Settings", "UIParent", "Enum", "RAID_CLASS_COLORS",
+  "UnitClass", "UnitName", "UnitIsUnit", "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax",
+  "UnitIsConnected", "UnitIsDead", "UnitIsGhost", "UnitInRange", "issecretvalue",
 }
 
 files["spec/"] = { std = "+busted" }

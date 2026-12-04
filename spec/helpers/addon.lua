@@ -30,6 +30,9 @@ end
 function M.Load()
   local frames = {}
   _G.CreateFrame = function() return NewFrame(frames) end
+  _G.SlashCmdList = {}
+  M.inCombat = false   -- a spec sets this to enter combat
+  _G.InCombatLockdown = function() return M.inCombat end
   _G.HealWallDB, _G.HealWallCharDB = nil, nil   -- SavedVariables arrive empty on a first login
 
   local ns = {}

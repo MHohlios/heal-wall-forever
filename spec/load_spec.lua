@@ -17,7 +17,7 @@ describe("loading the addon", function()
     assert.is_nil(_G.HealWallDB)
 
     fire("ADDON_LOADED", addon.ADDON)
-    assert.same({ version = 1 }, _G.HealWallDB)
+    assert.same({ version = 1, locked = false, scale = 1, x = 40, y = 600 }, _G.HealWallDB)
     assert.same({ version = 1 }, _G.HealWallCharDB)
   end)
 
@@ -28,7 +28,7 @@ describe("loading the addon", function()
     _G.HealWallCharDB = { bindings = { "Flash Heal" } }
 
     fire("ADDON_LOADED", addon.ADDON)
-    assert.same({ version = 2, locked = true }, _G.HealWallDB)
+    assert.same({ version = 2, locked = true, scale = 1, x = 40, y = 600 }, _G.HealWallDB)
     assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)
   end)
 end)

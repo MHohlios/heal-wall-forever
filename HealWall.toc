@@ -7,3 +7,7 @@
 ## SavedVariablesPerCharacter: HealWallCharDB
 
 Core.lua
+Layout.lua
+Bar.lua
+Frames.lua
+Settings.lua
