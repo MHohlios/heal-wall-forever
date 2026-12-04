@@ -124,11 +124,18 @@ local function BuildTimedIcon(button)
   PassClicksThrough(button, false)
 end
 
+-- The game leaves a count of 1 blank by default, but the last charge matters (A3)
+local function ChargesFormatter()
+  local formatter = C_StringUtil.CreateNumericRuleFormatter()
+  formatter:SetBreakpoints({ { threshold = 0, format = "" }, { threshold = 1, format = "%d" } })
+  return formatter
+end
+
 local function BuildPrayerOfMending(button)
   AddIcon(button, 1)
   local charges = SmallText(button)
   charges:SetPoint("TOPRIGHT", 1, 1)
-  button:SetApplicationCount(charges, {})
+  button:SetApplicationCount(charges, { formatter = ChargesFormatter() })
   AddFlash(button)
   PassClicksThrough(button, false)
 end

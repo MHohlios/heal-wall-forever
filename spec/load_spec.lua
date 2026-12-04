@@ -73,6 +73,14 @@ describe("logging in", function()
       SortedKeys(auras.slots))
   end)
 
+  it("shows Prayer of Mending's charges down to the last one", function()
+    LogIn()
+    local formatter = FirstBar().Auras.slots.prayerOfMending.button.applicationCountOptions.formatter
+    assert.equal("5", formatter:FormatNumber(5))
+    assert.equal("1", formatter:FormatNumber(1))
+    assert.equal("", formatter:FormatNumber(0))
+  end)
+
   it("gives other classes no Priest auras", function()
     LogIn("MAGE")
     assert.same({ "debuffName", "loudBossOrRole", "loudCrowdControl" }, SortedKeys(FirstBar().Auras.slots))

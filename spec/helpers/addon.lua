@@ -36,6 +36,7 @@ local function NewFrame(frames, name)
     return self.slots[key].button
   end
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
+  function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
   function frame:SetEnabled(enabled) self.enabled = enabled end
   frames[#frames + 1] = frame
   if name then _G[name] = frame end
@@ -53,6 +54,23 @@ local function SpellbookStub()
     GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #M.spells } end,
     GetSpellBookItemInfo = Item,
   }
+end
+
+-- A numeric rule formatter: the breakpoint with the highest threshold at or below the
+-- number formats it
+local function NumericRuleFormatter()
+  local formatter = { breakpoints = {} }
+  function formatter:SetBreakpoints(breakpoints) self.breakpoints = breakpoints end
+  function formatter:FormatNumber(number)
+    local rule
+    for _, breakpoint in ipairs(self.breakpoints) do
+      if number >= breakpoint.threshold and (not rule or breakpoint.threshold > rule.threshold) then
+        rule = breakpoint
+      end
+    end
+    return rule and rule.format:format(number) or ""
+  end
+  return formatter
 end
 
 -- Files listed in the TOC, in load order
@@ -86,6 +104,7 @@ function M.Load()
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
   _G.C_Spell = { IsSpellHelpful = function() return true end }
+  _G.C_StringUtil = { CreateNumericRuleFormatter = NumericRuleFormatter }
   M.printed = {}
   _G.print = function(text) M.printed[#M.printed + 1] = text end
   M.inCombat = false   -- a spec sets this to enter combat
