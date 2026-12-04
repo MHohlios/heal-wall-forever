@@ -3,10 +3,10 @@
 A small click-healing addon for World of Warcraft: Forever. It aims to need almost no setup
 and to ask for attention only when the healer can do something.
 
-**Status:** Milestone 1, the group display. One bar per group member, in one column per
-party group with tanks first, then healers. Clicking a bar targets that player; click
-healing comes in Milestone 2. `/healwall` opens its settings (lock and scale), which also
-live in Esc > Options > AddOns > HealWall. See [PRD.md](PRD.md) for the requirements and
+**Status:** Milestone 2, click healing. One bar per group member, in one column per
+party group with tanks first, then healers. Hover a bar and click, plain or with Shift,
+Ctrl or Alt, to cast the bound spell on that player. `/healwall` opens its settings (lock,
+scale and the click bindings), which also live in Esc > Options > AddOns > HealWall. See [PRD.md](PRD.md) for the requirements and
 milestones.
 
 ## Install
@@ -36,7 +36,8 @@ package.
 
 - `.luacheckrc` lists the WoW globals the addon uses; add new ones there.
 - `spec/` holds the busted tests. `spec/helpers/addon.lua` stubs just enough WoW API to
-  load every file in `HealWall.toc`, in order, and returns the addon's namespace.
+  load every file in `HealWall.toc`, in order, and returns the addon's namespace. A spec
+  can fire events through it, such as `PLAYER_LOGIN`, to smoke-test the real files.
 - The tests cover logic only. The in-game check is still the real test for each change.
 
 ## Releasing

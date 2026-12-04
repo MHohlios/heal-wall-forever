@@ -45,6 +45,7 @@ frame:SetScript("OnEvent", function(self, event, name)
     HealWallCharDB = ns.ApplyDefaults(HealWallCharDB, ns.CHARACTER_DEFAULTS)
     self:UnregisterEvent("ADDON_LOADED")
   elseif event == "PLAYER_LOGIN" then
+    ns.SetUpClicks()
     ns.WhenOutOfCombat("build", ns.CreateDisplay)
     ns.CreateSettingsPanel()
   else

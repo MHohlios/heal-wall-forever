@@ -1,5 +1,5 @@
 -- HealWall: the Esc > Options > AddOns > HealWall panel, also opened by /healwall.
--- A canvas panel, so Milestone 2 can add its bindings tabs below these controls.
+-- A canvas panel, with the bindings screen below these controls.
 local _, ns = ...
 
 local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.5, 2, 0.05
@@ -52,10 +52,12 @@ function ns.CreateSettingsPanel()
 
   local lock = CreateLockCheckbox(panel, title)
   local scale = CreateScaleSlider(panel, lock)
+  ns.CreateBindingsScreen(panel, scale)
 
   panel:SetScript("OnShow", function()
     lock:SetChecked(HealWallDB.locked)
     scale:SetValue(HealWallDB.scale)
+    ns.RefreshBindingsScreen()
   end)
 
   category = Settings.RegisterCanvasLayoutCategory(panel, "HealWall")

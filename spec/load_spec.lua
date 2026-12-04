@@ -32,3 +32,64 @@ describe("loading the addon", function()
     assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)
   end)
 end)
+
+describe("logging in", function()
+  local fire
+
+  -- A first login: builds the display, settings panel and bindings screen
+  local function LogIn()
+    local _
+    _, fire = addon.Load()
+    addon.spells = { { "Flash Heal", "Rank 1", 2061 }, { "Flash Heal", "Rank 2", 9472 }, { "Renew", "Rank 1", 139 } }
+    fire("ADDON_LOADED", addon.ADDON)
+    fire("PLAYER_LOGIN")
+  end
+
+  local function FirstBar()
+    return _G.HealWallGroup1:GetAttribute("child1")
+  end
+
+  it("binds the starter set onto every bar", function()
+    LogIn()
+    assert.equal("spell", FirstBar():GetAttribute("type1"))
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+    assert.equal(139, FirstBar():GetAttribute("spell2"))
+    assert.equal("target", _G.HealWallGroup8:GetAttribute("child5"):GetAttribute("ctrl-type1"))
+    assert.equal("togglemenu", FirstBar():GetAttribute("ctrl-type2"))
+    assert.is_nil(FirstBar():GetAttribute("alt-type3"))
+  end)
+
+  it("moves Latest rank up when a new rank is trained", function()
+    LogIn()
+    addon.spells[#addon.spells + 1] = { "Flash Heal", "Rank 3", 9473 }
+    fire("SPELLS_CHANGED")
+    assert.equal(9473, FirstBar():GetAttribute("spell1"))
+  end)
+
+  it("rereads rank text that loads after login", function()
+    LogIn()
+    addon.spells[1][2], addon.spells[2][2] = "", ""
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Flash Heal", rank = 2 })
+    fire("SPELLS_CHANGED")
+    assert.same({}, _G.HealWall.ChoosableRanks(_G.HealWall.Spellbook(), "Flash Heal"))
+
+    addon.spells[1][2], addon.spells[2][2] = "Rank 1", "Rank 2"
+    fire("SPELL_TEXT_UPDATE")
+    assert.same({ 2, 1 }, _G.HealWall.ChoosableRanks(_G.HealWall.Spellbook(), "Flash Heal"))
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+  end)
+
+  it("applies a change made in combat when combat ends, and says so once", function()
+    LogIn()
+    addon.inCombat = true
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
+    _G.HealWall.SetBinding("2", nil)
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+    assert.same({ "HealWall: binding changes apply when combat ends." }, addon.printed)
+
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.equal(139, FirstBar():GetAttribute("spell1"))
+    assert.is_nil(FirstBar():GetAttribute("type2"))
+  end)
+end)
