@@ -9,23 +9,30 @@
 -- and book.ranks[name], each { rank = n, spellID = id }, highest rank first.
 local _, ns = ...
 
+-- short: how a debuff icon's cure label names the click, such as "S5" for Shift + Button 5
 ns.BUTTONS = {
-  { suffix = "1", label = "Left" },
-  { suffix = "2", label = "Right" },
-  { suffix = "3", label = "Middle" },
-  { suffix = "4", label = "Button 4" },
-  { suffix = "5", label = "Button 5" },
+  { suffix = "1", label = "Left", short = "L" },
+  { suffix = "2", label = "Right", short = "R" },
+  { suffix = "3", label = "Middle", short = "M" },
+  { suffix = "4", label = "Button 4", short = "4" },
+  { suffix = "5", label = "Button 5", short = "5" },
 }
 
 ns.MODIFIERS = {
-  { prefix = "", label = "Plain" },
-  { prefix = "shift-", label = "Shift" },
-  { prefix = "ctrl-", label = "Ctrl" },
-  { prefix = "alt-", label = "Alt" },
+  { prefix = "", label = "Plain", short = "" },
+  { prefix = "shift-", label = "Shift", short = "S" },
+  { prefix = "ctrl-", label = "Ctrl", short = "C" },
+  { prefix = "alt-", label = "Alt", short = "A" },
 }
 
--- The cures the D8 warning checks, in the order it names them
-local CURES = { "Abolish Disease", "Cure Disease", "Dispel Magic" }
+-- The cures the D8 warning checks, in the order it names them, with the debuff type each cures
+local CURES = {
+  { spell = "Abolish Disease", dispelType = "Disease" },
+  { spell = "Cure Disease", dispelType = "Disease" },
+  { spell = "Dispel Magic", dispelType = "Magic" },
+}
+local CURE_DISPEL_TYPE = {}
+for _, cure in ipairs(CURES) do CURE_DISPEL_TYPE[cure.spell] = cure.dispelType end
 
 -- Each click's first known spell, in order of preference
 local STARTER_SPELLS = {
@@ -42,10 +49,7 @@ local STARTER_ACTIONS = {
 
 -- Dispel Magic can also target enemies, so the game may not call it helpful
 function ns.IsCure(spell)
-  for _, cure in ipairs(CURES) do
-    if cure == spell then return true end
-  end
-  return false
+  return CURE_DISPEL_TYPE[spell] ~= nil
 end
 
 function ns.NewSpellbook()
@@ -133,9 +137,27 @@ function ns.UncoveredCures(book, bindings)
 
   local uncovered = {}
   for _, cure in ipairs(CURES) do
-    if book.ranks[cure] and not bound[cure] then uncovered[#uncovered + 1] = cure end
+    if book.ranks[cure.spell] and not bound[cure.spell] then uncovered[#uncovered + 1] = cure.spell end
   end
   return uncovered
+end
+
+-- The cure label each debuff type's icons show, such as { Magic = "S5", Disease = "5" }: the
+-- first click, in bindings-screen order, that casts a known cure for that type. A type with
+-- no such click maps to "", so its icons show no label rather than the game's own symbol.
+function ns.CureLabels(book, bindings)
+  local labels = {}
+  for _, cure in ipairs(CURES) do labels[cure.dispelType] = "" end
+  for _, modifier in ipairs(ns.MODIFIERS) do
+    for _, button in ipairs(ns.BUTTONS) do
+      local binding = bindings[modifier.prefix .. button.suffix]
+      local dispelType = binding and CURE_DISPEL_TYPE[binding.spell]
+      if dispelType and labels[dispelType] == "" and ns.ResolveSpellID(book, binding) then
+        labels[dispelType] = modifier.short .. button.short
+      end
+    end
+  end
+  return labels
 end
 
 -- The D8 warning naming the cures UncoveredCures found, or "" when there are none

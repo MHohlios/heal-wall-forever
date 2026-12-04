@@ -9,6 +9,8 @@
 Core.lua
 Layout.lua
 Bindings.lua
+Auras.lua
+BarAuras.lua
 Bar.lua
 Frames.lua
 Clicks.lua

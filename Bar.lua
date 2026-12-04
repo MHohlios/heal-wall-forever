@@ -7,9 +7,8 @@ local TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 local GREY = { r = 0.5, g = 0.5, b = 0.5 }
 local MANA_COLOR = { r = 0.0, g = 0.45, b = 1.0 }
 local SMALL_ICON = 14     -- Renew and Weakened Soul, stacked at the left end
-local MENDING_ICON = 18   -- Prayer of Mending, in its own spot
-local DEBUFF_ICON = 16    -- up to 3 curable debuffs at the right end
-local DEBUFF_SLOTS = 3
+local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
+local DEBUFF_NAME_HEIGHT = 9
 local INSET = 2
 
 local UNIT_EVENTS = {
@@ -70,6 +69,7 @@ local function Refresh(bar)
   UpdateMana(bar)
   UpdateStatus(bar)
   UpdateRange(bar)
+  bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
 end
 ns.RefreshBar = Refresh
 
@@ -94,6 +94,7 @@ local function OnAttributeChanged(bar, name, unit)
   bar:UnregisterAllEvents()
   if not unit then return end
   for _, event in ipairs(UNIT_EVENTS) do bar:RegisterUnitEvent(event, unit) end
+  bar.Auras:SetUnit(unit)
   Refresh(bar)
 end
 
@@ -103,8 +104,8 @@ local function NewStatusBar(parent)
   return statusBar
 end
 
--- Empty frames marking where Milestone 3 puts its aura containers (decision 8). They
--- exist before combat so the containers can be built into them ahead of time.
+-- Plain frames marking where each aura spot goes (decision 8). The auras sit inside
+-- them, so the left-end auras never reach the debuff icons (A4).
 local function ReserveAuraAreas(bar)
   local health = bar.Health
   local areas = {}
@@ -123,8 +124,14 @@ local function ReserveAuraAreas(bar)
   areas.PrayerOfMending:SetPoint("TOP", 0, -INSET)
 
   areas.Debuffs = CreateFrame("Frame", nil, health)
-  areas.Debuffs:SetSize(DEBUFF_SLOTS * DEBUFF_ICON + (DEBUFF_SLOTS - 1) * INSET, DEBUFF_ICON)
+  areas.Debuffs:SetSize(ns.MAX_DEBUFFS * ns.DEBUFF_ICON + (ns.MAX_DEBUFFS - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
   areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
+
+  -- The first debuff's name, in small text under the player's name
+  areas.DebuffName = CreateFrame("Frame", nil, health)
+  areas.DebuffName:SetHeight(DEBUFF_NAME_HEIGHT)
+  areas.DebuffName:SetPoint("TOPLEFT", areas.PrayerOfMending, "TOPRIGHT", INSET, -(DEBUFF_NAME_HEIGHT + INSET))
+  areas.DebuffName:SetPoint("RIGHT", -INSET, 0)
 
   bar.AuraAreas = areas
 end
@@ -163,6 +170,8 @@ function ns.SetUpBar(bar)
   bar.Status:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET)
   bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
   bar.Status:SetJustifyH("LEFT")
+
+  ns.AddBarAuras(bar)
 
   bar:SetScript("OnAttributeChanged", OnAttributeChanged)
   bar:SetScript("OnEvent", OnEvent)

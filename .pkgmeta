@@ -6,7 +6,6 @@ manual-changelog:
 
 # Ignoring the generated CHANGELOG.md keeps it out of the zip, so the packager reads it
 # from the checkout unprocessed instead of replacing @keywords@ and line endings in it.
-# HealWallProbe is a separate throwaway test addon that never ships.
 ignore:
   - CHANGELOG.md
   - spec
@@ -14,4 +13,3 @@ ignore:
   - flake.lock
   - Makefile
   - PRD.md
-  - HealWallProbe

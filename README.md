@@ -3,11 +3,15 @@
 A small click-healing addon for World of Warcraft: Forever. It aims to need almost no setup
 and to ask for attention only when the healer can do something.
 
-**Status:** Milestone 2, click healing. One bar per group member, in one column per
+**Status:** Milestone 3, dispels and Priest auras. One bar per group member, in one column per
 party group with tanks first, then healers. Hover a bar and click, plain or with Shift,
 Ctrl or Alt, to cast the bound spell on that player. `/healwall` opens its settings (lock,
 scale and the click bindings), which also live in Esc > Options > AddOns > HealWall. See [PRD.md](PRD.md) for the requirements and
 milestones.
+
+Each bar shows up to 3 debuffs you can cure, newest on the right, each labelled with the
+click that cures it. Crowd-control and boss debuffs you can cure light the bar's edge. A
+Priest also sees their own Renew, Weakened Soul and any Prayer of Mending on the left.
 
 ## Install
 
@@ -16,6 +20,9 @@ Link this repo into the game's AddOns folder so edits here load in game:
 ```sh
 ln -s "$PWD" "/Applications/World of Warcraft/_forever_/Interface/AddOns/HealWall"
 ```
+
+The Milestone 0 test addon, HealWallProbe, has been removed from this repo. If you linked it,
+delete its link too: `rm "/Applications/World of Warcraft/_forever_/Interface/AddOns/HealWallProbe"`.
 
 Saved data lives in `WTF/Account/<account>/SavedVariables/HealWall.lua` (account-wide) and
 `WTF/Account/<account>/<realm>/<character>/SavedVariables/HealWall.lua` (per character),

@@ -1,0 +1,58 @@
+-- HealWall: which auras each spot on a bar shows. Each rule is an aura filter string and
+-- the aura container's candidate filters. The game applies them itself, so they work in
+-- combat, when addons can't read aura details. No WoW API here, so specs can check them.
+local _, ns = ...
+
+-- Curable debuffs longer than this, or permanent, are never shown: rest, campfire and
+-- similar effects (PRD "Keeping out the campfire", rule 2)
+ns.LONG_DEBUFF_SECONDS = 600
+
+local function Set(...)
+  local set = {}
+  for _, value in ipairs({ ... }) do set[value] = true end
+  return set
+end
+
+local RENEW = Set(139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315)
+local PRAYER_OF_MENDING = Set(41635, 33076)   -- the buff, and the cast in case the buff carries it
+
+ns.AURA_RULES = {
+  -- D1 to D3: debuffs I can cure now. RAID follows the cures the character knows (D2).
+  curableDebuffs = {
+    filter = "HARMFUL|RAID",
+    candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS },
+  },
+  -- D7, Loud: a curable debuff that is crowd control, or that the game flags as a boss
+  -- or role debuff. Each has its own rule, so it is caught even past the third icon.
+  loudCrowdControl = {
+    filter = "HARMFUL|RAID|CROWD_CONTROL",
+    candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS },
+  },
+  loudBossOrRole = {
+    filter = "HARMFUL|RAID",
+    candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS, isBossOrRoleAura = true },
+  },
+
+  -- A1: my own Renew
+  renew = {
+    filter = "HELPFUL|PLAYER",
+    candidates = { includeSpellIDs = RENEW },
+  },
+  -- A2: the game won't filter a debuff on a friend by spell ID in combat, so Weakened Soul
+  -- is matched by its traits (decision 10). PLAYER means cast by me; the aura's own
+  -- isFromPlayerOrPlayerPet means cast by any player, which let a mage's Arcane Blast through.
+  weakenedSoul = {
+    filter = "HARMFUL|PLAYER",
+    candidates = {
+      excludeDispelTypes = Set("Magic", "Curse", "Disease", "Poison", "Bleed", "Enrage"),
+      maxDuration = 15,
+      isBossOrRoleAura = false,
+    },
+  },
+  -- A3: anyone's Prayer of Mending, since one that has jumped may no longer count as mine
+  -- (decision 11)
+  prayerOfMending = {
+    filter = "HELPFUL",
+    candidates = { includeSpellIDs = PRAYER_OF_MENDING },
+  },
+}

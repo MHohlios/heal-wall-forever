@@ -155,6 +155,35 @@ describe("the cure warning", function()
   end)
 end)
 
+describe("cure labels", function()
+  local book = Book(LEVEL_20_PRIEST)
+
+  it("names the click that casts each type's cure", function()
+    assert.same({ Disease = "5", Magic = "S5" }, ns.CureLabels(book, ns.StarterBindings(book)))
+    assert.same({ Disease = "CL", Magic = "AR" }, ns.CureLabels(book, {
+      ["ctrl-1"] = { action = "spell", spell = "Cure Disease" },
+      ["alt-2"] = { action = "spell", spell = "Dispel Magic", rank = 1 },
+    }))
+  end)
+
+  it("takes the first click in bindings-screen order when a cure has several", function()
+    local labels = ns.CureLabels(book, {
+      ["ctrl-1"] = { action = "spell", spell = "Dispel Magic" },
+      ["shift-4"] = { action = "spell", spell = "Dispel Magic" },
+    })
+    assert.equal("S4", labels.Magic)
+  end)
+
+  it("shows no label for a type whose cure has no click, or one that can't cast", function()
+    local labels = ns.CureLabels(book, {
+      ["5"] = { action = "spell", spell = "Abolish Disease" },
+      ["shift-5"] = { action = "spell", spell = "Dispel Magic", rank = 2 },
+      ["1"] = { action = "target" },
+    })
+    assert.same({ Disease = "", Magic = "" }, labels)
+  end)
+end)
+
 describe("tab counts", function()
   it("counts the clicks bound on one modifier's tab", function()
     local bindings = ns.StarterBindings(Book(LEVEL_20_PRIEST))
