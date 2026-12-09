@@ -71,11 +71,43 @@ describe("rank resolution", function()
 end)
 
 describe("the starter set", function()
-  it("binds each click's first known spell, all on Latest rank", function()
+  local FLASH_HEAL_TO_RANK_7 = {
+    { "Flash Heal", "Rank 1", 2061 }, { "Flash Heal", "Rank 2", 9472 }, { "Flash Heal", "Rank 3", 9473 },
+    { "Flash Heal", "Rank 7", 10917 },
+  }
+
+  it("matches a Holy Priest's HealBot setup, with Flash Heal Rank 1 on Shift + Left", function()
+    local spells = {
+      { "Lesser Heal", "Rank 3", 2053 }, { "Heal", "Rank 4", 6064 }, { "Greater Heal", "Rank 5", 25314 },
+      { "Renew", "Rank 10", 25315 }, { "Prayer of Mending", "Rank 1", 401859 },
+      { "Prayer of Healing", "Rank 5", 25316 }, { "Contingency Plan", "Rank 2", 1277634 },
+      { "Cure Disease", "", 528 }, { "Abolish Disease", "", 552 }, { "Dispel Magic", "Rank 2", 988 },
+    }
+    for _, spell in ipairs(FLASH_HEAL_TO_RANK_7) do spells[#spells + 1] = spell end
     assert.same({
-      ["1"] = { action = "spell", spell = "Heal" },
-      ["2"] = { action = "spell", spell = "Renew" },
-      ["shift-1"] = { action = "spell", spell = "Power Word: Shield" },
+      ["1"] = { action = "spell", spell = "Flash Heal" },
+      ["2"] = { action = "spell", spell = "Prayer of Mending" },
+      ["3"] = { action = "spell", spell = "Greater Heal" },
+      ["4"] = { action = "spell", spell = "Renew" },
+      ["5"] = { action = "spell", spell = "Abolish Disease" },
+      ["shift-1"] = { action = "spell", spell = "Flash Heal", rank = 1 },
+      ["shift-2"] = { action = "spell", spell = "Prayer of Healing" },
+      ["shift-3"] = { action = "spell", spell = "Contingency Plan" },
+      ["shift-5"] = { action = "spell", spell = "Dispel Magic" },
+      ["ctrl-1"] = { action = "target" },
+      ["ctrl-2"] = { action = "menu" },
+    }, ns.StarterBindings(Book(spells)))
+  end)
+
+  it("casts Latest rank on Shift + Left when Flash Heal Rank 1 isn't known", function()
+    local bindings = ns.StarterBindings(Book({ { "Flash Heal", "Rank 2", 9472 }, { "Flash Heal", "Rank 3", 9473 } }))
+    assert.same({ action = "spell", spell = "Flash Heal" }, bindings["shift-1"])
+  end)
+
+  it("binds what a low-level Priest knows, falling back to Heal and Cure Disease", function()
+    assert.same({
+      ["3"] = { action = "spell", spell = "Heal" },
+      ["4"] = { action = "spell", spell = "Renew" },
       ["5"] = { action = "spell", spell = "Cure Disease" },
       ["shift-5"] = { action = "spell", spell = "Dispel Magic" },
       ["ctrl-1"] = { action = "target" },
@@ -83,22 +115,11 @@ describe("the starter set", function()
     }, ns.StarterBindings(Book(LEVEL_20_PRIEST)))
   end)
 
-  it("prefers Flash Heal and Abolish Disease once known", function()
-    local bindings = ns.StarterBindings(Book({
-      { "Lesser Heal", "Rank 3", 2053 }, { "Flash Heal", "Rank 1", 2061 },
-      { "Cure Disease", "", 528 }, { "Abolish Disease", "", 552 },
-    }))
-    assert.equal("Flash Heal", bindings["1"].spell)
-    assert.equal("Abolish Disease", bindings["5"].spell)
-  end)
-
-  it("skips spells not yet known", function()
-    local bindings = ns.StarterBindings(Book({ { "Lesser Heal", "Rank 1", 2050 } }))
+  it("keeps only the actions when no starter spell is known", function()
     assert.same({
-      ["1"] = { action = "spell", spell = "Lesser Heal" },
       ["ctrl-1"] = { action = "target" },
       ["ctrl-2"] = { action = "menu" },
-    }, bindings)
+    }, ns.StarterBindings(Book({ { "Mind Vision", "Rank 1", 2096 } })))
   end)
 end)
 
@@ -107,7 +128,7 @@ describe("binding storage", function()
     local charDB = ns.ApplyDefaults(nil, ns.CHARACTER_DEFAULTS)
     assert.is_nil(charDB.bindings)
     ns.EnsureBindings(charDB, Book(LEVEL_20_PRIEST))
-    assert.equal("Heal", charDB.bindings["1"].spell)
+    assert.equal("Heal", charDB.bindings["3"].spell)
   end)
 
   it("waits for the spellbook before filling in the starter set", function()
@@ -188,7 +209,7 @@ describe("tab counts", function()
   it("counts the clicks bound on one modifier's tab", function()
     local bindings = ns.StarterBindings(Book(LEVEL_20_PRIEST))
     assert.equal(3, ns.CountBound(bindings, ""))
-    assert.equal(2, ns.CountBound(bindings, "shift-"))
+    assert.equal(1, ns.CountBound(bindings, "shift-"))
     assert.equal(2, ns.CountBound(bindings, "ctrl-"))
     assert.equal(0, ns.CountBound(bindings, "alt-"))
   end)

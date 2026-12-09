@@ -9,6 +9,7 @@ globals = {
   "HealWallCharDB",         -- SavedVariablesPerCharacter
   "SLASH_HEALWALL1",
   "SlashCmdList",
+  "StaticPopupDialogs",
 }
 
 -- WoW API the addon reads
@@ -18,6 +19,7 @@ read_globals = {
   "UnitIsConnected", "UnitIsDead", "UnitIsGhost", "UnitInRange", "issecretvalue",
   "C_SpellBook", "C_Spell", "C_StringUtil",
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",
+  "StaticPopup_Show", "YES", "NO",
 }
 
 files["spec/"] = { std = "+busted" }

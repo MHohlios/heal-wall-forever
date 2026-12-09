@@ -170,4 +170,22 @@ function ns.CreateBindingsScreen(panel, anchor)
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   note:SetPoint("TOPLEFT", rowAnchor, "BOTTOMLEFT", 0, -12)
   note:SetText("Changes made in combat apply when combat ends.")
+
+  StaticPopupDialogs.HEALWALL_RESET_BINDINGS = {
+    text = "Replace this character's click bindings with the starter set?",
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function()
+      ns.ResetBindings()
+      Refresh()
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+  }
+  local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+  reset:SetSize(160, 22)
+  reset:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
+  reset:SetText("Reset to starter set")
+  reset:SetScript("OnClick", function() StaticPopup_Show("HEALWALL_RESET_BINDINGS") end)
 end
