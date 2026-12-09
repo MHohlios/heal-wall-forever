@@ -34,13 +34,18 @@ local CURES = {
 local CURE_DISPEL_TYPE = {}
 for _, cure in ipairs(CURES) do CURE_DISPEL_TYPE[cure.spell] = cure.dispelType end
 
--- Each click's first known spell, in order of preference
+-- Each click's first known spell, in order of preference: a Holy Priest's HealBot setup.
+-- A rank is kept when the spellbook knows it, otherwise the click casts Latest rank.
 local STARTER_SPELLS = {
-  ["1"] = { "Flash Heal", "Heal", "Lesser Heal" },
-  ["2"] = { "Renew" },
-  ["shift-1"] = { "Power Word: Shield" },
-  ["5"] = { "Abolish Disease", "Cure Disease" },
-  ["shift-5"] = { "Dispel Magic" },
+  ["1"] = { { spell = "Flash Heal", rank = 3 } },
+  ["2"] = { { spell = "Prayer of Mending" } },
+  ["3"] = { { spell = "Greater Heal" }, { spell = "Heal" }, { spell = "Lesser Heal" } },
+  ["4"] = { { spell = "Renew" } },
+  ["5"] = { { spell = "Abolish Disease" }, { spell = "Cure Disease" } },
+  ["shift-1"] = { { spell = "Flash Heal", rank = 1 } },
+  ["shift-2"] = { { spell = "Prayer of Healing" } },
+  ["shift-3"] = { { spell = "Contingency Plan" } },
+  ["shift-5"] = { { spell = "Dispel Magic" } },
 }
 local STARTER_ACTIONS = {
   ["ctrl-1"] = "target",
@@ -109,9 +114,11 @@ function ns.StarterBindings(book)
     bindings[click] = { action = action }
   end
   for click, choices in pairs(STARTER_SPELLS) do
-    for _, spell in ipairs(choices) do
-      if book.ranks[spell] then
-        bindings[click] = { action = "spell", spell = spell }
+    for _, choice in ipairs(choices) do
+      if book.ranks[choice.spell] then
+        local binding = { action = "spell", spell = choice.spell, rank = choice.rank }
+        if not ns.ResolveSpellID(book, binding) then binding.rank = nil end
+        bindings[click] = binding
         break
       end
     end

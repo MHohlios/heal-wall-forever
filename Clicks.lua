@@ -59,15 +59,26 @@ local function LoadBindings()
   ns.WhenOutOfCombat("bindings", ApplyToAll)
 end
 
--- Saves one click's binding, or clears it with nil. In combat the bars change when it ends.
-function ns.SetBinding(click, binding)
-  HealWallCharDB.bindings = HealWallCharDB.bindings or {}
-  HealWallCharDB.bindings[click] = binding
+-- Applies saved binding changes. In combat the bars change when it ends.
+local function ApplyChanges()
   if InCombatLockdown() and not waitingNoticeShown then
     waitingNoticeShown = true
     print("HealWall: binding changes apply when combat ends.")
   end
   ns.WhenOutOfCombat("bindings", ApplyToAll)
+end
+
+-- Saves one click's binding, or clears it with nil
+function ns.SetBinding(click, binding)
+  HealWallCharDB.bindings = HealWallCharDB.bindings or {}
+  HealWallCharDB.bindings[click] = binding
+  ApplyChanges()
+end
+
+-- Replaces every binding with the starter set for the current spellbook
+function ns.ResetBindings()
+  HealWallCharDB.bindings = ns.StarterBindings(book)
+  ApplyChanges()
 end
 
 -- Called once at login, before the bars are built. Learning a spell or rank fires

@@ -105,7 +105,8 @@ describe("logging in", function()
     LogIn()
     assert.equal("spell", FirstBar():GetAttribute("type1"))
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
-    assert.equal(139, FirstBar():GetAttribute("spell2"))
+    assert.equal(2061, FirstBar():GetAttribute("shift-spell1"))
+    assert.equal(139, FirstBar():GetAttribute("spell4"))
     assert.equal("target", _G.HealWallGroup8:GetAttribute("child5"):GetAttribute("ctrl-type1"))
     assert.equal("togglemenu", FirstBar():GetAttribute("ctrl-type2"))
     assert.is_nil(FirstBar():GetAttribute("alt-type3"))
@@ -152,13 +153,29 @@ describe("logging in", function()
     LogIn()
     addon.inCombat = true
     _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
-    _G.HealWall.SetBinding("2", nil)
+    _G.HealWall.SetBinding("4", nil)
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
     assert.same({ "HealWall: binding changes apply when combat ends." }, addon.printed)
 
     addon.inCombat = false
     fire("PLAYER_REGEN_ENABLED")
     assert.equal(139, FirstBar():GetAttribute("spell1"))
-    assert.is_nil(FirstBar():GetAttribute("type2"))
+    assert.is_nil(FirstBar():GetAttribute("type4"))
+  end)
+
+  it("resets to the starter set once confirmed, applying it after combat", function()
+    LogIn()
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
+    _G.HealWall.SetBinding("alt-3", { action = "target" })
+
+    addon.inCombat = true
+    _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
+    assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWallCharDB.bindings)
+    assert.equal(139, FirstBar():GetAttribute("spell1"))
+
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+    assert.is_nil(FirstBar():GetAttribute("alt-type3"))
   end)
 end)

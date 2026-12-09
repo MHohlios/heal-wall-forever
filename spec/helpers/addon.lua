@@ -89,6 +89,8 @@ function M.Load()
   local frames = {}
   _G.CreateFrame = function(_, name) return NewFrame(frames, name) end
   _G.SlashCmdList = {}
+  _G.StaticPopupDialogs = {}
+  _G.StaticPopup_Show = function() end
   _G.UIParent = NewFrame(frames)
   _G.Settings = NewFrame(frames)
   _G.Enum = {
