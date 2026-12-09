@@ -97,7 +97,10 @@ describe("Renew and Prayer of Mending (A1, A3)", function()
   it("shows only my Renew, but anyone's Prayer of Mending", function()
     assert.is_true(game.Shows(rules.renew, Buff(6077, true)))
     assert.is_false(game.Shows(rules.renew, Buff(6077, false)))
-    assert.is_true(game.Shows(rules.prayerOfMending, Buff(41635, false)))
+    for _, spellId in ipairs({ 401877, 1240848, 1240849 }) do
+      assert.is_true(game.Shows(rules.prayerOfMending, Buff(spellId, false)))
+    end
+    assert.is_false(game.Shows(rules.prayerOfMending, Buff(41635, false)))
     assert.is_false(game.Shows(rules.prayerOfMending, Buff(6077, true)))
   end)
 end)

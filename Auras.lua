@@ -14,7 +14,7 @@ local function Set(...)
 end
 
 local RENEW = Set(139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315)
-local PRAYER_OF_MENDING = Set(41635, 33076)   -- the buff, and the cast in case the buff carries it
+local PRAYER_OF_MENDING = Set(401877, 1240848, 1240849)   -- the buff IDs on WoW: Forever (not the Burning Crusade ones)
 
 ns.AURA_RULES = {
   -- D1 to D3: debuffs I can cure now. RAID follows the cures the character knows (D2).
