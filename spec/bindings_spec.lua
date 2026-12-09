@@ -76,7 +76,7 @@ describe("the starter set", function()
     { "Flash Heal", "Rank 7", 10917 },
   }
 
-  it("matches a Holy Priest's HealBot setup, keeping Flash Heal's known fixed ranks", function()
+  it("matches a Holy Priest's HealBot setup, with Flash Heal Rank 1 on Shift + Left", function()
     local spells = {
       { "Lesser Heal", "Rank 3", 2053 }, { "Heal", "Rank 4", 6064 }, { "Greater Heal", "Rank 5", 25314 },
       { "Renew", "Rank 10", 25315 }, { "Prayer of Mending", "Rank 1", 401859 },
@@ -85,7 +85,7 @@ describe("the starter set", function()
     }
     for _, spell in ipairs(FLASH_HEAL_TO_RANK_7) do spells[#spells + 1] = spell end
     assert.same({
-      ["1"] = { action = "spell", spell = "Flash Heal", rank = 3 },
+      ["1"] = { action = "spell", spell = "Flash Heal" },
       ["2"] = { action = "spell", spell = "Prayer of Mending" },
       ["3"] = { action = "spell", spell = "Greater Heal" },
       ["4"] = { action = "spell", spell = "Renew" },
@@ -99,10 +99,9 @@ describe("the starter set", function()
     }, ns.StarterBindings(Book(spells)))
   end)
 
-  it("casts Latest rank when a fixed rank isn't known yet", function()
-    local bindings = ns.StarterBindings(Book({ { "Flash Heal", "Rank 1", 2061 }, { "Flash Heal", "Rank 2", 9472 } }))
-    assert.same({ action = "spell", spell = "Flash Heal" }, bindings["1"])
-    assert.same({ action = "spell", spell = "Flash Heal", rank = 1 }, bindings["shift-1"])
+  it("casts Latest rank on Shift + Left when Flash Heal Rank 1 isn't known", function()
+    local bindings = ns.StarterBindings(Book({ { "Flash Heal", "Rank 2", 9472 }, { "Flash Heal", "Rank 3", 9473 } }))
+    assert.same({ action = "spell", spell = "Flash Heal" }, bindings["shift-1"])
   end)
 
   it("binds what a low-level Priest knows, falling back to Heal and Cure Disease", function()

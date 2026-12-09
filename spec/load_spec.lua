@@ -178,4 +178,15 @@ describe("logging in", function()
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
     assert.is_nil(FirstBar():GetAttribute("alt-type3"))
   end)
+
+  it("leaves the bindings alone when reset before the spellbook has been read", function()
+    LogIn()
+    local saved = { ["alt-3"] = { action = "target" } }
+    _G.HealWallCharDB.bindings = saved
+    addon.spells = {}
+    fire("SPELLS_CHANGED")
+
+    _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
+    assert.same({ ["alt-3"] = { action = "target" } }, _G.HealWallCharDB.bindings)
+  end)
 end)

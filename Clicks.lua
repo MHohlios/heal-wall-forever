@@ -75,8 +75,10 @@ function ns.SetBinding(click, binding)
   ApplyChanges()
 end
 
--- Replaces every binding with the starter set for the current spellbook
+-- Replaces every binding with the starter set for the current spellbook. Until the
+-- spellbook has been read, the bindings stay as they are.
 function ns.ResetBindings()
+  if #book.names == 0 then return end
   HealWallCharDB.bindings = ns.StarterBindings(book)
   ApplyChanges()
 end

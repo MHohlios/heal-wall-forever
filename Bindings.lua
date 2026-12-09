@@ -37,7 +37,7 @@ for _, cure in ipairs(CURES) do CURE_DISPEL_TYPE[cure.spell] = cure.dispelType e
 -- Each click's first known spell, in order of preference: a Holy Priest's HealBot setup.
 -- A rank is kept when the spellbook knows it, otherwise the click casts Latest rank.
 local STARTER_SPELLS = {
-  ["1"] = { { spell = "Flash Heal", rank = 3 } },
+  ["1"] = { { spell = "Flash Heal" } },
   ["2"] = { { spell = "Prayer of Mending" } },
   ["3"] = { { spell = "Greater Heal" }, { spell = "Heal" }, { spell = "Lesser Heal" } },
   ["4"] = { { spell = "Renew" } },
