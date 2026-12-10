@@ -50,7 +50,7 @@ used. Pinning a tank by hand is a later item.
 | C3 | Each binding is a spell dropdown and a rank dropdown. |
 | C4 | The rank dropdown starts with **Latest rank**, the default, then lists known ranks from highest to lowest. |
 | C5 | **Latest rank** moves up when I train a new rank. A chosen rank never changes. |
-| C6 | Bindings are saved per character. |
+| C6 | Bindings are saved per character and per talent spec. |
 | C7 | Binding changes made in combat apply when combat ends, and HealWall says so. |
 
 The bindings screen is one list:
@@ -231,6 +231,7 @@ build this.
 | December 3, 2026 | Frames have one column of 5 per party group, in role order inside each column, so one secure group header per party group. F5 means tanks first within each group. |
 | December 3, 2026 | I hover a bar and click. The action dropdown starts with Target and Menu, then my spells. The rank dropdown starts with Latest rank. |
 | December 9, 2026 | A new character gets a starter set from the spells it knows, matching my HealBot Holy setup: Left Flash Heal, Right Prayer of Mending, Middle Greater Heal (or Heal, then Lesser Heal), Button 4 Renew, Button 5 Abolish Disease (or Cure Disease), Shift + Left Flash Heal Rank 1, Shift + Right Prayer of Healing, Shift + Middle Contingency Plan, Shift + Button 5 Dispel Magic, Ctrl + Left Target, Ctrl + Right Menu. Every spell is on Latest rank except Shift + Left; it falls back to Latest rank when the character doesn't know Rank 1. The bindings screen can reset a character to this set, and does nothing until the spellbook has been read. |
+| December 10, 2026 | Each talent spec (spec 1 and spec 2) has its own click bindings, and HealWall switches to them when I change spec, as HealBot does. Bindings saved before this move to the spec active at the first login after the update; a spec with no bindings gets the starter set. The bindings screen edits the active spec, names it at the top, such as "Clicks for Holy (spec 2)", and Reset replaces only that spec's bindings. |
 | December 3, 2026 | The bindings screen has a tab for each modifier (Plain, Shift, Ctrl, Alt), each listing the five buttons. It opens from Esc > Options > AddOns > HealWall and with `/healwall`. |
 | December 3, 2026 | Each bar shows up to 3 curable debuff icons, newest first, on its right end. Renew and Weakened Soul sit on the left end, and Prayer of Mending has its own spot. |
 | December 3, 2026 | If Forever's crowd-control and boss flags are unreliable, version 1 ships the Quiet level only and D7 moves to later. HealWall doesn't guess what counts as serious. |

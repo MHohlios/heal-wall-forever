@@ -1,5 +1,6 @@
--- HealWall: the bindings screen in the HealWall settings panel. A tab for each modifier
--- lists the five buttons, each with an action dropdown and a rank dropdown.
+-- HealWall: the bindings screen in the HealWall settings panel. It edits the active talent
+-- spec's bindings. A tab for each modifier lists the five buttons, each with an action
+-- dropdown and a rank dropdown.
 local _, ns = ...
 
 local LABEL_WIDTH = 80
@@ -13,10 +14,16 @@ local COUNT_COLOR = "|cff77ffbb"
 
 local current = ns.MODIFIERS[1]
 local tabs, rows = {}, {}
-local warning
+local specLabel, warning
 
-local function Bindings()
-  return HealWallCharDB.bindings or {}
+-- The active spec's main talent tree, such as "Holy", or nil when the game doesn't name one
+local function TreeName()
+  local specInfo = C_SpecializationInfo
+  if not (specInfo and specInfo.GetSpecialization) then return nil end
+  local index = specInfo.GetSpecialization()
+  if not index or index < 1 then return nil end
+  local _, name = specInfo.GetSpecializationInfo(index)
+  return name ~= "" and name or nil
 end
 
 -- The action menu's value for a binding: "none", "target", "menu" or a spell name
@@ -34,7 +41,8 @@ end
 
 local function Refresh()
   if not warning then return end
-  local bindings = Bindings()
+  local bindings = ns.ActiveBindings()
+  specLabel:SetText(ns.SpecLabel(ns.ActiveSpecGroup(), TreeName()))
 
   local cures = ns.UncoveredCures(ns.Spellbook(), bindings)
   warning:SetText(ns.UncoveredCuresWarning(cures))
@@ -62,7 +70,7 @@ ns.RefreshBindingsScreen = Refresh
 local function SetUpActionMenu(row)
   row.action:SetupMenu(function(_, root)
     root:SetScrollMode(MENU_MAX_HEIGHT)
-    local function IsSelected(choice) return ChoiceOf(Bindings()[row.click()]) == choice end
+    local function IsSelected(choice) return ChoiceOf(ns.ActiveBindings()[row.click()]) == choice end
     local function Select(choice)
       ns.SetBinding(row.click(), BindingFor(choice))
       Refresh()
@@ -78,7 +86,7 @@ end
 
 local function SetUpRankMenu(row)
   row.rank:SetupMenu(function(_, root)
-    local binding = Bindings()[row.click()]
+    local binding = ns.ActiveBindings()[row.click()]
     if not binding or binding.action ~= "spell" then return end
     local function IsSelected(rank) return (binding.rank or LATEST_RANK) == rank end
     local function Select(rank)
@@ -139,8 +147,11 @@ function ns.CreateBindingsScreen(panel, anchor)
   heading:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -36)
   heading:SetText("Click bindings: hover a bar and click to cast on that player")
 
+  specLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  specLabel:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
+
   warning = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  warning:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
+  warning:SetPoint("TOPLEFT", specLabel, "BOTTOMLEFT", 0, -8)
   warning:SetHeight(12)
   warning:SetTextColor(1, 0.6, 0.1)
 
@@ -172,7 +183,7 @@ function ns.CreateBindingsScreen(panel, anchor)
   note:SetText("Changes made in combat apply when combat ends.")
 
   StaticPopupDialogs.HEALWALL_RESET_BINDINGS = {
-    text = "Replace this character's click bindings with the starter set?",
+    text = "Replace this spec's click bindings with the starter set?",
     button1 = YES,
     button2 = NO,
     OnAccept = function()

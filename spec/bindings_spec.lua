@@ -126,21 +126,56 @@ end)
 describe("binding storage", function()
   it("fills in the starter set on a character's first load", function()
     local charDB = ns.ApplyDefaults(nil, ns.CHARACTER_DEFAULTS)
-    assert.is_nil(charDB.bindings)
-    ns.EnsureBindings(charDB, Book(LEVEL_20_PRIEST))
-    assert.equal("Heal", charDB.bindings["3"].spell)
+    local bindings = ns.EnsureBindings(charDB, 1, Book(LEVEL_20_PRIEST))
+    assert.equal("Heal", bindings["3"].spell)
+    assert.equal(bindings, charDB.bindingsBySpec[1])
   end)
 
   it("waits for the spellbook before filling in the starter set", function()
     local charDB = {}
-    ns.EnsureBindings(charDB, Book({}))
-    assert.is_nil(charDB.bindings)
+    assert.is_nil(ns.EnsureBindings(charDB, 1, Book({})))
+    assert.same({}, charDB.bindingsBySpec)
   end)
 
   it("never auto-binds later spells into saved bindings, even an empty set", function()
-    local charDB = { bindings = {} }
-    ns.EnsureBindings(charDB, Book(LEVEL_20_PRIEST))
-    assert.same({}, charDB.bindings)
+    local charDB = { bindingsBySpec = { [1] = {} } }
+    assert.same({}, ns.EnsureBindings(charDB, 1, Book(LEVEL_20_PRIEST)))
+  end)
+
+  it("moves bindings saved before specs to the active spec, and only there", function()
+    local saved = { ["1"] = { action = "spell", spell = "Renew", rank = 1 } }
+    local charDB = { version = 1, bindings = saved }
+    assert.equal(saved, ns.EnsureBindings(charDB, 2, Book(LEVEL_20_PRIEST)))
+    assert.is_nil(charDB.bindings)
+    assert.same({ [2] = saved }, charDB.bindingsBySpec)
+
+    ns.EnsureBindings(charDB, 1, Book(LEVEL_20_PRIEST))
+    assert.equal(saved, charDB.bindingsBySpec[2])
+  end)
+
+  it("gives a spec it hasn't seen the starter set, keeping the other spec's bindings", function()
+    local book = Book(LEVEL_20_PRIEST)
+    local holy = { ["1"] = { action = "target" } }
+    local charDB = { bindingsBySpec = { [2] = holy } }
+    assert.same(ns.StarterBindings(book), ns.EnsureBindings(charDB, 1, book))
+    assert.equal(holy, ns.EnsureBindings(charDB, 2, book))
+  end)
+end)
+
+describe("the active spec", function()
+  it("is the game's active spec group", function()
+    assert.equal(2, ns.ReadSpecGroup({ GetActiveSpecGroup = function() return 2 end }))
+  end)
+
+  it("is spec 1 when the game doesn't say", function()
+    assert.equal(1, ns.ReadSpecGroup(nil))
+    assert.equal(1, ns.ReadSpecGroup({}))
+    assert.equal(1, ns.ReadSpecGroup({ GetActiveSpecGroup = function() return nil end }))
+  end)
+
+  it("labels the bindings screen with the spec's main tree when the game names one", function()
+    assert.equal("Clicks for Holy (spec 2)", ns.SpecLabel(2, "Holy"))
+    assert.equal("Clicks for spec 1", ns.SpecLabel(1, nil))
   end)
 end)
 
