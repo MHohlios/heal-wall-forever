@@ -122,11 +122,11 @@ describe("logging in", function()
 
     local book = _G.HealWall.Spellbook()
     assert.same({ "Renew", "Dispel Magic" }, book.names)
-    assert.same({ action = "spell", spell = "Dispel Magic" }, _G.HealWallCharDB.bindings["shift-5"])
+    assert.same({ action = "spell", spell = "Dispel Magic" }, _G.HealWall.ActiveBindings()["shift-5"])
     assert.equal(527, FirstBar():GetAttribute("shift-spell5"))
 
     _G.HealWall.SetBinding("shift-5", nil)
-    assert.same({ "Dispel Magic" }, _G.HealWall.UncoveredCures(book, _G.HealWallCharDB.bindings))
+    assert.same({ "Dispel Magic" }, _G.HealWall.UncoveredCures(book, _G.HealWall.ActiveBindings()))
   end)
 
   it("moves Latest rank up when a new rank is trained", function()
@@ -170,7 +170,7 @@ describe("logging in", function()
 
     addon.inCombat = true
     _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
-    assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWallCharDB.bindings)
+    assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWall.ActiveBindings())
     assert.equal(139, FirstBar():GetAttribute("spell1"))
 
     addon.inCombat = false
@@ -181,12 +181,81 @@ describe("logging in", function()
 
   it("leaves the bindings alone when reset before the spellbook has been read", function()
     LogIn()
-    local saved = { ["alt-3"] = { action = "target" } }
-    _G.HealWallCharDB.bindings = saved
+    _G.HealWallCharDB.bindingsBySpec[1] = { ["alt-3"] = { action = "target" } }
     addon.spells = {}
     fire("SPELLS_CHANGED")
 
     _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
-    assert.same({ ["alt-3"] = { action = "target" } }, _G.HealWallCharDB.bindings)
+    assert.same({ ["alt-3"] = { action = "target" } }, _G.HealWall.ActiveBindings())
+  end)
+
+  it("moves bindings saved before specs to the spec active at login", function()
+    local _
+    _, fire = addon.Load()
+    addon.spells = { { "Renew", "Rank 1", 139 } }
+    addon.specGroup = 2
+    _G.HealWallCharDB = { bindings = { ["alt-3"] = { action = "spell", spell = "Renew" } } }
+    fire("ADDON_LOADED", addon.ADDON)
+    fire("PLAYER_LOGIN")
+
+    assert.is_nil(_G.HealWallCharDB.bindings)
+    assert.same({ [2] = { ["alt-3"] = { action = "spell", spell = "Renew" } } }, _G.HealWallCharDB.bindingsBySpec)
+    assert.equal(139, FirstBar():GetAttribute("alt-spell3"))
+    assert.is_nil(FirstBar():GetAttribute("type1"))
+  end)
+
+  -- The other spec group, switched to with its own clicks: Dispel Magic on Alt + Button 4
+  local function SwitchToOtherSpec()
+    addon.specGroup = 2
+    fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
+    _G.HealWall.SetBinding("shift-5", nil)
+    _G.HealWall.SetBinding("alt-4", { action = "spell", spell = "Dispel Magic" })
+  end
+
+  it("switches to each spec's own clicks and cure labels when the spec changes", function()
+    LogIn()
+    local icon = FirstBar().Auras.groups.curableDebuffs.button
+    SwitchToOtherSpec()
+    assert.equal(139, FirstBar():GetAttribute("spell1"))
+    assert.equal("A4", icon.dispelTextOptions.customDispelTextMap.Magic)
+
+    addon.specGroup = 1
+    fire("ACTIVE_TALENT_GROUP_CHANGED", 1, 2)
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+    assert.is_nil(FirstBar():GetAttribute("alt-type4"))
+    assert.equal("S5", icon.dispelTextOptions.customDispelTextMap.Magic)
+
+    addon.specGroup = 2
+    fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    assert.equal(139, FirstBar():GetAttribute("spell1"))
+    assert.equal("A4", icon.dispelTextOptions.customDispelTextMap.Magic)
+  end)
+
+  it("names the spec the bindings screen edits, following a spec change", function()
+    local function SpecLabelText()
+      for _, frame in ipairs(addon.frames) do
+        local text = rawget(frame, "text")
+        if text and text:find("^Clicks for") then return text end
+      end
+    end
+    LogIn()
+    _G.HealWall.RefreshBindingsScreen()   -- as opening the settings panel does
+    assert.equal("Clicks for spec 1", SpecLabelText())
+
+    addon.specGroup, addon.tree = 2, 2
+    fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    assert.equal("Clicks for Holy (spec 2)", SpecLabelText())
+  end)
+
+  it("resets only the active spec", function()
+    LogIn()
+    _G.HealWall.SetBinding("alt-3", { action = "target" })
+    SwitchToOtherSpec()
+
+    _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
+    assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWallCharDB.bindingsBySpec[2])
+    assert.equal(9472, FirstBar():GetAttribute("spell1"))
+    assert.equal("target", _G.HealWallCharDB.bindingsBySpec[1]["alt-3"].action)
   end)
 end)

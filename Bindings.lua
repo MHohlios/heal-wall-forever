@@ -126,13 +126,34 @@ function ns.StarterBindings(book)
   return bindings
 end
 
--- A character's first load fills in the starter set, once the spellbook has been read.
+-- The active talent spec group, 1 or 2, from the game's C_SpecializationInfo; 1 when the
+-- game doesn't say
+function ns.ReadSpecGroup(specInfo)
+  local GetActiveSpecGroup = specInfo and specInfo.GetActiveSpecGroup
+  return GetActiveSpecGroup and GetActiveSpecGroup() or 1
+end
+
+-- Each spec group keeps its own bindings, in charDB.bindingsBySpec[group]. Bindings saved
+-- before that, in charDB.bindings, move to the group active when they are first loaded.
+-- A group's first load fills in the starter set, once the spellbook has been read.
 -- Saved bindings, even an empty set, are kept.
-function ns.EnsureBindings(charDB, book)
-  if charDB.bindings == nil and #book.names > 0 then
-    charDB.bindings = ns.StarterBindings(book)
+function ns.EnsureBindings(charDB, group, book)
+  charDB.bindingsBySpec = charDB.bindingsBySpec or {}
+  if charDB.bindings ~= nil then
+    charDB.bindingsBySpec[group] = charDB.bindings
+    charDB.bindings = nil
   end
-  return charDB.bindings
+  if charDB.bindingsBySpec[group] == nil and #book.names > 0 then
+    charDB.bindingsBySpec[group] = ns.StarterBindings(book)
+  end
+  return charDB.bindingsBySpec[group]
+end
+
+-- The bindings screen's top line, such as "Clicks for Holy (spec 2)". treeName is the
+-- spec's main talent tree, or nil when the game doesn't name one.
+function ns.SpecLabel(group, treeName)
+  if treeName then return "Clicks for " .. treeName .. " (spec " .. group .. ")" end
+  return "Clicks for spec " .. group
 end
 
 -- Known cures, in a fixed order, that no click casts

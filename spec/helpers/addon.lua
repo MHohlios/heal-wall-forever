@@ -38,6 +38,7 @@ local function NewFrame(frames, name)
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
   function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
   function frame:SetEnabled(enabled) self.enabled = enabled end
+  function frame:SetText(text) self.text = text end
   frames[#frames + 1] = frame
   if name then _G[name] = frame end
   return setmetatable(frame, { __index = function() return function() return NewFrame(frames) end end })
@@ -87,6 +88,7 @@ end
 -- Returns the namespace and a function that fires an event at every frame registered for it.
 function M.Load()
   local frames = {}
+  M.frames = frames
   _G.CreateFrame = function(_, name) return NewFrame(frames, name) end
   _G.SlashCmdList = {}
   _G.StaticPopupDialogs = {}
@@ -106,6 +108,13 @@ function M.Load()
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
   _G.C_Spell = { IsSpellHelpful = function() return true end }
+  M.specGroup = 1   -- the active talent spec group
+  M.tree = 0        -- the active spec's main talent tree; 0 before any points are spent
+  _G.C_SpecializationInfo = {
+    GetActiveSpecGroup = function() return M.specGroup end,
+    GetSpecialization = function() return M.tree end,
+    GetSpecializationInfo = function(index) return 0, ({ "Discipline", "Holy", "Shadow" })[index] end,
+  }
   _G.C_StringUtil = { CreateNumericRuleFormatter = NumericRuleFormatter }
   M.printed = {}
   _G.print = function(text) M.printed[#M.printed + 1] = text end

@@ -1,10 +1,11 @@
 -- HealWall: reads the spellbook and sets each bar's secure click attributes from the
--- character's bindings. The bar's "unit" attribute makes every click cast on that
+-- active talent spec's bindings. The bar's "unit" attribute makes every click cast on that
 -- player without changing the target.
 local _, ns = ...
 
 local bars = {}
 local book = ns.NewSpellbook()
+local specGroup = 1
 local waitingNoticeShown = false
 
 local function ReadSpellbook()
@@ -22,8 +23,17 @@ local function ReadSpellbook()
   end
 end
 
+-- The active spec's bindings, empty until the spellbook has been read
+function ns.ActiveBindings()
+  return HealWallCharDB.bindingsBySpec[specGroup] or {}
+end
+
+function ns.ActiveSpecGroup()
+  return specGroup
+end
+
 local function ApplyTo(bar)
-  local bindings = HealWallCharDB.bindings or {}
+  local bindings = ns.ActiveBindings()
   for _, modifier in ipairs(ns.MODIFIERS) do
     for _, button in ipairs(ns.BUTTONS) do
       local click = modifier.prefix .. button.suffix
@@ -38,7 +48,7 @@ end
 local function ApplyToAll()
   waitingNoticeShown = false
   for _, bar in ipairs(bars) do ApplyTo(bar) end
-  ns.SetCureLabels(ns.CureLabels(book, HealWallCharDB.bindings or {}))
+  ns.SetCureLabels(ns.CureLabels(book, ns.ActiveBindings()))
 end
 
 -- Called once per bar as it is built, out of combat
@@ -51,11 +61,12 @@ function ns.Spellbook()
   return book
 end
 
--- Rereads the spellbook, so Latest rank follows newly trained ranks, and fills in the
--- starter set on a character's first load
+-- Rereads the spellbook, so Latest rank follows newly trained ranks, picks the active
+-- spec's bindings, and fills in the starter set on a spec's first load
 local function LoadBindings()
   ReadSpellbook()
-  ns.EnsureBindings(HealWallCharDB, book)
+  specGroup = ns.ReadSpecGroup(C_SpecializationInfo)
+  ns.EnsureBindings(HealWallCharDB, specGroup, book)
   ns.WhenOutOfCombat("bindings", ApplyToAll)
 end
 
@@ -68,28 +79,32 @@ local function ApplyChanges()
   ns.WhenOutOfCombat("bindings", ApplyToAll)
 end
 
--- Saves one click's binding, or clears it with nil
+-- Saves one click's binding for the active spec, or clears it with nil
 function ns.SetBinding(click, binding)
-  HealWallCharDB.bindings = HealWallCharDB.bindings or {}
-  HealWallCharDB.bindings[click] = binding
+  local bySpec = HealWallCharDB.bindingsBySpec
+  bySpec[specGroup] = bySpec[specGroup] or {}
+  bySpec[specGroup][click] = binding
   ApplyChanges()
 end
 
--- Replaces every binding with the starter set for the current spellbook. Until the
--- spellbook has been read, the bindings stay as they are.
+-- Replaces the active spec's bindings with the starter set for the current spellbook.
+-- Until the spellbook has been read, the bindings stay as they are.
 function ns.ResetBindings()
   if #book.names == 0 then return end
-  HealWallCharDB.bindings = ns.StarterBindings(book)
+  HealWallCharDB.bindingsBySpec[specGroup] = ns.StarterBindings(book)
   ApplyChanges()
 end
 
 -- Called once at login, before the bars are built. Learning a spell or rank fires
--- SPELLS_CHANGED; SPELL_TEXT_UPDATE brings rank text that wasn't loaded yet.
+-- SPELLS_CHANGED; SPELL_TEXT_UPDATE brings rank text that wasn't loaded yet. Switching
+-- spec fires ACTIVE_TALENT_GROUP_CHANGED, and spending talent points PLAYER_TALENT_UPDATE.
 function ns.SetUpClicks()
   LoadBindings()
   local frame = CreateFrame("Frame")
   frame:RegisterEvent("SPELLS_CHANGED")
   frame:RegisterEvent("SPELL_TEXT_UPDATE")
+  frame:RegisterEvent("ACTIVE_TALENT_GROUP_CHANGED")
+  frame:RegisterEvent("PLAYER_TALENT_UPDATE")
   frame:SetScript("OnEvent", function()
     LoadBindings()
     ns.RefreshBindingsScreen()
