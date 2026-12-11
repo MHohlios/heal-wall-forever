@@ -67,6 +67,7 @@ local function NewFrame(frames, name)
   function frame:SetColorTexture(...) self.color = { ... } end
   -- The pointer is over a frame when a spec sets its mouseOver
   function frame:IsMouseOver() return rawget(self, "mouseOver") or false end
+  function frame:EnableMouse(enabled) self.mouseEnabled = enabled end
   function frame:StartMoving() self.moving = true end
   function frame:StopMovingOrSizing() self.moving = false end
   function frame:GetEffectiveScale() return rawget(self, "scale") or 1 end

@@ -618,6 +618,7 @@ describe("logging in", function()
       players:GetAttribute("child1"):SetShown(column ~= nil)
       pets:GetAttribute("child1"):SetShown(column ~= nil and column.pets ~= nil)
       players.right = 40 + 134 * group - 4
+      players.top = 600
       players.bottom = column and column.players
       pets.bottom = column and column.pets
     end
@@ -652,26 +653,46 @@ describe("logging in", function()
     assert.same({ 138, 154 }, RingSize())
   end)
 
+  it("takes the mouse only on its edges and behind filled columns, not the space under them", function()
+    LogIn()
+    LayOut({ { players = 476, pets = 454 }, { players = 558 } })
+    local ring = _G.HealWallDragRing
+    assert.is_nil(rawget(ring, "mouseEnabled"))
+    for _, edge in ipairs(ring.Edges) do assert.is_true(edge.mouseEnabled) end
+
+    local short, empty = ring.Columns[2], ring.Columns[3]
+    assert.is_true(short.mouseEnabled)
+    assert.same({ "TOPLEFT", _G.HealWallGroup2, "TOPLEFT" }, short.anchor)
+    assert.same({ 134, 42 }, { short.width, short.height })   -- one bar, and the gap to its right
+    assert.same({ 134, 146 }, { ring.Columns[1].width, ring.Columns[1].height })
+    assert.is_false(empty:IsShown())
+  end)
+
   it("shows the ring only while the pointer is over the display, lighter on the ring", function()
     LogIn()
     local ring = _G.HealWallDragRing
+    local edge, column = ring.Edges[4], ring.Columns[1]
     assert.is_true(ring:IsShown())
     ring.scripts.OnUpdate(ring)
     assert.equal(0, ring.alpha)
-    assert.same({ 0, 0, 0, 0.35 }, ring.Edges[1].color)
+    assert.same({ 0, 0, 0, 0.35 }, ring.Edges[1].Fill.color)
 
-    ring.mouseOver = true   -- over a bar or the ring
+    column.mouseOver = true   -- over a bar, or a gap between bars
+    ring.scripts.OnUpdate(ring)
+    assert.equal(1, ring.alpha)
+    column.mouseOver = false
+    edge.mouseOver = true
     ring.scripts.OnUpdate(ring)
     assert.equal(1, ring.alpha)
 
-    ring.scripts.OnEnter(ring)
-    assert.same({ 1, 1, 1, 0.55 }, ring.Edges[4].color)
+    edge.scripts.OnEnter(edge)
+    assert.same({ 1, 1, 1, 0.55 }, ring.Edges[1].Fill.color)
     assert.equal("UI_MOVE_CURSOR", addon.cursor)
-    ring.scripts.OnLeave(ring)
-    assert.same({ 0, 0, 0, 0.35 }, ring.Edges[4].color)
+    edge.scripts.OnLeave(edge)
+    assert.same({ 0, 0, 0, 0.35 }, ring.Edges[1].Fill.color)
     assert.is_nil(addon.cursor)
 
-    ring.mouseOver = false
+    edge.mouseOver = false
     ring.scripts.OnUpdate(ring)
     assert.equal(0, ring.alpha)
   end)
@@ -687,24 +708,27 @@ describe("logging in", function()
     assert.is_true(_G.HealWallDragRing:IsShown())
   end)
 
-  it("saves where the ring drags the display to", function()
+  it("saves where the ring, or a gap between bars, drags the display to", function()
     LogIn()
     local root, ring = _G.HealWallFrame, _G.HealWallDragRing
-    ring.scripts.OnDragStart(ring)
-    assert.is_true(root.moving)
-    root.left, root.top = 300, 700
-    ring.scripts.OnDragStop(ring)
-    assert.is_false(root.moving)
-    assert.same({ 300, 700 }, { _G.HealWallDB.x, _G.HealWallDB.y })
-    assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 300, 700 }, root.anchor)
+    for _, area in ipairs({ ring.Edges[2], ring.Columns[1] }) do
+      area.scripts.OnDragStart(area)
+      assert.is_true(root.moving)
+      root.left, root.top = 300, 700
+      area.scripts.OnDragStop(area)
+      assert.is_false(root.moving)
+      assert.same({ 300, 700 }, { _G.HealWallDB.x, _G.HealWallDB.y })
+      assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 300, 700 }, root.anchor)
+      root.left, root.top, _G.HealWallDB.x, _G.HealWallDB.y = 40, 600, 40, 600
+    end
   end)
 
   it("doesn't move the display from the ring in combat", function()
     LogIn()
-    local root, ring = _G.HealWallFrame, _G.HealWallDragRing
+    local root, edge = _G.HealWallFrame, _G.HealWallDragRing.Edges[1]
     addon.inCombat = true
-    ring.scripts.OnDragStart(ring)
-    ring.scripts.OnDragStop(ring)
+    edge.scripts.OnDragStart(edge)
+    edge.scripts.OnDragStop(edge)
     assert.is_nil(rawget(root, "moving"))
     assert.same({ 40, 600 }, { _G.HealWallDB.x, _G.HealWallDB.y })
   end)
