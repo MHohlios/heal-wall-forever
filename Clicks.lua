@@ -7,6 +7,7 @@ local bars = {}
 local book = ns.NewSpellbook()
 local specGroup = 1
 local waitingNoticeShown = false
+local appliedBook, appliedBindings = book, {}
 
 local function ReadSpellbook()
   book = ns.NewSpellbook()
@@ -44,11 +45,20 @@ local function ApplyTo(bar)
   end
 end
 
--- The debuff icons' cure labels follow the bindings, applied at the same time
+-- The debuff icons' cure labels follow the bindings, applied at the same time. A copy of
+-- what was applied is kept, so the click tooltip shows what clicks cast now, not changes
+-- waiting for combat to end. Bindings are replaced, never changed in place.
 local function ApplyToAll()
   waitingNoticeShown = false
   for _, bar in ipairs(bars) do ApplyTo(bar) end
   ns.SetCureLabels(ns.CureLabels(book, ns.ActiveBindings()))
+  appliedBook, appliedBindings = book, {}
+  for click, binding in pairs(ns.ActiveBindings()) do appliedBindings[click] = binding end
+end
+
+-- The spellbook and bindings the bars' clicks were last set from
+function ns.AppliedClicks()
+  return appliedBook, appliedBindings
 end
 
 -- Called once per bar as it is built, out of combat

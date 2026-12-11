@@ -507,6 +507,33 @@ describe("logging in", function()
     assert.are_not.same(held, FindText(built, "Plain").textColor)
   end)
 
+  it("moves aside while hovered as a new column fills", function()
+    LogIn()
+    _G.HealWallFrame.right = 170
+    _G.HealWallGroup1.right = 170
+    _G.UIParent.width = 1920
+    HoverFirstBar()
+    local tooltip = _G.HealWallClickTooltip
+    assert.equal(176, tooltip.anchor[4])
+
+    _G.HealWallGroup2.right = 304
+    tooltip.scripts.OnUpdate(tooltip)
+    assert.equal(310, tooltip.anchor[4])
+  end)
+
+  it("shows what clicks cast now, not changes waiting for combat to end", function()
+    LogIn()
+    addon.inCombat = true
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
+    local built = HoverFirstBar()
+    assert.same({ "Plain", "Left", "Flash Heal", "Rank 2 (latest)" }, { unpack(Texts(built), 1, 4) })
+
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    HoverFirstBar()   -- reuses the rows built above
+    assert.same({ "Plain", "Left", "Renew", "Rank 1 (latest)" }, { unpack(Texts(built), 1, 4) })
+  end)
+
   it("shows nothing on hover with the setting off", function()
     LogIn()
     _G.HealWallDB.clickTooltip = false

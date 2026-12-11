@@ -133,7 +133,7 @@ end
 -- A bar's OnEnter
 function ns.ShowClickTooltip(bar)
   if not HealWallDB.clickTooltip then return end
-  local groups = ns.ClickTooltipGroups(ns.Spellbook(), ns.ActiveBindings())
+  local groups = ns.ClickTooltipGroups(ns.AppliedClicks())
   if #groups == 0 then return end
   title:SetText(UnitName(bar.unit))
   Fill(groups)
@@ -151,3 +151,5 @@ function ns.HideClickTooltip()
 end
 
 tooltip:SetScript("OnEvent", Highlight)
+-- Each frame while shown, so it stays beside the display as columns fill or empty
+tooltip:SetScript("OnUpdate", Place)
