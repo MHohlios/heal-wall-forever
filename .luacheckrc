@@ -15,7 +15,7 @@ globals = {
 -- WoW API the addon reads
 read_globals = {
   "CreateFrame", "InCombatLockdown", "Settings", "UIParent", "Enum", "RAID_CLASS_COLORS",
-  "UnitClass", "UnitName", "UnitIsUnit", "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax",
+  "UnitClass", "UnitName", "UnitExists", "UnitIsUnit", "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax",
   "UnitIsConnected", "UnitIsDead", "UnitIsGhost", "UnitInRange", "issecretvalue",
   "C_SpellBook", "C_Spell", "C_StringUtil", "C_SpecializationInfo",
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",

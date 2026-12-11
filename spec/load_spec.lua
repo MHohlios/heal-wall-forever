@@ -104,8 +104,9 @@ describe("logging in", function()
       party2 = { name = "Huntard", class = "HUNTER" },
       partypet2 = { name = "Wolfie", class = "WARRIOR" },
     }
-    _G.UnitName = function(unit) return units[unit].name end
-    _G.UnitClass = function(unit) return "", units[unit].class end
+    _G.UnitName = function(unit) return units[unit] and units[unit].name end
+    _G.UnitExists = function(unit) return units[unit] ~= nil end
+    _G.UnitClass = function(unit) return "", units[unit] and units[unit].class end
     _G.RAID_CLASS_COLORS = { HUNTER = { r = 0.8, g = 0.5, b = 0.2 } }
     _G.UnitIsUnit = function() return false end
     _G.issecretvalue = function() return false end
@@ -121,6 +122,11 @@ describe("logging in", function()
     assert.near(0.7, bar.healthColor.r, 1e-9)
     assert.near(0.3, bar.healthColor.b, 1e-9)
     assert.is_false(bar.showsMana)
+
+    -- The owner leaves while the headers are hidden, so the bar keeps the stale token
+    units.party2 = nil
+    _G.HealWall.RefreshBar(bar)
+    assert.equal("", bar.Owner.text)
   end)
 
   it("binds the same clicks and cure labels onto pet bars, following a spec change", function()

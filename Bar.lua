@@ -70,7 +70,10 @@ local function Refresh(bar)
   if not issecretvalue(isPlayer) then bar.isPlayer = isPlayer end
   LayOutBars(bar)
   bar.Name:SetText(UnitName(unit))
-  if bar.isPet then bar.Owner:SetFormattedText("(%s)", UnitName(owner)) end
+  -- A hidden header leaves a departed owner's pet token on its bar until it next updates
+  if bar.isPet then
+    if UnitExists(owner) then bar.Owner:SetFormattedText("(%s)", UnitName(owner)) else bar.Owner:SetText("") end
+  end
   UpdateHealth(bar)
   UpdateMana(bar)
   UpdateStatus(bar)
