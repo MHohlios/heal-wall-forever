@@ -77,8 +77,9 @@ describe("logging in", function()
     end
     local auras = FirstBar().Auras
     assert.equal("HARMFUL|RAID", auras.groups.curableDebuffs.filter)
-    assert.same({ "debuffName", "loudBossOrRole", "loudCrowdControl", "prayerOfMending", "renew", "weakenedSoul" },
-      SortedKeys(auras.slots))
+    assert.same({
+      "curableEdge", "debuffName", "loudBossOrRole", "loudCrowdControl", "prayerOfMending", "renew", "weakenedSoul",
+    }, SortedKeys(auras.slots))
   end)
 
   local function FirstPetBar()
@@ -208,7 +209,7 @@ describe("logging in", function()
     LogIn()
     local bar = _G.HealWallCompact1:GetAttribute("child1")
     local auras = bar.Auras
-    assert.same({ "prayerOfMendingMark", "renewMark" }, SortedKeys(auras.slots))
+    assert.same({ "compactCurableEdge", "prayerOfMendingMark", "renewMark" }, SortedKeys(auras.slots))
     assert.equal("HELPFUL|PLAYER", auras.slots.renewMark.filter)
     assert.equal("HELPFUL", auras.slots.prayerOfMendingMark.filter)
     local debuffs = auras.groups.curableDebuffs
@@ -221,6 +222,115 @@ describe("logging in", function()
     local pet = _G.HealWallCompact1Pets:GetAttribute("child1")
     assert.same({ "prayerOfMendingMark" }, SortedKeys(pet.Auras.slots))
     assert.equal(8, pet.Auras.groups.curableDebuffs.options.layout.elementWidth)
+  end)
+
+  local function CompactBar()
+    return _G.HealWallCompact1:GetAttribute("child1")
+  end
+
+  -- Every aura button a bar's container built
+  local function AuraButtons(bar)
+    local buttons = { bar.Auras.groups.curableDebuffs.button }
+    for _, slot in pairs(bar.Auras.slots) do buttons[#buttons + 1] = slot.button end
+    return buttons
+  end
+
+  local function Rgb(color)
+    local function Byte(value) return math.floor(value * 255 + 0.5) end
+    local r, g, b = color:GetRGBA()
+    return { Byte(r), Byte(g), Byte(b) }
+  end
+
+  it("has the game paint every dispel type texture in HealWall's bright colors", function()
+    LogIn()
+    local painted = 0
+    for _, bar in ipairs({ FirstBar(), FirstPetBar(), CompactBar() }) do
+      for _, button in ipairs(AuraButtons(bar)) do
+        for _, texture in ipairs(rawget(button, "textures") or {}) do
+          local options = rawget(texture, "dispelTypeOptions")
+          if options then
+            painted = painted + 1
+            local colors = options.customDispelColorMap
+            assert.same({ 0x2e, 0x8b, 0xff }, Rgb(colors.Magic))
+            assert.same({ 0xff, 0xa3, 0x1a }, Rgb(colors.Disease))
+            assert.same({ 0xb0, 0x4c, 0xff }, Rgb(colors.Curse))
+            assert.same({ 0x3d, 0xdc, 0x3d }, Rgb(colors.Poison))
+          end
+        end
+      end
+    end
+    -- Icon borders on all three, and the four sides of the big bar's three edges and the compact one
+    assert.equal(3 + 4 * 4, painted)
+  end)
+
+  -- An edge's colored band and black keyline: each side's thickness, and how far in the
+  -- keyline starts
+  local function Edge(button)
+    local edge = { band = {}, keyline = {}, keylineInset = {} }
+    for _, line in ipairs(button.textures) do
+      local thickness = rawget(line, "height") or line.width
+      if rawget(line, "dispelTypeOptions") then
+        edge.band[#edge.band + 1] = thickness
+      else
+        assert.same({ 0, 0, 0 }, line.color)
+        edge.keyline[#edge.keyline + 1] = thickness
+        local _, offset = next(line.points)
+        assert.equal(math.abs(offset[1]), math.abs(offset[2]))
+        edge.keylineInset[#edge.keylineInset + 1] = math.abs(offset[1])
+      end
+    end
+    return edge
+  end
+
+  local function Sides(value) return { value, value, value, value } end
+
+  it("lights a bar's edge in the newest curable debuff's color, with a black keyline inside", function()
+    LogIn()
+    for bar, band in pairs({ [FirstBar()] = 3, [CompactBar()] = 2 }) do
+      local slot = bar.Auras.slots[bar.parts.isCompact and "compactCurableEdge" or "curableEdge"]
+      assert.equal("HARMFUL|RAID", slot.filter)
+      assert.equal(_G.AuraContainerSortDirection.Reverse, slot.options.sortDirection)
+      assert.same({ band = Sides(band), keyline = Sides(1), keylineInset = Sides(band) }, Edge(slot.button))
+      assert.is_false(slot.button.clicksEnabled)
+    end
+  end)
+
+  it("keeps a compact bar's name and status inside its lit edge", function()
+    LogIn()
+    local bar = CompactBar()
+    assert.same({ bar.Content, 3, -3 }, bar.Name.points.TOPLEFT)
+    assert.same({ bar.Content, 3, 3 }, bar.Status.points.BOTTOMLEFT)
+  end)
+
+  it("makes a Loud debuff's edge thicker, with the keyline too", function()
+    LogIn()
+    for _, key in ipairs({ "loudCrowdControl", "loudBossOrRole" }) do
+      local button = FirstBar().Auras.slots[key].button
+      assert.same({ band = Sides(4), keyline = Sides(1), keylineInset = Sides(4) }, Edge(button))
+      assert.is_false(button.clicksEnabled)
+    end
+  end)
+
+  it("draws the edges over the health and heals, under the aggro corner and the aura icons", function()
+    LogIn()
+    for _, bar in ipairs({ FirstBar(), CompactBar() }) do
+      local slots = bar.Auras.slots
+      local curableEdge = (slots.curableEdge or slots.compactCurableEdge).button
+      local layers = { bar.MyHeals, bar.Health, curableEdge, bar.Aggro, bar.Auras.groups.curableDebuffs.button }
+      if not bar.parts.isCompact then table.insert(layers, 4, slots.loudCrowdControl.button) end
+      for index = 2, #layers do
+        assert.is_true(layers[index - 1]:GetFrameLevel() < layers[index]:GetFrameLevel(), "layer " .. index)
+      end
+    end
+  end)
+
+  it("borders debuff icons 2 pixels on big bars and 1 on compact ones", function()
+    LogIn()
+    for bar, border in pairs({ [FirstBar()] = 2, [CompactBar()] = 1 }) do
+      local icon = bar.Auras.groups.curableDebuffs.button.textures[2]
+      assert.same({ border, -border }, icon.points.TOPLEFT)
+      assert.same({ -border, border }, icon.points.BOTTOMRIGHT)
+    end
   end)
 
   it("names a pet with its owner, in the owner's class color softened", function()
@@ -390,7 +500,8 @@ describe("logging in", function()
 
   it("gives other classes no Priest auras", function()
     LogIn("MAGE")
-    assert.same({ "debuffName", "loudBossOrRole", "loudCrowdControl" }, SortedKeys(FirstBar().Auras.slots))
+    assert.same({ "curableEdge", "debuffName", "loudBossOrRole", "loudCrowdControl" },
+      SortedKeys(FirstBar().Auras.slots))
   end)
 
   it("labels debuff icons with each cure's click, changing after combat like the bindings", function()

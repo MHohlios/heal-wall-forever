@@ -23,7 +23,7 @@ read_globals = {
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",
   "StaticPopup_Show", "YES", "NO",
   "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown", "SetCursor",
-  "Minimap", "GameTooltip", "GetCursorPosition",
+  "Minimap", "GameTooltip", "GetCursorPosition", "CreateColor",
 }
 
 files["spec/"] = { std = "+busted" }

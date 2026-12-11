@@ -13,8 +13,8 @@ local OWNER_TEXT_SIZE = 8   -- a pet bar's owner name
 local INSET = 2
 local RENEW_MARK = 6        -- a compact bar's Renew and Prayer of Mending squares
 local MENDING_MARK = 7
-local COMPACT_TEXT_SIZE = 8
-local COMPACT_PET_TEXT_SIZE = 7
+local COMPACT_TEXT_SIZE = 7   -- two lines fit inside the lit edge
+local COMPACT_EDGE_CLEARANCE = 3   -- the compact lit edge and its keyline
 local MY_HEAL_COLOR = { r = 0.0, g = 1.0, b = 0.47, a = 0.55 }
 local OTHERS_HEAL_COLOR = { r = 0.0, g = 0.67, b = 0.35, a = 0.45 }
 local MAX_INCOMING_HEAL_OVERFLOW = 1.05   -- incoming heals may run 5% of the bar past full, as Blizzard's
@@ -177,14 +177,14 @@ local function AddHealPrediction(bar)
   bar.Health:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
 end
 
--- A red right triangle in the top-right corner, above the health and heal layers and
--- under the aura icons, so it never covers one
+-- A red right triangle in the top-right corner, above the health and heal layers and the
+-- debuff edges, and under the aura icons, so it never covers one
 local function AddAggroCorner(bar)
   local corner = NewStatusBar(bar.Content)
   local size = bar.parts.aggroSize
   corner:SetSize(size, size)
   corner:SetPoint("TOPRIGHT")
-  corner:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
+  corner:SetFrameLevel(bar.Health:GetFrameLevel() + ns.AGGRO_LEVEL)
   corner:SetStatusBarColor(1, 0, 0)
   corner:SetMinMaxValues(1, 2)
   -- Folding the lower-left vertex onto the upper-left leaves the triangle
@@ -289,17 +289,18 @@ end
 local function PlaceCompactLabels(bar)
   local areas = bar.AuraAreas
   local font = GameFontHighlightSmall:GetFont()
-  local textSize = bar.isPet and COMPACT_PET_TEXT_SIZE or COMPACT_TEXT_SIZE
-  bar.Name:SetFont(font, textSize)
-  bar.Status:SetFont(font, textSize)
+  bar.Name:SetFont(font, COMPACT_TEXT_SIZE)
+  bar.Status:SetFont(font, COMPACT_TEXT_SIZE)
   if bar.isPet then
     bar.Name:SetPoint("LEFT", INSET, 0)
     bar.Name:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
     bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
   else
-    bar.Name:SetPoint("TOPLEFT", INSET, -1)
+    -- Inside the lit edge, measured from the whole bar so a mana strip doesn't move them
+    local clear = COMPACT_EDGE_CLEARANCE
+    bar.Name:SetPoint("TOPLEFT", bar.Content, clear, -clear)
     bar.Name:SetPoint("RIGHT", areas.Renew, "LEFT", -1, 0)
-    bar.Status:SetPoint("BOTTOMLEFT", INSET, 1)
+    bar.Status:SetPoint("BOTTOMLEFT", bar.Content, clear, clear)
     bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
   end
 end
