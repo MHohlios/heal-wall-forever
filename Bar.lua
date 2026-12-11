@@ -295,4 +295,6 @@ function ns.SetUpBar(bar, isPet)
 
   bar:SetScript("OnAttributeChanged", OnAttributeChanged)
   bar:SetScript("OnEvent", OnEvent)
+  bar:SetScript("OnEnter", ns.ShowClickTooltip)
+  bar:SetScript("OnLeave", ns.HideClickTooltip)
 end

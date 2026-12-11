@@ -249,3 +249,62 @@ describe("tab counts", function()
     assert.equal(0, ns.CountBound(bindings, "alt-"))
   end)
 end)
+
+describe("the click tooltip", function()
+  local function Labels(groups)
+    local labels = {}
+    for _, group in ipairs(groups) do labels[#labels + 1] = group.modifier.label end
+    return labels
+  end
+
+  it("groups the bound clicks by modifier, in button order, leaving out empty groups", function()
+    local groups = ns.ClickTooltipGroups(Book(LEVEL_20_PRIEST), {
+      ["alt-1"] = { action = "spell", spell = "Renew" },
+      ["4"] = { action = "spell", spell = "Renew" },
+      ["2"] = { action = "target" },
+      ["5"] = { action = "spell", spell = "Cure Disease" },
+    })
+    assert.same({ "Plain", "Alt" }, Labels(groups))
+    assert.same({
+      { button = "Right", text = "Target", rank = "" },
+      { button = "Button 4", text = "Renew", rank = "Rank 2 (latest)", spellID = 6074 },
+      { button = "Button 5", text = "Cure Disease", rank = "", spellID = 528 },
+    }, groups[1].rows)
+  end)
+
+  it("names the rank each click casts, and the menu without one", function()
+    local rows = ns.ClickTooltipGroups(Book(LEVEL_20_PRIEST), {
+      ["shift-1"] = { action = "spell", spell = "Renew", rank = 1 },
+      ["shift-2"] = { action = "menu" },
+    })[1].rows
+    assert.same({ button = "Left", text = "Renew", rank = "Rank 1", spellID = 139 }, rows[1])
+    assert.same({ button = "Right", text = "Menu", rank = "" }, rows[2])
+  end)
+
+  it("says a spell or rank the character doesn't know is not known, with no icon", function()
+    local rows = ns.ClickTooltipGroups(Book(LEVEL_20_PRIEST), {
+      ["1"] = { action = "spell", spell = "Flash Heal" },
+      ["2"] = { action = "spell", spell = "Renew", rank = 5 },
+    })[1].rows
+    assert.same({ button = "Left", text = "Flash Heal", rank = "Not known" }, rows[1])
+    assert.same({ button = "Right", text = "Renew", rank = "Not known" }, rows[2])
+  end)
+
+  it("shows nothing for no bindings", function()
+    assert.same({}, ns.ClickTooltipGroups(Book(LEVEL_20_PRIEST), {}))
+  end)
+
+  it("highlights the group of the one modifier held, Plain with none, nothing with several", function()
+    assert.equal("", ns.HeldModifierPrefix(false, false, false))
+    assert.equal("shift-", ns.HeldModifierPrefix(true, false, false))
+    assert.equal("ctrl-", ns.HeldModifierPrefix(false, true, false))
+    assert.equal("alt-", ns.HeldModifierPrefix(false, false, true))
+    assert.is_nil(ns.HeldModifierPrefix(true, true, false))
+  end)
+
+  it("sits right of the display when it fits, otherwise on the roomier side", function()
+    assert.equal("right", ns.ClickTooltipSide(40, 600, 300, 1920))
+    assert.equal("left", ns.ClickTooltipSide(1000, 1700, 300, 1920))
+    assert.equal("right", ns.ClickTooltipSide(100, 1700, 300, 1920))
+  end)
+end)

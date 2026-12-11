@@ -203,3 +203,57 @@ function ns.CountBound(bindings, prefix)
   end
   return count
 end
+
+local ACTION_NAMES = { target = "Target", menu = "Menu" }
+
+-- What a spell click casts: "Rank 7 (latest)" for Latest rank, "Rank 1" for a fixed rank,
+-- "" for a spell without ranks and "Not known" when the spellbook lacks it
+local function RankText(book, binding, spellID)
+  if not spellID then return "Not known" end
+  if binding.rank then return "Rank " .. binding.rank end
+  local latest = book.ranks[binding.spell][1]
+  if latest.hasRankText then return "Rank " .. latest.rank .. " (latest)" end
+  return ""
+end
+
+-- The click tooltip's groups, in bindings-screen order, leaving out modifiers with no
+-- bound click: { modifier, rows }, each row { button, text, rank, spellID }. Target and
+-- Menu rows have no rank or spell ID, nor does a spell the character doesn't know.
+function ns.ClickTooltipGroups(book, bindings)
+  local groups = {}
+  for _, modifier in ipairs(ns.MODIFIERS) do
+    local rows = {}
+    for _, button in ipairs(ns.BUTTONS) do
+      local binding = bindings[modifier.prefix .. button.suffix]
+      if binding and binding.action == "spell" then
+        local spellID = ns.ResolveSpellID(book, binding)
+        rows[#rows + 1] = {
+          button = button.label, text = binding.spell, rank = RankText(book, binding, spellID), spellID = spellID,
+        }
+      elseif binding then
+        rows[#rows + 1] = { button = button.label, text = ACTION_NAMES[binding.action], rank = "" }
+      end
+    end
+    if #rows > 0 then groups[#groups + 1] = { modifier = modifier, rows = rows } end
+  end
+  return groups
+end
+
+-- The prefix of the modifier group the next click uses: "" with none held, nil with more
+-- than one, since no click is bound to a combination
+function ns.HeldModifierPrefix(shift, ctrl, alt)
+  local held = {}
+  if shift then held[#held + 1] = "shift-" end
+  if ctrl then held[#held + 1] = "ctrl-" end
+  if alt then held[#held + 1] = "alt-" end
+  if #held > 1 then return nil end
+  return held[1] or ""
+end
+
+-- The side of the display the click tooltip goes on, "right" or "left": right when it
+-- fits there, otherwise whichever side has more room. Every value is in screen pixels.
+function ns.ClickTooltipSide(displayLeft, displayRight, tooltipWidth, screenWidth)
+  local roomRight = screenWidth - displayRight
+  if roomRight >= tooltipWidth or roomRight >= displayLeft then return "right" end
+  return "left"
+end

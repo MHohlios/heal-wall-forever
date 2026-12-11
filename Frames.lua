@@ -117,6 +117,17 @@ function ns.CreateDisplay()
   root:SetScript("OnEvent", RefreshAllBars)
 end
 
+-- The display's left, right and top edges in screen pixels. The right edge is that of the
+-- last column with anyone in it; empty columns take no room.
+function ns.DisplayEdges()
+  local right = root:GetRight()
+  for _, header in ipairs(headers) do
+    if header:GetAttribute("child1"):IsVisible() then right = math.max(right, header:GetRight()) end
+  end
+  local scale = root:GetEffectiveScale()
+  return root:GetLeft() * scale, right * scale, root:GetTop() * scale
+end
+
 -- The handle is a plain frame, so it shows and hides in combat too
 function ns.ApplyLock()
   if handle then handle:SetShown(not HealWallDB.locked) end
