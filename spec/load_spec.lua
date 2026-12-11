@@ -587,6 +587,25 @@ describe("logging in", function()
     assert.is_nil(button.scripts.OnUpdate)
   end)
 
+  it("locks and unlocks the frame from the minimap button's right click", function()
+    LogIn()
+    local button = _G.HealWallMinimapButton
+    button.scripts.OnEnter(button)
+    assert.equal("Right-click: lock frame", _G.GameTooltip.lines[2])
+
+    button.scripts.OnClick(button, "RightButton")
+    assert.is_true(_G.HealWallDB.locked)
+    assert.is_false(_G.HealWallDragRing:IsShown())
+    assert.same({ "HealWall locked" }, addon.printed)
+    assert.equal("Right-click: unlock frame", _G.GameTooltip.lines[2])
+
+    button.scripts.OnClick(button, "RightButton")
+    assert.is_false(_G.HealWallDB.locked)
+    assert.is_true(_G.HealWallDragRing:IsShown())
+    assert.same({ "HealWall locked", "HealWall unlocked" }, addon.printed)
+    assert.equal("Right-click: lock frame", _G.GameTooltip.lines[2])
+  end)
+
   -- Lays out the display's top-left at x 40, y 600, one column per entry with the bottom of
   -- its players and of its pets, if any. Every other column and pet row is empty. Then a
   -- header reports its new size, as the game's does after showing or hiding bars.

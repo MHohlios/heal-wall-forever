@@ -1,5 +1,6 @@
--- HealWall: the "HW" button on the minimap's edge. Click it to open the settings, or drag
--- it around the edge. A plain frame, drawn like the game's own round buttons.
+-- HealWall: the "HW" button on the minimap's edge. Click it to open the settings,
+-- right-click it to lock or unlock the frame, or drag it around the edge. A plain frame,
+-- drawn like the game's own round buttons.
 local _, ns = ...
 
 local SIZE = 32
@@ -52,8 +53,16 @@ local function ShowTooltip(button)
   GameTooltip:SetOwner(button, "ANCHOR_LEFT")
   GameTooltip:SetText("HealWall", 1, 1, 1)
   GameTooltip:AddLine("Click: open settings")
+  GameTooltip:AddLine(HealWallDB.locked and "Right-click: unlock frame" or "Right-click: lock frame")
   GameTooltip:AddLine("Drag: move around the minimap", 0.6, 0.6, 0.6)
   GameTooltip:Show()
+end
+
+-- The settings checkbox reads the saved value each time the panel shows
+local function ToggleLock()
+  HealWallDB.locked = not HealWallDB.locked
+  ns.ApplyLock()
+  print(HealWallDB.locked and "HealWall locked" or "HealWall unlocked")
 end
 
 function ns.CreateMinimapButton()
@@ -64,8 +73,13 @@ function ns.CreateMinimapButton()
   Draw(button)
 
   button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  button:SetScript("OnClick", function(_, mouseButton)
-    if mouseButton == "LeftButton" then ns.OpenSettings() end
+  button:SetScript("OnClick", function(self, mouseButton)
+    if mouseButton == "LeftButton" then
+      ns.OpenSettings()
+    else
+      ToggleLock()
+      ShowTooltip(self)   -- the pointer is still on the button, so its lock line updates
+    end
   end)
 
   button:RegisterForDrag("LeftButton")
