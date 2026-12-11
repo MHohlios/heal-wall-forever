@@ -87,6 +87,7 @@ end
 -- Beside the display, on the side with room, top edges level
 local function Place()
   local left, right, top = ns.DisplayEdges()
+  if not left then return end
   local scale = UIParent:GetEffectiveScale()
   local side = ns.ClickTooltipSide(left, right, WIDTH * scale, UIParent:GetWidth() * scale)
   tooltip:ClearAllPoints()

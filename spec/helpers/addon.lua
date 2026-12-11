@@ -55,11 +55,16 @@ local function NewFrame(frames, name)
   function frame:SetShown(shown) self.hidden = not shown end
   function frame:IsShown() return not rawget(self, "hidden") end
   function frame:IsVisible() return self:IsShown() end
-  -- Edges and size in its own scale, as a spec sets them, 0 otherwise
-  function frame:GetLeft() return rawget(self, "left") or 0 end
-  function frame:GetRight() return rawget(self, "right") or 0 end
-  function frame:GetTop() return rawget(self, "top") or 0 end
-  function frame:GetBottom() return rawget(self, "bottom") or 0 end
+  -- Edges and size in its own scale, as a spec sets them, 0 otherwise. A frame whose
+  -- layout is unresolved, as mid-layout in the game, reports no edges.
+  local function Edge(field)
+    return function(self)
+      if rawget(self, "unresolved") then return nil end
+      return rawget(self, field) or 0
+    end
+  end
+  frame.GetLeft, frame.GetRight, frame.GetTop, frame.GetBottom =
+    Edge("left"), Edge("right"), Edge("top"), Edge("bottom")
   function frame:GetWidth() return rawget(self, "width") or 0 end
   function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
   function frame:SetSize(width, height) self.width, self.height = width, height end
