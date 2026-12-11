@@ -8,6 +8,10 @@ M.ADDON = "HealWall"
 local function NewFrame(frames, name)
   local frame = { scripts = {}, events = {}, attributes = {} }
   function frame:SetScript(script, fn) self.scripts[script] = fn end
+  function frame:HookScript(script, fn)
+    local original = self.scripts[script]
+    self.scripts[script] = original and function(...) original(...) fn(...) end or fn
+  end
   function frame:RegisterEvent(event) self.events[event] = true end
   function frame:UnregisterEvent(event) self.events[event] = nil end
   function frame:RegisterUnitEvent(event) self.events[event] = true end
@@ -55,8 +59,16 @@ local function NewFrame(frames, name)
   function frame:GetLeft() return rawget(self, "left") or 0 end
   function frame:GetRight() return rawget(self, "right") or 0 end
   function frame:GetTop() return rawget(self, "top") or 0 end
+  function frame:GetBottom() return rawget(self, "bottom") or 0 end
   function frame:GetWidth() return rawget(self, "width") or 0 end
   function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
+  function frame:SetSize(width, height) self.width, self.height = width, height end
+  function frame:SetAlpha(alpha) self.alpha = alpha end
+  function frame:SetColorTexture(...) self.color = { ... } end
+  -- The pointer is over a frame when a spec sets its mouseOver
+  function frame:IsMouseOver() return rawget(self, "mouseOver") or false end
+  function frame:StartMoving() self.moving = true end
+  function frame:StopMovingOrSizing() self.moving = false end
   function frame:GetEffectiveScale() return rawget(self, "scale") or 1 end
   function frame:SetFrameLevel(level) self.frameLevel = level end
   function frame:GetFrameLevel() return rawget(self, "frameLevel") or 0 end
@@ -196,6 +208,8 @@ function M.Load()
   _G.C_StringUtil = { CreateNumericRuleFormatter = NumericRuleFormatter }
   M.printed = {}
   _G.print = function(text) M.printed[#M.printed + 1] = text end
+  M.cursor = nil   -- the cursor SetCursor last set, nil for the normal one
+  _G.SetCursor = function(cursor) M.cursor = cursor end
   M.inCombat = false   -- a spec sets this to enter combat
   _G.InCombatLockdown = function() return M.inCombat end
   _G.HealWallDB, _G.HealWallCharDB = nil, nil   -- SavedVariables arrive empty on a first login

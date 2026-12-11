@@ -586,4 +586,107 @@ describe("logging in", function()
     assert.near(104, button.anchor[5], 1e-9)
     assert.is_nil(button.scripts.OnUpdate)
   end)
+
+  -- Lays out the display's top-left at x 40, y 600, one column per entry with the bottom of
+  -- its players and of its pets, if any. Every other column and pet row is empty. Then a
+  -- header reports its new size, as the game's does after showing or hiding bars.
+  local function LayOut(columns, resized)
+    _G.HealWallFrame.left, _G.HealWallFrame.top = 40, 600
+    _G.HealWallFrame.right, _G.HealWallFrame.bottom = 170, 560
+    for group = 1, 8 do
+      local players, pets = _G["HealWallGroup" .. group], _G["HealWallPets" .. group]
+      local column = columns[group]
+      players:GetAttribute("child1"):SetShown(column ~= nil)
+      pets:GetAttribute("child1"):SetShown(column ~= nil and column.pets ~= nil)
+      players.right = 40 + 134 * group - 4
+      players.bottom = column and column.players
+      pets.bottom = column and column.pets
+    end
+    resized = resized or _G.HealWallGroup1
+    resized.scripts.OnSizeChanged(resized)
+  end
+
+  local function RingSize()
+    return { _G.HealWallDragRing.width, _G.HealWallDragRing.height }
+  end
+
+  it("rings one column 4 pixels outside its bars", function()
+    LogIn()
+    LayOut({ { players = 476 } })   -- three players
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, _G.HealWallDragRing.anchor)
+    assert.same({ 138, 132 }, RingSize())
+  end)
+
+  it("rings every filled column, as tall as the tallest", function()
+    LogIn()
+    LayOut({ { players = 476 }, { players = 558 } })
+    assert.same({ 272, 132 }, RingSize())
+
+    LayOut({ { players = 476 } }, _G.HealWallGroup2)   -- the second group empties
+    assert.same({ 138, 132 }, RingSize())
+  end)
+
+  it("grows down to a column's pets as they come out, in combat too", function()
+    LogIn()
+    addon.inCombat = true
+    LayOut({ { players = 476, pets = 454 } }, _G.HealWallPets1)
+    assert.same({ 138, 154 }, RingSize())
+  end)
+
+  it("shows the ring only while the pointer is over the display, lighter on the ring", function()
+    LogIn()
+    local ring = _G.HealWallDragRing
+    assert.is_true(ring:IsShown())
+    ring.scripts.OnUpdate(ring)
+    assert.equal(0, ring.alpha)
+    assert.same({ 0, 0, 0, 0.35 }, ring.Edges[1].color)
+
+    ring.mouseOver = true   -- over a bar or the ring
+    ring.scripts.OnUpdate(ring)
+    assert.equal(1, ring.alpha)
+
+    ring.scripts.OnEnter(ring)
+    assert.same({ 1, 1, 1, 0.55 }, ring.Edges[4].color)
+    assert.equal("UI_MOVE_CURSOR", addon.cursor)
+    ring.scripts.OnLeave(ring)
+    assert.same({ 0, 0, 0, 0.35 }, ring.Edges[4].color)
+    assert.is_nil(addon.cursor)
+
+    ring.mouseOver = false
+    ring.scripts.OnUpdate(ring)
+    assert.equal(0, ring.alpha)
+  end)
+
+  it("hides the ring while locked, so nothing can drag the display", function()
+    LogIn()
+    _G.HealWallDB.locked = true
+    _G.HealWall.ApplyLock()
+    assert.is_false(_G.HealWallDragRing:IsShown())
+
+    _G.HealWallDB.locked = false
+    _G.HealWall.ApplyLock()
+    assert.is_true(_G.HealWallDragRing:IsShown())
+  end)
+
+  it("saves where the ring drags the display to", function()
+    LogIn()
+    local root, ring = _G.HealWallFrame, _G.HealWallDragRing
+    ring.scripts.OnDragStart(ring)
+    assert.is_true(root.moving)
+    root.left, root.top = 300, 700
+    ring.scripts.OnDragStop(ring)
+    assert.is_false(root.moving)
+    assert.same({ 300, 700 }, { _G.HealWallDB.x, _G.HealWallDB.y })
+    assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 300, 700 }, root.anchor)
+  end)
+
+  it("doesn't move the display from the ring in combat", function()
+    LogIn()
+    local root, ring = _G.HealWallFrame, _G.HealWallDragRing
+    addon.inCombat = true
+    ring.scripts.OnDragStart(ring)
+    ring.scripts.OnDragStop(ring)
+    assert.is_nil(rawget(root, "moving"))
+    assert.same({ 40, 600 }, { _G.HealWallDB.x, _G.HealWallDB.y })
+  end)
 end)
