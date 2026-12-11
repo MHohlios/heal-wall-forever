@@ -156,8 +156,18 @@ local function AddSlot(container, key, rule, anchor, build, sort)
   frame:SetAllPoints(anchor)
 end
 
--- Builds the bar's container into the areas Bar.lua reserved. Renew, Weakened Soul and
--- Prayer of Mending are a Priest's list, so other classes don't get them.
+-- How each aura spot is built: its rule (the spot's own name unless given), the area
+-- Bar.lua reserved for it (the whole bar when none) and its look
+local SPOTS = {
+  debuffName = { rule = "curableDebuffs", area = "DebuffName", build = BuildDebuffName, sort = NEWEST_FIRST },
+  loudCrowdControl = { build = BuildLoudEdge },
+  loudBossOrRole = { build = BuildLoudEdge },
+  renew = { area = "Renew", build = BuildTimedIcon },
+  weakenedSoul = { area = "WeakenedSoul", build = BuildTimedIcon },
+  prayerOfMending = { area = "PrayerOfMending", build = BuildPrayerOfMending },
+}
+
+-- Builds the bar's container into the areas Bar.lua reserved, with the spots its parts list
 function ns.AddBarAuras(bar)
   local areas = bar.AuraAreas
   local container = CreateFrame("AuraContainer", nil, bar.Health, "CustomAuraContainerTemplate")
@@ -170,23 +180,17 @@ function ns.AddBarAuras(bar)
   local rules = ns.AURA_RULES
   local debuffs = rules.curableDebuffs
   container:AddAuraGroup("curableDebuffs", debuffs.filter, {
-    maxFrameCount = ns.MAX_DEBUFFS,
+    maxFrameCount = bar.parts.maxDebuffs,
     candidateFilters = debuffs.candidates,
     sortMethod = NEWEST_FIRST.sortMethod,
     sortDirection = NEWEST_FIRST.sortDirection,
     initializeFrame = BuildDebuffIcon,
     layout = { elementWidth = ns.DEBUFF_ICON, elementHeight = ns.DEBUFF_ICON, elementSpacing = ns.DEBUFF_SPACING },
   })
-  -- The first icon's name, under the player's name
-  AddSlot(container, "debuffName", debuffs, areas.DebuffName, BuildDebuffName, NEWEST_FIRST)
-  AddSlot(container, "loudCrowdControl", rules.loudCrowdControl, bar.Content, BuildLoudEdge)
-  AddSlot(container, "loudBossOrRole", rules.loudBossOrRole, bar.Content, BuildLoudEdge)
-
-  local _, class = UnitClass("player")
-  if class == "PRIEST" then
-    AddSlot(container, "renew", rules.renew, areas.Renew, BuildTimedIcon)
-    AddSlot(container, "weakenedSoul", rules.weakenedSoul, areas.WeakenedSoul, BuildTimedIcon)
-    AddSlot(container, "prayerOfMending", rules.prayerOfMending, areas.PrayerOfMending, BuildPrayerOfMending)
+  for _, key in ipairs(bar.parts.spots) do
+    local spot = SPOTS[key]
+    local anchor = spot.area and areas[spot.area] or bar.Content
+    AddSlot(container, key, rules[spot.rule or key], anchor, spot.build, spot.sort)
   end
 
   container:SetEnabled(true)

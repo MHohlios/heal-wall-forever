@@ -1,11 +1,13 @@
 -- HealWall: the group display. One secure group header per party group, one column
--- each, left to right by group number, all inside a root frame that is dragged and scaled.
+-- each, left to right by group number, with the group's pets under its players, all
+-- inside a root frame that is dragged and scaled.
 local _, ns = ...
 
 local HANDLE_HEIGHT = 16
 
 local root, handle
 local headers = {}
+local petHeaders = {}
 
 local function PlaceRoot()
   root:ClearAllPoints()
@@ -43,37 +45,54 @@ local function CreateHandle()
   label:SetText("HealWall: drag to move")
 end
 
--- Builds a header's five bars before combat, so no bar is ever created in combat and
--- Milestone 3 can build each bar's aura containers ahead of time. A starting index of
--- 1 - GROUP_SIZE makes the header lay out GROUP_SIZE buttons whatever the group's size.
-local function CreateBars(header)
+-- Builds a header's five bars before combat, so no bar or aura container is ever created
+-- in combat. A starting index of 1 - GROUP_SIZE makes the header lay out GROUP_SIZE
+-- buttons whatever the group's size; the pet header lays out its buttons the same way.
+local function CreateBars(header, isPet)
   header:SetAttribute("startingIndex", 1 - ns.GROUP_SIZE)
   for i = 1, ns.GROUP_SIZE do
-    ns.SetUpBar(header:GetAttribute("child" .. i))
+    ns.SetUpBar(header:GetAttribute("child" .. i), isPet)
   end
   header:SetAttribute("startingIndex", 1)
 end
 
-local function CreateHeader(group)
-  local header = CreateFrame("Frame", "HealWallGroup" .. group, root, "SecureGroupHeaderTemplate")
-  for name, value in pairs(ns.HeaderAttributes(group)) do
-    header:SetAttribute(name, value)
+local function NewHeader(name, template, attributes)
+  local header = CreateFrame("Frame", name, root, template)
+  for key, value in pairs(attributes) do
+    header:SetAttribute(key, value)
   end
+  return header
+end
+
+local function CreateHeader(group)
+  local header = NewHeader("HealWallGroup" .. group, "SecureGroupHeaderTemplate", ns.HeaderAttributes(group))
   if group == 1 then
     header:SetPoint("TOPLEFT", root, "TOPLEFT")
   else
     header:SetPoint("TOPLEFT", headers[group - 1], "TOPRIGHT", ns.COLUMN_GAP, 0)
   end
   header:Show()
-  CreateBars(header)
+  CreateBars(header, false)
+  return header
+end
+
+-- The group's pets, right under its players, so the column grows down as pets come out.
+-- With no pets the header shrinks to nothing and the column looks as before.
+local function CreatePetHeader(group)
+  local header = NewHeader("HealWallPets" .. group, "SecureGroupPetHeaderTemplate", ns.PetHeaderAttributes(group))
+  header:SetPoint("TOPLEFT", headers[group], "BOTTOMLEFT", 0, -ns.ROW_GAP)
+  header:Show()
+  CreateBars(header, true)
   return header
 end
 
 -- The header keeps a unit token on a bar when someone else takes that slot
 local function RefreshAllBars()
-  for _, header in ipairs(headers) do
-    for i = 1, ns.GROUP_SIZE do
-      ns.RefreshBar(header:GetAttribute("child" .. i))
+  for group = 1, ns.PARTY_GROUPS do
+    for _, header in ipairs({ headers[group], petHeaders[group] }) do
+      for i = 1, ns.GROUP_SIZE do
+        ns.RefreshBar(header:GetAttribute("child" .. i))
+      end
     end
   end
 end
@@ -91,6 +110,7 @@ function ns.CreateDisplay()
 
   for group = 1, ns.PARTY_GROUPS do
     headers[group] = CreateHeader(group)
+    petHeaders[group] = CreatePetHeader(group)
   end
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")

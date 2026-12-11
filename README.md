@@ -14,6 +14,10 @@ Each bar shows up to 3 debuffs you can cure, newest on the right, each labelled 
 click that cures it. Crowd-control and boss debuffs you can cure light the bar's edge. A
 Priest also sees their own Renew, Weakened Soul and any Prayer of Mending on the left.
 
+Pets show under their group's players on half-height bars, named with their owner, such as
+"Wolfie (Huntard)". A pet bar shows Prayer of Mending and one curable debuff, and takes
+the same clicks as a player's bar.
+
 ## Install
 
 Link this repo into the game's AddOns folder so edits here load in game:

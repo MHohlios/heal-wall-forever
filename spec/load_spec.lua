@@ -73,6 +73,80 @@ describe("logging in", function()
       SortedKeys(auras.slots))
   end)
 
+  local function FirstPetBar()
+    return _G.HealWallPets1:GetAttribute("child1")
+  end
+
+  it("builds every pet bar under its group, with Prayer of Mending and one debuff icon", function()
+    LogIn()
+    for group = 1, 8 do
+      local pets = _G["HealWallPets" .. group]
+      assert.equal("SecureGroupPetHeaderTemplate", pets.template)
+      assert.same({ "TOPLEFT", _G["HealWallGroup" .. group], "BOTTOMLEFT", 0, -2 }, pets.anchor)
+      assert.equal(1, pets:GetAttribute("startingIndex"))
+      for index = 1, 5 do
+        local bar = pets:GetAttribute("child" .. index)
+        assert.is_true(bar.isPet)
+        assert.is_true(bar.Auras.enabled)
+      end
+    end
+    local auras = FirstPetBar().Auras
+    assert.equal("HARMFUL|RAID", auras.groups.curableDebuffs.filter)
+    assert.equal(1, auras.groups.curableDebuffs.options.maxFrameCount)
+    assert.same({ "prayerOfMending" }, SortedKeys(auras.slots))
+    local formatter = auras.slots.prayerOfMending.button.applicationCountOptions.formatter
+    assert.equal("1", formatter:FormatNumber(1))
+  end)
+
+  it("names a pet with its owner, in the owner's class color softened", function()
+    LogIn()
+    local units = {
+      party2 = { name = "Huntard", class = "HUNTER" },
+      partypet2 = { name = "Wolfie", class = "WARRIOR" },
+    }
+    _G.UnitName = function(unit) return units[unit] and units[unit].name end
+    _G.UnitExists = function(unit) return units[unit] ~= nil end
+    _G.UnitClass = function(unit) return "", units[unit] and units[unit].class end
+    _G.RAID_CLASS_COLORS = { HUNTER = { r = 0.8, g = 0.5, b = 0.2 } }
+    _G.UnitIsUnit = function() return false end
+    _G.issecretvalue = function() return false end
+    for _, name in ipairs({ "UnitHealth", "UnitHealthMax", "UnitIsDead", "UnitIsGhost", "UnitInRange" }) do
+      _G[name] = function() return false end
+    end
+    _G.UnitIsConnected = function() return true end
+
+    local bar = FirstPetBar()
+    bar.scripts.OnAttributeChanged(bar, "unit", "partypet2")
+    assert.equal("Wolfie", bar.Name.text)
+    assert.equal("(Huntard)", bar.Owner.text)
+    assert.near(0.7, bar.healthColor.r, 1e-9)
+    assert.near(0.3, bar.healthColor.b, 1e-9)
+    assert.is_false(bar.showsMana)
+
+    -- The owner leaves while the headers are hidden, so the bar keeps the stale token
+    units.party2 = nil
+    _G.HealWall.RefreshBar(bar)
+    assert.equal("", bar.Owner.text)
+  end)
+
+  it("binds the same clicks and cure labels onto pet bars, following a spec change", function()
+    LogIn()
+    local bar = FirstPetBar()
+    local icon = bar.Auras.groups.curableDebuffs.button
+    assert.equal(9472, bar:GetAttribute("spell1"))
+    assert.equal("target", bar:GetAttribute("ctrl-type1"))
+    assert.equal("togglemenu", bar:GetAttribute("ctrl-type2"))
+    assert.same({ Disease = "5", Magic = "S5" }, icon.dispelTextOptions.customDispelTextMap)
+
+    addon.specGroup = 2
+    fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
+    _G.HealWall.SetBinding("shift-5", nil)
+    _G.HealWall.SetBinding("alt-4", { action = "spell", spell = "Dispel Magic" })
+    assert.equal(139, bar:GetAttribute("spell1"))
+    assert.equal("A4", icon.dispelTextOptions.customDispelTextMap.Magic)
+  end)
+
   it("shows Prayer of Mending's charges down to the last one", function()
     LogIn()
     local formatter = FirstBar().Auras.slots.prayerOfMending.button.applicationCountOptions.formatter
