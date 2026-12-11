@@ -295,11 +295,32 @@ describe("logging in", function()
     end
   end)
 
+  it("runs every edge round the health bar, leaving the mana strip below it showing", function()
+    LogIn()
+    for _, bar in ipairs({ FirstBar(), CompactBar() }) do
+      for _, key in ipairs({ "curableEdge", "compactCurableEdge", "loudCrowdControl", "loudBossOrRole" }) do
+        local slot = bar.Auras.slots[key]
+        if slot then assert.equal(bar.Health, slot.button.allPoints, key) end
+      end
+      assert.same({ "TOPRIGHT", bar.Health, "BOTTOMRIGHT" }, bar.Mana.anchor)
+    end
+  end)
+
   it("keeps a compact bar's name and status inside its lit edge", function()
     LogIn()
     local bar = CompactBar()
-    assert.same({ bar.Content, 3, -3 }, bar.Name.points.TOPLEFT)
-    assert.same({ bar.Content, 3, 3 }, bar.Status.points.BOTTOMLEFT)
+    assert.same({ 3, -3 }, bar.Name.points.TOPLEFT)
+    assert.same({ 3, 3 }, bar.Status.points.BOTTOMLEFT)
+  end)
+
+  it("starts a big bar's name 4 pixels down, inside its lit edge, with the lines under it moved down too", function()
+    LogIn()
+    local bar = FirstBar()
+    local mending = bar.AuraAreas.PrayerOfMending
+    assert.same({ 0, -2 }, mending.points.TOP)   -- the Mending icon's top, 2 pixels down
+    assert.same({ mending, "TOPRIGHT", 2, -2 }, bar.Name.points.TOPLEFT)
+    assert.same({ mending, "TOPRIGHT", 2, -12 }, bar.AuraAreas.DebuffName.points.TOPLEFT)
+    assert.same({ mending, "BOTTOMRIGHT", 2, -6 }, bar.Status.points.BOTTOMLEFT)
   end)
 
   it("makes a Loud debuff's edge thicker, with the keyline too", function()

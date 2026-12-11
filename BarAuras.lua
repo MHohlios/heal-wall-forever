@@ -219,8 +219,8 @@ local function AddSlot(container, key, rule, anchor, build, sort)
 end
 
 -- How each aura spot is built: its rule (the spot's own name unless given), the area
--- Bar.lua reserved for it (the whole bar when none), its look and, for an edge, its frame
--- level above the health bar's
+-- Bar.lua reserved for it (when none, the health bar, so an edge leaves the mana strip
+-- showing), its look and, for an edge, its frame level above the health bar's
 local SPOTS = {
   debuffName = { rule = "curableDebuffs", area = "DebuffName", build = BuildDebuffName, sort = NEWEST_FIRST },
   curableEdge = {
@@ -267,7 +267,7 @@ function ns.AddBarAuras(bar)
   })
   for _, key in ipairs(bar.parts.spots) do
     local spot = SPOTS[key]
-    local anchor = spot.area and areas[spot.area] or bar.Content
+    local anchor = spot.area and areas[spot.area] or bar.Health
     local frame = AddSlot(container, key, rules[spot.rule or key], anchor, spot.build, spot.sort)
     if spot.level then frame:SetFrameLevel(healthLevel + spot.level) end
   end
