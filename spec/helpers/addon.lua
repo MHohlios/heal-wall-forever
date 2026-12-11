@@ -45,7 +45,7 @@ local function NewFrame(frames, name)
   function frame:SetPoint(...) self.anchor = { ... } end   -- the latest anchor only
   function frame:SetTextColor(...) self.textColor = { ... } end
   function frame:SetTexture(texture) self.texture = texture end
-  -- Shown until hidden, as in the game. Parents aren't tracked, so visible means shown.
+  -- Shown until hidden, as in the game. Parents are ignored here, so visible means shown.
   function frame:Show() self.hidden = false end
   function frame:Hide() self.hidden = true end
   function frame:SetShown(shown) self.hidden = not shown end
@@ -56,6 +56,7 @@ local function NewFrame(frames, name)
   function frame:GetRight() return rawget(self, "right") or 0 end
   function frame:GetTop() return rawget(self, "top") or 0 end
   function frame:GetWidth() return rawget(self, "width") or 0 end
+  function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
   function frame:GetEffectiveScale() return rawget(self, "scale") or 1 end
   function frame:SetFrameLevel(level) self.frameLevel = level end
   function frame:GetFrameLevel() return rawget(self, "frameLevel") or 0 end
@@ -121,6 +122,16 @@ local function HealPredictionStub()
   end
 end
 
+-- Settings categories, identified by name. M.openedCategory is the one last opened.
+local function SettingsStub()
+  M.openedCategory = nil
+  return {
+    RegisterCanvasLayoutCategory = function(_, name) return { GetID = function() return name end } end,
+    RegisterAddOnCategory = function() end,
+    OpenToCategory = function(id) M.openedCategory = id end,
+  }
+end
+
 -- Files listed in the TOC, in load order
 function M.TocFiles()
   local files = {}
@@ -136,8 +147,9 @@ end
 function M.Load()
   local frames = {}
   M.frames = frames
-  _G.CreateFrame = function(_, name, _, template)
+  _G.CreateFrame = function(_, name, parent, template)
     local frame = NewFrame(frames, name)
+    frame.parent = parent
     frame.template = template
     return frame
   end
@@ -145,7 +157,10 @@ function M.Load()
   _G.StaticPopupDialogs = {}
   _G.StaticPopup_Show = function() end
   _G.UIParent = NewFrame(frames)
-  _G.Settings = NewFrame(frames)
+  _G.Settings = SettingsStub()
+  _G.Minimap = NewFrame(frames)
+  _G.Minimap.width = 198
+  _G.GameTooltip = NewFrame(frames)
   _G.Enum = {
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },

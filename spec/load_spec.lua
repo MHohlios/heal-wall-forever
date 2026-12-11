@@ -17,7 +17,9 @@ describe("loading the addon", function()
     assert.is_nil(_G.HealWallDB)
 
     fire("ADDON_LOADED", addon.ADDON)
-    assert.same({ version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true }, _G.HealWallDB)
+    assert.same(
+      { version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225 },
+      _G.HealWallDB)
     assert.same({ version = 1 }, _G.HealWallCharDB)
   end)
 
@@ -28,7 +30,9 @@ describe("loading the addon", function()
     _G.HealWallCharDB = { bindings = { "Flash Heal" } }
 
     fire("ADDON_LOADED", addon.ADDON)
-    assert.same({ version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true }, _G.HealWallDB)
+    assert.same(
+      { version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225 },
+      _G.HealWallDB)
     assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)
   end)
 end)
@@ -539,5 +543,47 @@ describe("logging in", function()
     _G.HealWallDB.clickTooltip = false
     HoverFirstBar()
     assert.is_false(_G.HealWallClickTooltip:IsShown())
+  end)
+
+  it("puts the minimap button on the minimap's edge at the saved angle", function()
+    local _
+    _, fire = addon.Load()
+    _G.HealWallDB = { minimapAngle = 90 }
+    fire("ADDON_LOADED", addon.ADDON)
+    fire("PLAYER_LOGIN")
+
+    local button = _G.HealWallMinimapButton
+    assert.equal(_G.Minimap, button.parent)
+    local point, relativeTo, relativePoint, x, y = unpack(button.anchor)
+    assert.same({ "CENTER", _G.Minimap, "CENTER" }, { point, relativeTo, relativePoint })
+    assert.near(0, x, 1e-9)
+    assert.near(104, y, 1e-9)
+  end)
+
+  it("opens the settings from the minimap button's left click, as /healwall does", function()
+    LogIn()
+    local button = _G.HealWallMinimapButton
+    button.scripts.OnClick(button, "RightButton")
+    assert.is_nil(addon.openedCategory)
+    button.scripts.OnClick(button, "LeftButton")
+    assert.equal("HealWall", addon.openedCategory)
+
+    addon.openedCategory = nil
+    _G.SlashCmdList.HEALWALL("")
+    assert.equal("HealWall", addon.openedCategory)
+  end)
+
+  it("saves the angle the minimap button is dragged to", function()
+    LogIn()
+    _G.Minimap.centerX, _G.Minimap.centerY = 500, 400
+    _G.GetCursorPosition = function() return 500, 450 end
+    local button = _G.HealWallMinimapButton
+    button.scripts.OnDragStart(button)
+    button.scripts.OnUpdate(button)
+    button.scripts.OnDragStop(button)
+
+    assert.near(90, _G.HealWallDB.minimapAngle, 1e-9)
+    assert.near(104, button.anchor[5], 1e-9)
+    assert.is_nil(button.scripts.OnUpdate)
   end)
 end)

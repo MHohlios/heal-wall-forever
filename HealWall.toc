@@ -17,3 +17,4 @@ Clicks.lua
 ClickTooltip.lua
 Settings.lua
 BindingsScreen.lua
+MinimapButton.lua
