@@ -134,6 +134,7 @@ describe("logging in", function()
       assert.is_false(compact:GetAttribute("showParty") or compact:GetAttribute("showSolo"))
     end
     assert.is_nil(Label("Group 1 (you)"))
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, 0 }, mine.anchor)   -- no room for a label
   end)
 
   it("finds my raid group from the roster, big on the left, the other groups compact", function()
@@ -170,6 +171,16 @@ describe("logging in", function()
     addon.raidGroup = 2   -- out of combat, at once
     fire("GROUP_ROSTER_UPDATE")
     assert.same({ "2", "1", "3", "4", "5", "6", "7", "8" }, GroupFilters())
+
+    addon.inCombat = true
+    addon.raidGroup = nil   -- the raid becomes a party
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, -14 }, _G.HealWallMyGroup.anchor)
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.same({ "1", "2", "3", "4", "5", "6", "7", "8" }, GroupFilters())
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, 0 }, _G.HealWallMyGroup.anchor)
+    assert.is_nil(Label("Group 2 (you)"))
   end)
 
   it("keeps the layout while the game keeps my raid index secret", function()
@@ -180,6 +191,14 @@ describe("logging in", function()
     addon.raidGroup = 6
     fire("GROUP_ROSTER_UPDATE")
     assert.same({ "3", "1", "2", "4", "5", "6", "7", "8" }, GroupFilters())
+  end)
+
+  it("keeps the layout while the roster has no group for me", function()
+    LogIn(nil, 3)
+    _G.GetRaidRosterInfo = function() return nil end
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ "3", "1", "2", "4", "5", "6", "7", "8" }, GroupFilters())
+    assert.is_not_nil(Label("Group 3 (you)"))
   end)
 
   it("builds compact bars with one small debuff and Renew and Mending squares, no cure label or Loud edge", function()
@@ -731,11 +750,12 @@ describe("logging in", function()
     return { _G.HealWallDragRing.width, _G.HealWallDragRing.height }
   end
 
-  -- My group's three players: 150 wide, under its 12-pixel label and a 2-pixel gap
-  local MY_THREE = { right = 190, top = 586, players = 450 }
+  -- My party's three players: 150 wide, from the display's top, with no label
+  local MY_THREE = { right = 190, top = 600, players = 464 }
 
-  -- A full raid: my group, five compact groups on the first row, the fourth at its right
-  -- end, and the fifth on the second row, under the first and its pet
+  -- A raid, with only the columns the ring and tooltip depend on filled: my group under its
+  -- 12-pixel label and a 2-pixel gap, the first compact column with a pet, the fourth at
+  -- the first row's right end, and the fifth on the second row, under the first and its pet
   local FULL_RAID = {
     MyGroup = { right = 190, top = 586, players = 358 },
     Compact1 = { right = 274, top = 588, players = 470, pets = 457 },
@@ -743,15 +763,18 @@ describe("logging in", function()
     Compact5 = { right = 274, top = 437, players = 319 },
   }
 
-  it("rings my group 4 pixels outside its label and bars", function()
+  it("rings my party 4 pixels outside its bars, its drag area ending inside the ring", function()
     LogIn()
     LayOut({ MyGroup = MY_THREE })
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, _G.HealWallDragRing.anchor)
-    assert.same({ 158, 158 }, RingSize())
+    assert.same({ 158, 144 }, RingSize())
+    local area = _G.HealWallDragRing.Columns[1]
+    assert.same({ "TOPLEFT", _G.HealWallMyGroup, "TOPLEFT", 0, 0 }, area.anchor)
+    assert.same({ 150, 136 }, { area.width, area.height })
   end)
 
   it("rings a raid's two rows of compact groups beside my group, down to the lowest", function()
-    LogIn()
+    LogIn(nil, 3)
     LayOut(FULL_RAID)
     assert.same({ 479, 289 }, RingSize())
 
@@ -761,7 +784,7 @@ describe("logging in", function()
   end)
 
   it("puts the click tooltip beside the whole raid layout, hovering a compact bar", function()
-    LogIn()
+    LogIn(nil, 3)
     LayOut(FULL_RAID)
     _G.UIParent.width = 1920
     StubMember()
@@ -780,7 +803,7 @@ describe("logging in", function()
   end)
 
   it("takes the mouse only on its edges and behind filled columns, not the space under them", function()
-    LogIn()
+    LogIn(nil, 3)
     LayOut({
       MyGroup = { right = 190, top = 586, players = 450, pets = 426 },
       Compact1 = { right = 274, top = 588, players = 566 },
@@ -792,8 +815,8 @@ describe("logging in", function()
     local short, empty = ring.Columns[2], ring.Columns[3]
     assert.is_true(short.mouseEnabled)
     assert.same({ "TOPLEFT", _G.HealWallCompact1, "TOPLEFT", 0, 12 }, short.anchor)
-    assert.same({ 79, 34 }, { short.width, short.height })   -- its label, one bar, and the gap to its right
-    assert.same({ 158, 174 }, { ring.Columns[1].width, ring.Columns[1].height })
+    assert.same({ 76, 34 }, { short.width, short.height })   -- its label and one bar, the rightmost
+    assert.same({ 158, 174 }, { ring.Columns[1].width, ring.Columns[1].height })   -- and the gap to its right
     assert.is_false(empty:IsShown())
   end)
 

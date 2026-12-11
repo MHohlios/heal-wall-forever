@@ -110,15 +110,14 @@ end
 -- right, so the thin gaps between bars drag too. The bars sit above it and keep their clicks.
 local function AddColumnAreas()
   ring.Columns = {}
-  for index, column in ipairs(columns) do
-    local area = NewDragArea()
-    area:SetPoint("TOPLEFT", column.players, "TOPLEFT", 0, column.labelSpace)
-    ring.Columns[index] = area
+  for index in ipairs(columns) do
+    ring.Columns[index] = NewDragArea()
   end
 end
 
 -- The ring sits RING_WIDTH outside the display on every side, and each filled column's
--- drag area reaches down to its last bar
+-- drag area reaches from its label down to its last bar. The rightmost column has no gap
+-- after it, so its area stops inside the ring.
 local function FitRing()
   local left, right, top, bottom = DisplayBounds()
   ring:SetSize(right - left + 2 * RING_WIDTH, top - bottom + 2 * RING_WIDTH)
@@ -127,7 +126,9 @@ local function FitRing()
     local filled = IsFilled(column.players)
     area:SetShown(filled)
     if filled then
-      area:SetSize(column.width + column.gap, column.players:GetTop() + column.labelSpace - ColumnBottom(column))
+      local gap = column.players:GetRight() < right and column.gap or 0
+      area:SetPoint("TOPLEFT", column.players, "TOPLEFT", 0, column.labelSpace)
+      area:SetSize(column.width + gap, column.players:GetTop() + column.labelSpace - ColumnBottom(column))
     end
   end
 end
@@ -225,7 +226,8 @@ local function PlaceCompactColumn(index)
 end
 
 -- My group in a raid, from the roster; group 1, the whole party, otherwise. Nil when the
--- game keeps my raid index secret, so the display stays as it is.
+-- game keeps my raid index secret or the roster has no group for me yet, so the display
+-- stays as it is.
 local function MyGroup()
   if not IsInRaid() then return 1 end
   local index = UnitInRaid("player")
@@ -238,12 +240,22 @@ local function ShowGroup(column, group)
   column.pets:SetAttribute("groupFilter", tostring(group))
 end
 
+-- My column starts at the root's top, or under its label in a raid
+local function PlaceMyColumn(inRaid)
+  local column = columns[1]
+  column.labelSpace = inRaid and ns.LABEL_HEIGHT + ns.ROW_GAP or 0
+  column.players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -column.labelSpace)
+  FitRing()
+end
+
 -- Points my column at my group and the compact columns at the rest. Out of combat only.
 -- Refilters only when my group changed, since every new filter makes the headers relay out.
 local function ApplyMyGroup()
+  local inRaid = IsInRaid()
+  PlaceMyColumn(inRaid)
   local myGroup = MyGroup()
   if not myGroup then return end
-  columns[1].label:SetText(ns.MyGroupLabel(myGroup, IsInRaid()))
+  columns[1].label:SetText(ns.MyGroupLabel(myGroup, inRaid))
   if myGroup == appliedGroup then return end
   appliedGroup = myGroup
   ShowGroup(columns[1], myGroup)
@@ -282,19 +294,17 @@ function ns.CreateDisplay()
 
   local myGroup = MyGroup() or 1
   columns[1] = NewColumn("MyGroup", myGroup, false)
-  columns[1].players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -columns[1].labelSpace)
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
     columns[index + 1] = NewColumn("Compact" .. index, group, true)
     PlaceCompactColumn(index)
   end
-  ApplyMyGroup()
   AddColumnAreas()
+  ApplyMyGroup()   -- places my column and fits the ring
   -- A header resizes after showing or hiding its bars, in combat too
   for _, column in ipairs(columns) do
     column.players:HookScript("OnSizeChanged", FitRing)
     column.pets:HookScript("OnSizeChanged", FitRing)
   end
-  FitRing()
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
   root:SetScript("OnEvent", OnRosterUpdate)
