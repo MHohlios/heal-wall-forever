@@ -139,6 +139,8 @@ function M.Load()
   _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
   M.incomingHeals = {}
   HealPredictionStub()
+  M.threat = {}   -- a unit's threat status, nil while no monster has it on its list
+  _G.UnitThreatSituation = function(unit) return M.threat[unit] end
   _G.AnchorUtil = { FlowDirection = { Left = 1, Up = 2 } }
   _G.AuraContainerSortMethod = { AuraInstanceIDOnly = 8 }
   _G.AuraContainerSortDirection = { Reverse = 1 }

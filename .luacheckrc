@@ -17,6 +17,7 @@ read_globals = {
   "CreateFrame", "InCombatLockdown", "Settings", "UIParent", "Enum", "RAID_CLASS_COLORS",
   "UnitClass", "UnitName", "UnitExists", "UnitIsUnit", "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax",
   "UnitIsConnected", "UnitIsDead", "UnitIsGhost", "UnitInRange", "issecretvalue",
+  "UnitThreatSituation",
   "CreateUnitHealPredictionCalculator", "UnitGetDetailedHealPrediction",
   "C_SpellBook", "C_Spell", "C_StringUtil", "C_SpecializationInfo",
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",
