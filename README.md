@@ -71,7 +71,8 @@ the release notes for players and publish. The release workflow then builds the 
 uploads it to CurseForge, which shows the release's text as the file's changelog. It needs
 the CurseForge API token as the `CF_API_KEY` repository secret.
 
-TODO: `## X-Curse-Project-ID:` is added to `HealWall.toc` once the CurseForge project exists.
+A tag containing `alpha` or `beta`, such as `v1.0.0-beta1`, is uploaded as that file type,
+and any other tag as a release.
 
 ## License
 

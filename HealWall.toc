@@ -5,6 +5,7 @@
 ## Version: @project-version@
 ## SavedVariables: HealWallDB
 ## SavedVariablesPerCharacter: HealWallCharDB
+## X-Curse-Project-ID: 1867729
 
 Core.lua
 Layout.lua
