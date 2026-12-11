@@ -10,6 +10,8 @@ local function NewFrame(frames, name)
   function frame:SetScript(script, fn) self.scripts[script] = fn end
   function frame:RegisterEvent(event) self.events[event] = true end
   function frame:UnregisterEvent(event) self.events[event] = nil end
+  function frame:RegisterUnitEvent(event) self.events[event] = true end
+  function frame:UnregisterAllEvents() self.events = {} end
   function frame:SetAttribute(key, value) self.attributes[key] = value end
   -- A group header makes its buttons as they are asked for
   function frame:GetAttribute(key)
@@ -41,6 +43,17 @@ local function NewFrame(frames, name)
   function frame:SetText(text) self.text = text end
   function frame:SetFormattedText(format, ...) self.text = format:format(...) end
   function frame:SetPoint(...) self.anchor = { ... } end   -- the latest anchor only
+  function frame:SetFrameLevel(level) self.frameLevel = level end
+  function frame:GetFrameLevel() return rawget(self, "frameLevel") or 0 end
+  -- A status bar remembers its texture, color, range and value
+  function frame:SetStatusBarTexture(texture) self.texture = texture end
+  function frame:SetStatusBarColor(...) self.color = { ... } end
+  function frame:SetMinMaxValues(min, max) self.range = { min, max } end
+  function frame:SetValue(value) self.value = value end
+  function frame:GetStatusBarTexture()
+    self.fill = rawget(self, "fill") or NewFrame(frames)
+    return self.fill
+  end
   frames[#frames + 1] = frame
   if name then _G[name] = frame end
   return setmetatable(frame, { __index = function() return function() return NewFrame(frames) end end })
@@ -76,6 +89,24 @@ local function NumericRuleFormatter()
   return formatter
 end
 
+-- The heal prediction calculator and the call that fills it: M.incomingHeals maps a unit
+-- to { mine, others }, as the game splits heals coming from "player" and everyone else
+local function HealPredictionStub()
+  local calculator = { settings = {} }
+  function calculator:SetIncomingHealClampMode(mode) self.settings.clampMode = mode end
+  function calculator:SetIncomingHealOverflowPercent(percent) self.settings.overflow = percent end
+  function calculator:GetIncomingHeals()
+    local mine, others = self.heals[1], self.heals[2]
+    return mine + others, mine, others, false
+  end
+  M.healPrediction = calculator
+  _G.CreateUnitHealPredictionCalculator = function() return calculator end
+  _G.UnitGetDetailedHealPrediction = function(unit, healer, filled)
+    assert(healer == "player")
+    filled.heals = M.incomingHeals[unit] or { 0, 0 }
+  end
+end
+
 -- Files listed in the TOC, in load order
 function M.TocFiles()
   local files = {}
@@ -105,6 +136,9 @@ function M.Load()
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
   }
+  _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
+  M.incomingHeals = {}
+  HealPredictionStub()
   _G.AnchorUtil = { FlowDirection = { Left = 1, Up = 2 } }
   _G.AuraContainerSortMethod = { AuraInstanceIDOnly = 8 }
   _G.AuraContainerSortDirection = { Reverse = 1 }

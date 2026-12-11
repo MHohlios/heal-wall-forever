@@ -3,7 +3,7 @@
 -- with no arithmetic or comparisons on them.
 local _, ns = ...
 
-local TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
+local TEXTURE = "Interface\\Buttons\\WHITE8x8"   -- flat, so the bars are solid colors
 local GREY = { r = 0.5, g = 0.5, b = 0.5 }
 local MANA_COLOR = { r = 0.0, g = 0.45, b = 1.0 }
 local SMALL_ICON = 14     -- Renew and Weakened Soul, stacked at the left end
@@ -11,15 +11,35 @@ local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
 local DEBUFF_NAME_HEIGHT = 9
 local OWNER_TEXT_SIZE = 8   -- a pet bar's owner name
 local INSET = 2
+local MY_HEAL_COLOR = { r = 0.0, g = 1.0, b = 0.47, a = 0.55 }
+local OTHERS_HEAL_COLOR = { r = 0.0, g = 0.67, b = 0.35, a = 0.45 }
+local MAX_INCOMING_HEAL_OVERFLOW = 1.05   -- incoming heals may run 5% of the bar past full, as Blizzard's
+
+-- Splits incoming heals into mine and others', clamped to the missing health plus the
+-- overflow, so the secret amounts go straight to the bars with no arithmetic here
+local healPrediction = CreateUnitHealPredictionCalculator()
+healPrediction:SetIncomingHealClampMode(Enum.UnitIncomingHealClampMode.MissingHealth)
+healPrediction:SetIncomingHealOverflowPercent(MAX_INCOMING_HEAL_OVERFLOW)
 
 local UNIT_EVENTS = {
   "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER",
-  "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_NAME_UPDATE", "UNIT_IN_RANGE_UPDATE",
+  "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_NAME_UPDATE", "UNIT_IN_RANGE_UPDATE", "UNIT_HEAL_PREDICTION",
 }
 
 local function UpdateHealth(bar)
   bar.Health:SetMinMaxValues(0, UnitHealthMax(bar.unit))
   bar.Health:SetValue(UnitHealth(bar.unit))
+end
+
+-- Each layer spans the whole health range, so its fill is to scale with the health fill
+local function UpdateHealPrediction(bar)
+  UnitGetDetailedHealPrediction(bar.unit, "player", healPrediction)
+  local _, mine, others = healPrediction:GetIncomingHeals()
+  local maxHealth = UnitHealthMax(bar.unit)
+  bar.MyHeals:SetMinMaxValues(0, maxHealth)
+  bar.MyHeals:SetValue(mine)
+  bar.OthersHeals:SetMinMaxValues(0, maxHealth)
+  bar.OthersHeals:SetValue(others)
 end
 
 local function UpdateMana(bar)
@@ -75,6 +95,7 @@ local function Refresh(bar)
     if UnitExists(owner) then bar.Owner:SetFormattedText("(%s)", UnitName(owner)) else bar.Owner:SetText("") end
   end
   UpdateHealth(bar)
+  UpdateHealPrediction(bar)
   UpdateMana(bar)
   UpdateStatus(bar)
   UpdateRange(bar)
@@ -85,7 +106,10 @@ ns.RefreshBar = Refresh
 local function OnEvent(bar, event)
   if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
     UpdateHealth(bar)
-    UpdateStatus(bar)       -- dying and releasing arrive as health changes
+    UpdateHealPrediction(bar)   -- the clamp follows the missing health
+    UpdateStatus(bar)           -- dying and releasing arrive as health changes
+  elseif event == "UNIT_HEAL_PREDICTION" then
+    UpdateHealPrediction(bar)
   elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
     UpdateMana(bar)
   elseif event == "UNIT_IN_RANGE_UPDATE" then
@@ -113,6 +137,25 @@ local function NewStatusBar(parent)
   local statusBar = CreateFrame("StatusBar", nil, parent)
   statusBar:SetStatusBarTexture(TEXTURE)
   return statusBar
+end
+
+-- A layer as wide as the health bar, starting where the previous fill ends. The layers
+-- sit just under the health bar, so the name and aura icons stay on top of them.
+local function NewHealLayer(bar, previousFill, color)
+  local layer = NewStatusBar(bar.Content)
+  layer:SetStatusBarColor(color.r, color.g, color.b, color.a)
+  layer:SetPoint("TOPLEFT", previousFill, "TOPRIGHT")
+  layer:SetPoint("BOTTOMLEFT", previousFill, "BOTTOMRIGHT")
+  layer:SetWidth(ns.BAR_WIDTH)
+  layer:SetFrameLevel(bar.Health:GetFrameLevel())
+  return layer
+end
+
+-- My heals on the way, then other healers', past the end of the health fill
+local function AddHealPrediction(bar)
+  bar.MyHeals = NewHealLayer(bar, bar.Health:GetStatusBarTexture(), MY_HEAL_COLOR)
+  bar.OthersHeals = NewHealLayer(bar, bar.MyHeals:GetStatusBarTexture(), OTHERS_HEAL_COLOR)
+  bar.Health:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
 end
 
 -- Plain frames marking where each aura spot goes (decision 8). The auras sit inside
@@ -203,6 +246,7 @@ function ns.SetUpBar(bar, isPet)
   bar.Mana = NewStatusBar(content)
   bar.Mana:SetPoint("TOPLEFT", bar.Health, "BOTTOMLEFT")
   bar.Mana:SetPoint("TOPRIGHT", bar.Health, "BOTTOMRIGHT")
+  AddHealPrediction(bar)
 
   ReserveAuraAreas(bar)
 

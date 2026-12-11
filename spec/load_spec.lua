@@ -129,6 +129,64 @@ describe("logging in", function()
     assert.equal("", bar.Owner.text)
   end)
 
+  -- A living, connected member in range, with 1000 maximum health
+  local function StubMember()
+    _G.UnitName = function() return "Tankname" end
+    _G.UnitExists = function() return true end
+    _G.RAID_CLASS_COLORS = {}
+    _G.Enum.PowerType = { Mana = 0 }
+    _G.UnitIsUnit = function() return false end
+    _G.issecretvalue = function() return false end
+    for _, name in ipairs({ "UnitHealth", "UnitPower", "UnitPowerMax", "UnitIsDead", "UnitIsGhost", "UnitInRange" }) do
+      _G[name] = function() return false end
+    end
+    _G.UnitHealthMax = function() return 1000 end
+    _G.UnitIsConnected = function() return true end
+  end
+
+  it("draws solid health and mana bars", function()
+    LogIn()
+    for _, bar in ipairs({ FirstBar(), FirstPetBar() }) do
+      assert.equal("Interface\\Buttons\\WHITE8x8", bar.Health.texture)
+      assert.equal("Interface\\Buttons\\WHITE8x8", bar.Mana.texture)
+    end
+  end)
+
+  it("draws my incoming heals, then other healers', past the health, under the labels", function()
+    LogIn()
+    local calculator = addon.healPrediction
+    assert.equal(_G.Enum.UnitIncomingHealClampMode.MissingHealth, calculator.settings.clampMode)
+    assert.equal(1.05, calculator.settings.overflow)
+
+    for _, bar in ipairs({ FirstBar(), FirstPetBar() }) do
+      assert.same({ "BOTTOMLEFT", bar.Health:GetStatusBarTexture(), "BOTTOMRIGHT" }, bar.MyHeals.anchor)
+      assert.same({ "BOTTOMLEFT", bar.MyHeals:GetStatusBarTexture(), "BOTTOMRIGHT" }, bar.OthersHeals.anchor)
+      assert.same({ 0, 1, 0.47, 0.55 }, bar.MyHeals.color)
+      assert.same({ 0, 0.67, 0.35, 0.45 }, bar.OthersHeals.color)
+      assert.is_true(bar.MyHeals:GetFrameLevel() < bar.Health:GetFrameLevel())
+      assert.is_true(bar.OthersHeals:GetFrameLevel() < bar.Health:GetFrameLevel())
+    end
+
+    StubMember()
+    local bar = FirstBar()
+    addon.incomingHeals.party1 = { 300, 120 }
+    bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+    assert.is_true(bar.events.UNIT_HEAL_PREDICTION)
+    assert.same({ 0, 1000 }, bar.MyHeals.range)
+    assert.equal(300, bar.MyHeals.value)
+    assert.same({ 0, 1000 }, bar.OthersHeals.range)
+    assert.equal(120, bar.OthersHeals.value)
+
+    addon.incomingHeals.party1 = { 0, 450 }
+    bar.scripts.OnEvent(bar, "UNIT_HEAL_PREDICTION", "party1")
+    assert.equal(0, bar.MyHeals.value)
+    assert.equal(450, bar.OthersHeals.value)
+
+    addon.incomingHeals.party1 = { 0, 50 }   -- the heal landed, so less now fits
+    bar.scripts.OnEvent(bar, "UNIT_HEALTH", "party1")
+    assert.equal(50, bar.OthersHeals.value)
+  end)
+
   it("binds the same clicks and cure labels onto pet bars, following a spec change", function()
     LogIn()
     local bar = FirstPetBar()
