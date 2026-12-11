@@ -5,11 +5,25 @@
 local _, ns = ...
 
 local TEXT_SIZE = 8
-local EDGE = 2   -- the Loud edge's thickness
+local CURABLE_EDGE = 3   -- the edge's colored band, before its 1-pixel black keyline
+local COMPACT_CURABLE_EDGE = 2
+local LOUD_EDGE = 4
+local KEYLINE = 1
 local DEBUFF_BORDER = 2
 local COMPACT_DEBUFF_BORDER = 1
 local RENEW_GREEN = { 0.25, 0.75, 0.35 }
 local MENDING_GOLD = { 0.91, 0.77, 0.28 }
+
+local function Hex(red, green, blue) return CreateColor(red / 255, green / 255, blue / 255) end
+
+-- Bright colors that stand out from the dark bar. The type is secret in combat, so the game
+-- paints them from this map.
+local DISPEL_COLORS = {
+  Magic = Hex(0x2e, 0x8b, 0xff),
+  Disease = Hex(0xff, 0xa3, 0x1a),
+  Curse = Hex(0xb0, 0x4c, 0xff),
+  Poison = Hex(0x3d, 0xdc, 0x3d),
+}
 
 local cureLabels = {}
 local debuffLabels = {}   -- { button, text } for every debuff icon built
@@ -37,7 +51,10 @@ end
 -- A white texture the game tints with the aura's dispel type color
 local function AddTypeColor(button, texture)
   texture:SetColorTexture(1, 1, 1)
-  button:AddDispelTypeTexture(texture, { style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset })
+  button:AddDispelTypeTexture(texture, {
+    style = Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+    customDispelColorMap = DISPEL_COLORS,
+  })
 end
 
 -- Clicks fall through to the bar beneath, so they still cast on that player (D5). Hover
@@ -126,25 +143,41 @@ local function BuildDebuffName(button)
   PassClicksThrough(button, false)
 end
 
-local LOUD_EDGES = {
+local SIDES = {
   { "TOPLEFT", "TOPRIGHT", "SetHeight" },
   { "BOTTOMLEFT", "BOTTOMRIGHT", "SetHeight" },
   { "TOPLEFT", "BOTTOMLEFT", "SetWidth" },
   { "TOPRIGHT", "BOTTOMRIGHT", "SetWidth" },
 }
+local INWARD = { TOPLEFT = { 1, -1 }, TOPRIGHT = { -1, -1 }, BOTTOMLEFT = { 1, 1 }, BOTTOMRIGHT = { -1, 1 } }
 
--- D7: the bar's edge in the debuff's type color, pulsing once as it lights
-local function BuildLoudEdge(button)
-  for _, edge in ipairs(LOUD_EDGES) do
+-- Four lines of one thickness running round the inside of the button, inset from its edge
+local function AddOutline(button, inset, thickness)
+  local lines = {}
+  for _, side in ipairs(SIDES) do
     local line = button:CreateTexture(nil, "OVERLAY")
-    line:SetPoint(edge[1])
-    line:SetPoint(edge[2])
-    line[edge[3]](line, EDGE)
-    AddTypeColor(button, line)
+    for _, corner in ipairs({ side[1], side[2] }) do
+      line:SetPoint(corner, INWARD[corner][1] * inset, INWARD[corner][2] * inset)
+    end
+    line[side[3]](line, thickness)
+    lines[#lines + 1] = line
   end
-  AddPulse(button)
-  PassClicksThrough(button, false)
+  return lines
 end
+
+-- The bar's edge in the debuff's type color, with a black keyline inside it so the color
+-- shows on any class color
+local function EdgeBuilder(thickness, pulses)
+  return function(button)
+    for _, line in ipairs(AddOutline(button, 0, thickness)) do AddTypeColor(button, line) end
+    for _, line in ipairs(AddOutline(button, thickness, KEYLINE)) do line:SetColorTexture(0, 0, 0) end
+    if pulses then AddPulse(button) end
+    PassClicksThrough(button, false)
+  end
+end
+
+-- D7: a Loud debuff's edge is thicker and pulses once as it lights
+local BuildLoudEdge = EdgeBuilder(LOUD_EDGE, true)
 
 local function BuildTimedIcon(button)
   AddIcon(button, 1)
@@ -182,14 +215,23 @@ local function AddSlot(container, key, rule, anchor, build, sort)
     sortDirection = sort and sort.sortDirection,
   })
   frame:SetAllPoints(anchor)
+  return frame
 end
 
 -- How each aura spot is built: its rule (the spot's own name unless given), the area
--- Bar.lua reserved for it (the whole bar when none) and its look
+-- Bar.lua reserved for it (when none, the health bar, so an edge leaves the mana strip
+-- showing), its look and, for an edge, its frame level above the health bar's
 local SPOTS = {
   debuffName = { rule = "curableDebuffs", area = "DebuffName", build = BuildDebuffName, sort = NEWEST_FIRST },
-  loudCrowdControl = { build = BuildLoudEdge },
-  loudBossOrRole = { build = BuildLoudEdge },
+  curableEdge = {
+    rule = "curableDebuffs", build = EdgeBuilder(CURABLE_EDGE), sort = NEWEST_FIRST, level = ns.CURABLE_EDGE_LEVEL,
+  },
+  compactCurableEdge = {
+    rule = "curableDebuffs", build = EdgeBuilder(COMPACT_CURABLE_EDGE), sort = NEWEST_FIRST,
+    level = ns.CURABLE_EDGE_LEVEL,
+  },
+  loudCrowdControl = { build = BuildLoudEdge, level = ns.LOUD_EDGE_LEVEL },
+  loudBossOrRole = { build = BuildLoudEdge, level = ns.LOUD_EDGE_LEVEL },
   renew = { area = "Renew", build = BuildTimedIcon },
   weakenedSoul = { area = "WeakenedSoul", build = BuildTimedIcon },
   prayerOfMending = { area = "PrayerOfMending", build = BuildPrayerOfMending },
@@ -208,6 +250,9 @@ function ns.AddBarAuras(bar)
   container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Left, AnchorUtil.FlowDirection.Up)
   -- The header hasn't given every bar a unit yet; a hidden bar's container shows nothing
   container:SetUnit(bar.unit or "player")
+  -- Its icons sit a level above it, over the edges and the aggro corner
+  local healthLevel = bar.Health:GetFrameLevel()
+  container:SetFrameLevel(healthLevel + ns.AURA_LEVEL)
 
   local rules = ns.AURA_RULES
   local debuffs = rules.curableDebuffs
@@ -222,8 +267,9 @@ function ns.AddBarAuras(bar)
   })
   for _, key in ipairs(bar.parts.spots) do
     local spot = SPOTS[key]
-    local anchor = spot.area and areas[spot.area] or bar.Content
-    AddSlot(container, key, rules[spot.rule or key], anchor, spot.build, spot.sort)
+    local anchor = spot.area and areas[spot.area] or bar.Health
+    local frame = AddSlot(container, key, rules[spot.rule or key], anchor, spot.build, spot.sort)
+    if spot.level then frame:SetFrameLevel(healthLevel + spot.level) end
   end
 
   container:SetEnabled(true)

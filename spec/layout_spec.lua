@@ -102,8 +102,9 @@ describe("group display layout", function()
       assert.equal(3, parts.maxDebuffs)
       assert.equal(14, parts.debuffIcon)
       assert.equal(10, parts.aggroSize)
-      assert.same({ "debuffName", "loudCrowdControl", "loudBossOrRole", "renew", "weakenedSoul", "prayerOfMending" },
-        parts.spots)
+      assert.same({
+        "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "renew", "weakenedSoul", "prayerOfMending",
+      }, parts.spots)
     end)
 
     it("give a pet bar half the height, one debuff and only Prayer of Mending", function()
@@ -113,13 +114,13 @@ describe("group display layout", function()
       assert.same({ "prayerOfMending" }, parts.spots)
     end)
 
-    it("give a compact bar one small debuff, a small aggro corner and Renew and Mending squares", function()
+    it("give a compact bar one small debuff, a small aggro corner, a thin edge and Renew and Mending marks", function()
       local parts = ns.BarParts(false, true, "PRIEST")
       assert.same({ 66, 20 }, { parts.width, parts.height })
       assert.equal(1, parts.maxDebuffs)
       assert.equal(8, parts.debuffIcon)
       assert.equal(6, parts.aggroSize)
-      assert.same({ "renewMark", "prayerOfMendingMark" }, parts.spots)
+      assert.same({ "compactCurableEdge", "renewMark", "prayerOfMendingMark" }, parts.spots)
 
       local pet = ns.BarParts(true, true, "PRIEST")
       assert.same({ 66, 10 }, { pet.width, pet.height })
@@ -127,9 +128,10 @@ describe("group display layout", function()
     end)
 
     it("leave out the Priest auras for other classes", function()
-      assert.same({ "debuffName", "loudCrowdControl", "loudBossOrRole" }, ns.BarParts(false, false, "MAGE").spots)
+      assert.same({ "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole" },
+        ns.BarParts(false, false, "MAGE").spots)
       assert.same({}, ns.BarParts(true, false, "MAGE").spots)
-      assert.same({}, ns.BarParts(false, true, "MAGE").spots)
+      assert.same({ "compactCurableEdge" }, ns.BarParts(false, true, "MAGE").spots)
     end)
   end)
 

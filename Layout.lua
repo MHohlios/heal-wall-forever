@@ -24,6 +24,13 @@ ns.MAX_DEBUFFS = 3
 ns.AGGRO_SIZE = 10      -- the aggro corner's two short sides
 ns.COMPACT_AGGRO_SIZE = 6
 
+-- Frame levels above the health bar's, each layer drawn over the one before. The aura
+-- icons sit one level above their container.
+ns.CURABLE_EDGE_LEVEL = 1
+ns.LOUD_EDGE_LEVEL = 2
+ns.AGGRO_LEVEL = 3
+ns.AURA_LEVEL = 4
+
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }
 
@@ -110,8 +117,9 @@ function ns.MyGroupLabel(group, inRaid)
 end
 
 -- What a bar shows: its size, how many curable debuff icons and how big, and its aura
--- spots beside them. A pet bar keeps only Prayer of Mending and one debuff, to stay small.
--- A compact bar keeps one debuff and marks my Renew and Prayer of Mending with squares.
+-- spots beside them. A player's bar lights its edge for a curable debuff. A pet bar keeps
+-- only Prayer of Mending and one debuff, to stay small. A compact bar keeps one debuff, a
+-- thinner edge, and marks my Renew and Prayer of Mending with squares.
 function ns.BarParts(isPet, isCompact, playerClass)
   local isPriest = playerClass == "PRIEST"
   local width, height = ns.BarSize(isPet, isCompact)
@@ -123,12 +131,13 @@ function ns.BarParts(isPet, isCompact, playerClass)
   }
   local priestSpots
   if isCompact then
+    if not isPet then parts.spots = { "compactCurableEdge" } end
     priestSpots = isPet and { "prayerOfMendingMark" } or { "renewMark", "prayerOfMendingMark" }
   elseif isPet then
     priestSpots = { "prayerOfMending" }
   else
     parts.maxDebuffs = ns.MAX_DEBUFFS
-    parts.spots = { "debuffName", "loudCrowdControl", "loudBossOrRole" }
+    parts.spots = { "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole" }
     priestSpots = { "renew", "weakenedSoul", "prayerOfMending" }
   end
   if isPriest then

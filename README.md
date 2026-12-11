@@ -16,8 +16,11 @@ talent spec keeps its own click bindings, switched when you change spec. See [PR
 milestones.
 
 Each big bar, in your own group, shows up to 3 debuffs you can cure, newest on the right,
-each labelled with the click that cures it. Crowd-control and boss debuffs you can cure
-light the bar's edge. A Priest also sees their own Renew, Weakened Soul and any Prayer of
+each labelled with the click that cures it and bordered in its type's color: bright blue
+for magic, amber for disease, purple for curse and green for poison. Any debuff you can cure
+also lights the bar's edge in the newest one's color, with a thin black line inside so it
+shows on every class color. Crowd-control and boss debuffs light a thicker edge that pulses
+once. A Priest also sees their own Renew, Weakened Soul and any Prayer of
 Mending on the left.
 
 Pets show under their group's players on half-height bars. A big pet bar is named with its
@@ -25,7 +28,8 @@ owner, such as "Wolfie (Huntard)", and shows Prayer of Mending and one curable d
 
 A compact bar, for the raid's other groups, shows health, mana, incoming heals, aggro and
 range, the name cut to fit, Renew and Prayer of Mending as small green and gold squares,
-and the newest debuff you can cure as a small icon, with no cure label or lit edge. A
+and the newest debuff you can cure as a small icon with a thinner lit edge, but no cure
+label or Loud edge. A
 compact pet bar shows the pet's name, Prayer of Mending and one debuff. Every bar, big or
 compact, takes the same clicks. If you're moved to another raid group in combat, the big
 column switches to it when combat ends.

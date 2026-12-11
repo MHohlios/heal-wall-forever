@@ -27,26 +27,44 @@ local function NewFrame(frames, name)
   -- A dropdown builds its menu at once, so the generator runs
   function frame:SetupMenu(generator) generator(self, NewFrame(frames)) end
   -- An aura container records its groups and slots, and builds one button for each
-  local function AuraButton(options)
+  local function AuraButton(container, options)
     local button = NewFrame(frames)
+    button.frameLevel = container:GetFrameLevel() + 1   -- a new child sits above its parent
     if options.initializeFrame then options.initializeFrame(button) end
     return button
   end
   function frame:AddAuraGroup(key, filter, options)
     self.groups = rawget(self, "groups") or {}
-    self.groups[key] = { filter = filter, options = options, button = AuraButton(options) }
+    self.groups[key] = { filter = filter, options = options, button = AuraButton(self, options) }
   end
   function frame:AddAuraSlot(key, filter, options)
     self.slots = rawget(self, "slots") or {}
-    self.slots[key] = { filter = filter, options = options, button = AuraButton(options) }
+    self.slots[key] = { filter = filter, options = options, button = AuraButton(self, options) }
     return self.slots[key].button
+  end
+  -- A button's textures, and those the game tints by dispel type with their options
+  function frame:CreateTexture()
+    local texture = NewFrame(frames)
+    self.textures = rawget(self, "textures") or {}
+    self.textures[#self.textures + 1] = texture
+    return texture
+  end
+  function frame.AddDispelTypeTexture(_, texture, options)
+    texture.dispelTypeOptions = options
   end
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
   function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
   function frame:SetEnabled(enabled) self.enabled = enabled end
   function frame:SetText(text) self.text = text end
   function frame:SetFormattedText(format, ...) self.text = format:format(...) end
-  function frame:SetPoint(...) self.anchor = { ... } end   -- the latest anchor only
+  -- The latest anchor, and every anchor by its point
+  function frame:SetPoint(point, ...)
+    self.anchor = { point, ... }
+    self.points = rawget(self, "points") or {}
+    self.points[point] = { ... }
+  end
+  function frame:SetAllPoints(target) self.allPoints = target end
+  function frame:SetMouseClickEnabled(enabled) self.clicksEnabled = enabled end
   function frame:SetTextColor(...) self.textColor = { ... } end
   function frame:SetTexture(texture) self.texture = texture end
   -- Shown until hidden, as in the game. Parents are ignored here, so visible means shown.
@@ -68,6 +86,8 @@ local function NewFrame(frames, name)
   function frame:GetWidth() return rawget(self, "width") or 0 end
   function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
   function frame:SetSize(width, height) self.width, self.height = width, height end
+  function frame:SetWidth(width) self.width = width end
+  function frame:SetHeight(height) self.height = height end
   function frame:SetAlpha(alpha) self.alpha = alpha end
   function frame:SetColorTexture(...) self.color = { ... } end
   -- The pointer is over a frame when a spec sets its mouseOver
@@ -225,6 +245,9 @@ function M.Load()
     end,
   }
   _G.C_StringUtil = { CreateNumericRuleFormatter = NumericRuleFormatter }
+  _G.CreateColor = function(r, g, b)
+    return { GetRGBA = function() return r, g, b, 1 end }
+  end
   M.printed = {}
   _G.print = function(text) M.printed[#M.printed + 1] = text end
   M.cursor = nil   -- the cursor SetCursor last set, nil for the normal one
