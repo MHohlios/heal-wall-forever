@@ -7,6 +7,9 @@ local _, ns = ...
 local TEXT_SIZE = 8
 local EDGE = 2   -- the Loud edge's thickness
 local DEBUFF_BORDER = 2
+local COMPACT_DEBUFF_BORDER = 1
+local RENEW_GREEN = { 0.25, 0.75, 0.35 }
+local MENDING_GOLD = { 0.91, 0.77, 0.28 }
 
 local cureLabels = {}
 local debuffLabels = {}   -- { button, text } for every debuff icon built
@@ -89,6 +92,31 @@ local function BuildDebuffIcon(button)
   PassClicksThrough(button, true)
 end
 
+-- A compact bar's debuff: the icon in a thin border of its type color, too small for a
+-- time or a cure label
+local function BuildCompactDebuffIcon(button)
+  button:SetSize(ns.COMPACT_DEBUFF_ICON, ns.COMPACT_DEBUFF_ICON)
+  local border = button:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints()
+  AddTypeColor(button, border)
+  AddIcon(button, COMPACT_DEBUFF_BORDER)
+  PassClicksThrough(button, true)
+end
+
+-- A compact bar's plain square in one color, with a thin border, shown while the aura is
+local function MarkBuilder(color, borderColor)
+  return function(button)
+    local border = button:CreateTexture(nil, "BACKGROUND")
+    border:SetAllPoints()
+    border:SetColorTexture(unpack(borderColor))
+    local square = button:CreateTexture(nil, "ARTWORK")
+    square:SetPoint("TOPLEFT", 1, -1)
+    square:SetPoint("BOTTOMRIGHT", -1, 1)
+    square:SetColorTexture(unpack(color))
+    PassClicksThrough(button, false)
+  end
+end
+
 local function BuildDebuffName(button)
   local name = SmallText(button)
   name:SetAllPoints()
@@ -165,6 +193,10 @@ local SPOTS = {
   renew = { area = "Renew", build = BuildTimedIcon },
   weakenedSoul = { area = "WeakenedSoul", build = BuildTimedIcon },
   prayerOfMending = { area = "PrayerOfMending", build = BuildPrayerOfMending },
+  renewMark = { rule = "renew", area = "Renew", build = MarkBuilder(RENEW_GREEN, { 0, 0, 0 }) },
+  prayerOfMendingMark = {
+    rule = "prayerOfMending", area = "PrayerOfMending", build = MarkBuilder(MENDING_GOLD, { 1, 1, 1 }),
+  },
 }
 
 -- Builds the bar's container into the areas Bar.lua reserved, with the spots its parts list
@@ -179,13 +211,14 @@ function ns.AddBarAuras(bar)
 
   local rules = ns.AURA_RULES
   local debuffs = rules.curableDebuffs
+  local icon = bar.parts.debuffIcon
   container:AddAuraGroup("curableDebuffs", debuffs.filter, {
     maxFrameCount = bar.parts.maxDebuffs,
     candidateFilters = debuffs.candidates,
     sortMethod = NEWEST_FIRST.sortMethod,
     sortDirection = NEWEST_FIRST.sortDirection,
-    initializeFrame = BuildDebuffIcon,
-    layout = { elementWidth = ns.DEBUFF_ICON, elementHeight = ns.DEBUFF_ICON, elementSpacing = ns.DEBUFF_SPACING },
+    initializeFrame = bar.parts.isCompact and BuildCompactDebuffIcon or BuildDebuffIcon,
+    layout = { elementWidth = icon, elementHeight = icon, elementSpacing = ns.DEBUFF_SPACING },
   })
   for _, key in ipairs(bar.parts.spots) do
     local spot = SPOTS[key]

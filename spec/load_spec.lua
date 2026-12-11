@@ -40,11 +40,13 @@ end)
 describe("logging in", function()
   local fire
 
-  -- A first login: builds the display, settings panel and bindings screen
-  local function LogIn(class)
+  -- A first login: builds the display, settings panel and bindings screen. With a raid
+  -- group, I log in to a raid in that group.
+  local function LogIn(class, raidGroup)
     local _
     _, fire = addon.Load()
     addon.class = class or addon.class
+    addon.raidGroup = raidGroup
     addon.spells = {
       { "Flash Heal", "Rank 1", 2061 }, { "Flash Heal", "Rank 2", 9472 }, { "Renew", "Rank 1", 139 },
       { "Cure Disease", "", 528 }, { "Dispel Magic", "Rank 1", 527 },
@@ -54,8 +56,10 @@ describe("logging in", function()
   end
 
   local function FirstBar()
-    return _G.HealWallGroup1:GetAttribute("child1")
+    return _G.HealWallMyGroup:GetAttribute("child1")
   end
+
+  local COLUMNS = { "MyGroup", "Compact1", "Compact2", "Compact3", "Compact4", "Compact5", "Compact6", "Compact7" }
 
   local function SortedKeys(map)
     local keys = {}
@@ -66,9 +70,9 @@ describe("logging in", function()
 
   it("builds and enables every bar's aura container", function()
     LogIn()
-    for group = 1, 8 do
+    for _, column in ipairs(COLUMNS) do
       for index = 1, 5 do
-        assert.is_true(_G["HealWallGroup" .. group]:GetAttribute("child" .. index).Auras.enabled)
+        assert.is_true(_G["HealWall" .. column]:GetAttribute("child" .. index).Auras.enabled)
       end
     end
     local auras = FirstBar().Auras
@@ -78,15 +82,15 @@ describe("logging in", function()
   end)
 
   local function FirstPetBar()
-    return _G.HealWallPets1:GetAttribute("child1")
+    return _G.HealWallMyGroupPets:GetAttribute("child1")
   end
 
   it("builds every pet bar under its group, with Prayer of Mending and one debuff icon", function()
     LogIn()
-    for group = 1, 8 do
-      local pets = _G["HealWallPets" .. group]
+    for _, column in ipairs(COLUMNS) do
+      local pets = _G["HealWall" .. column .. "Pets"]
       assert.equal("SecureGroupPetHeaderTemplate", pets.template)
-      assert.same({ "TOPLEFT", _G["HealWallGroup" .. group], "BOTTOMLEFT", 0, -2 }, pets.anchor)
+      assert.same({ "TOPLEFT", _G["HealWall" .. column], "BOTTOMLEFT", 0, -2 }, pets.anchor)
       assert.equal(1, pets:GetAttribute("startingIndex"))
       for index = 1, 5 do
         local bar = pets:GetAttribute("child" .. index)
@@ -100,6 +104,101 @@ describe("logging in", function()
     assert.same({ "prayerOfMending" }, SortedKeys(auras.slots))
     local formatter = auras.slots.prayerOfMending.button.applicationCountOptions.formatter
     assert.equal("1", formatter:FormatNumber(1))
+  end)
+
+  local function GroupFilters()
+    local filters = {}
+    for _, column in ipairs(COLUMNS) do
+      local players, pets = _G["HealWall" .. column], _G["HealWall" .. column .. "Pets"]
+      assert.equal(players:GetAttribute("groupFilter"), pets:GetAttribute("groupFilter"))
+      filters[#filters + 1] = players:GetAttribute("groupFilter")
+    end
+    return filters
+  end
+
+  -- The font string showing text, and the bar it sits above
+  local function Label(text)
+    for _, frame in ipairs(addon.frames) do
+      if rawget(frame, "text") == text then return frame, frame.anchor[2] end
+    end
+  end
+
+  it("shows my party, or me alone, in my group's column at the bigger size", function()
+    LogIn()
+    assert.same({ "1", "2", "3", "4", "5", "6", "7", "8" }, GroupFilters())
+    local mine = _G.HealWallMyGroup
+    assert.is_true(mine:GetAttribute("showParty") and mine:GetAttribute("showSolo"))
+    assert.equal("self:SetWidth(150) self:SetHeight(44)", mine:GetAttribute("initialConfigFunction"))
+    for index = 1, 7 do
+      local compact = _G["HealWallCompact" .. index]
+      assert.is_false(compact:GetAttribute("showParty") or compact:GetAttribute("showSolo"))
+    end
+    assert.is_nil(Label("Group 1 (you)"))
+  end)
+
+  it("finds my raid group from the roster, big on the left, the other groups compact", function()
+    LogIn(nil, 3)
+    assert.same({ "3", "1", "2", "4", "5", "6", "7", "8" }, GroupFilters())
+    local _, above = Label("Group 3 (you)")
+    assert.equal(_G.HealWallMyGroup:GetAttribute("child1"), above)
+    _, above = Label("G4")
+    assert.equal(_G.HealWallCompact3:GetAttribute("child1"), above)
+
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, -14 }, _G.HealWallMyGroup.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 158, -12 }, _G.HealWallCompact1.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 395, -12 }, _G.HealWallCompact4.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallCompact1Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact5.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallCompact3Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact7.anchor)
+  end)
+
+  it("follows me to another group, after combat when moved in combat, creating no frames", function()
+    LogIn(nil, 3)
+    local built = #addon.frames
+
+    addon.inCombat = true
+    addon.raidGroup = 6
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ "3", "1", "2", "4", "5", "6", "7", "8" }, GroupFilters())
+
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.same({ "6", "1", "2", "3", "4", "5", "7", "8" }, GroupFilters())
+    assert.is_not_nil(Label("Group 6 (you)"))
+    assert.is_not_nil(Label("G3"))
+    assert.equal(built, #addon.frames)
+
+    addon.raidGroup = 2   -- out of combat, at once
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ "2", "1", "3", "4", "5", "6", "7", "8" }, GroupFilters())
+  end)
+
+  it("keeps the layout while the game keeps my raid index secret", function()
+    LogIn(nil, 3)
+    local secret = {}
+    addon.raidIndex = secret
+    _G.issecretvalue = function(value) return value == secret end
+    addon.raidGroup = 6
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ "3", "1", "2", "4", "5", "6", "7", "8" }, GroupFilters())
+  end)
+
+  it("builds compact bars with one small debuff and Renew and Mending squares, no cure label or Loud edge", function()
+    LogIn()
+    local bar = _G.HealWallCompact1:GetAttribute("child1")
+    local auras = bar.Auras
+    assert.same({ "prayerOfMendingMark", "renewMark" }, SortedKeys(auras.slots))
+    assert.equal("HELPFUL|PLAYER", auras.slots.renewMark.filter)
+    assert.equal("HELPFUL", auras.slots.prayerOfMendingMark.filter)
+    local debuffs = auras.groups.curableDebuffs
+    assert.equal(1, debuffs.options.maxFrameCount)
+    assert.equal(9, debuffs.options.layout.elementWidth)
+    assert.is_nil(rawget(debuffs.button, "dispelTextOptions"))
+    assert.same({ 6, 6 }, { bar.Aggro.width, bar.Aggro.height })
+    assert.same({ 0, 1, 0.47, 0.55 }, bar.MyHeals.color)
+
+    local pet = _G.HealWallCompact1Pets:GetAttribute("child1")
+    assert.same({ "prayerOfMendingMark" }, SortedKeys(pet.Auras.slots))
+    assert.equal(9, pet.Auras.groups.curableDebuffs.options.layout.elementWidth)
   end)
 
   it("names a pet with its owner, in the owner's class color softened", function()
@@ -293,7 +392,8 @@ describe("logging in", function()
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
     assert.equal(2061, FirstBar():GetAttribute("shift-spell1"))
     assert.equal(139, FirstBar():GetAttribute("spell4"))
-    assert.equal("target", _G.HealWallGroup8:GetAttribute("child5"):GetAttribute("ctrl-type1"))
+    assert.equal("target", _G.HealWallCompact7:GetAttribute("child5"):GetAttribute("ctrl-type1"))
+    assert.equal(9472, _G.HealWallCompact7Pets:GetAttribute("child5"):GetAttribute("spell1"))
     assert.equal("togglemenu", FirstBar():GetAttribute("ctrl-type2"))
     assert.is_nil(FirstBar():GetAttribute("alt-type3"))
   end)
@@ -469,15 +569,15 @@ describe("logging in", function()
 
   it("lists every click of the active spec beside the display when a bar is hovered", function()
     LogIn()
-    _G.HealWallFrame.left, _G.HealWallFrame.right, _G.HealWallFrame.top = 40, 170, 600
-    _G.HealWallGroup1.right = 170
+    _G.HealWallFrame.left, _G.HealWallFrame.right, _G.HealWallFrame.top = 40, 190, 600
+    _G.HealWallMyGroup.right = 190
     _G.UIParent.width = 1920
     local tooltip = _G.HealWallClickTooltip
 
     local built = HoverFirstBar()
     assert.is_true(tooltip:IsShown())
     assert.is_true(FindText(addon.frames, "Tankname") ~= nil)
-    assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 176, 600 }, tooltip.anchor)
+    assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 196, 600 }, tooltip.anchor)
     assert.same({
       "Plain",
       "Left", "Flash Heal", "Rank 2 (latest)",
@@ -513,16 +613,16 @@ describe("logging in", function()
 
   it("moves aside while hovered as a new column fills", function()
     LogIn()
-    _G.HealWallFrame.right = 170
-    _G.HealWallGroup1.right = 170
+    _G.HealWallFrame.right = 190
+    _G.HealWallMyGroup.right = 190
     _G.UIParent.width = 1920
     HoverFirstBar()
     local tooltip = _G.HealWallClickTooltip
-    assert.equal(176, tooltip.anchor[4])
+    assert.equal(196, tooltip.anchor[4])
 
-    _G.HealWallGroup2.right = 304
+    _G.HealWallCompact1.right = 274
     tooltip.scripts.OnUpdate(tooltip)
-    assert.equal(310, tooltip.anchor[4])
+    assert.equal(280, tooltip.anchor[4])
   end)
 
   it("shows what clicks cast now, not changes waiting for combat to end", function()
@@ -606,23 +706,24 @@ describe("logging in", function()
     assert.equal("Right-click: lock frame", _G.GameTooltip.lines[2])
   end)
 
-  -- Lays out the display's top-left at x 40, y 600, one column per entry with the bottom of
-  -- its players and of its pets, if any. Every other column and pet row is empty. Then a
-  -- header reports its new size, as the game's does after showing or hiding bars.
+  -- Lays out the display's top-left at x 40, y 600. Each entry names a column and gives its
+  -- right edge, its top, and the bottom of its players and of its pets, if any. Every other
+  -- column and pet row is empty. Then a header reports its new size, as the game's does
+  -- after showing or hiding bars.
   local function LayOut(columns, resized)
     _G.HealWallFrame.left, _G.HealWallFrame.top = 40, 600
-    _G.HealWallFrame.right, _G.HealWallFrame.bottom = 170, 560
-    for group = 1, 8 do
-      local players, pets = _G["HealWallGroup" .. group], _G["HealWallPets" .. group]
-      local column = columns[group]
+    _G.HealWallFrame.right, _G.HealWallFrame.bottom = 190, 556
+    for _, name in ipairs(COLUMNS) do
+      local players, pets = _G["HealWall" .. name], _G["HealWall" .. name .. "Pets"]
+      local column = columns[name]
       players:GetAttribute("child1"):SetShown(column ~= nil)
       pets:GetAttribute("child1"):SetShown(column ~= nil and column.pets ~= nil)
-      players.right = 40 + 134 * group - 4
-      players.top = 600
-      players.bottom = column and column.players
-      pets.bottom = column and column.pets
+      if column then
+        players.right, players.top, players.bottom = column.right, column.top, column.players
+        pets.bottom = column.pets
+      end
     end
-    resized = resized or _G.HealWallGroup1
+    resized = resized or _G.HealWallMyGroup
     resized.scripts.OnSizeChanged(resized)
   end
 
@@ -630,41 +731,69 @@ describe("logging in", function()
     return { _G.HealWallDragRing.width, _G.HealWallDragRing.height }
   end
 
-  it("rings one column 4 pixels outside its bars", function()
+  -- My group's three players: 150 wide, under its 12-pixel label and a 2-pixel gap
+  local MY_THREE = { right = 190, top = 586, players = 450 }
+
+  -- A full raid: my group, five compact groups on the first row, the fourth at its right
+  -- end, and the fifth on the second row, under the first and its pet
+  local FULL_RAID = {
+    MyGroup = { right = 190, top = 586, players = 358 },
+    Compact1 = { right = 274, top = 588, players = 470, pets = 457 },
+    Compact4 = { right = 511, top = 588, players = 470 },
+    Compact5 = { right = 274, top = 437, players = 319 },
+  }
+
+  it("rings my group 4 pixels outside its label and bars", function()
     LogIn()
-    LayOut({ { players = 476 } })   -- three players
+    LayOut({ MyGroup = MY_THREE })
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, _G.HealWallDragRing.anchor)
-    assert.same({ 138, 132 }, RingSize())
+    assert.same({ 158, 158 }, RingSize())
   end)
 
-  it("rings every filled column, as tall as the tallest", function()
+  it("rings a raid's two rows of compact groups beside my group, down to the lowest", function()
     LogIn()
-    LayOut({ { players = 476 }, { players = 558 } })
-    assert.same({ 272, 132 }, RingSize())
+    LayOut(FULL_RAID)
+    assert.same({ 479, 289 }, RingSize())
 
-    LayOut({ { players = 476 } }, _G.HealWallGroup2)   -- the second group empties
-    assert.same({ 138, 132 }, RingSize())
+    local firstRow = { MyGroup = FULL_RAID.MyGroup, Compact1 = FULL_RAID.Compact1, Compact4 = FULL_RAID.Compact4 }
+    LayOut(firstRow, _G.HealWallCompact5)   -- the second row empties
+    assert.same({ 479, 250 }, RingSize())
+  end)
+
+  it("puts the click tooltip beside the whole raid layout, hovering a compact bar", function()
+    LogIn()
+    LayOut(FULL_RAID)
+    _G.UIParent.width = 1920
+    StubMember()
+    local bar = _G.HealWallCompact5:GetAttribute("child1")
+    bar.unit = "raid21"
+    bar.scripts.OnEnter(bar)
+    assert.is_true(_G.HealWallClickTooltip:IsShown())
+    assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 517, 600 }, _G.HealWallClickTooltip.anchor)
   end)
 
   it("grows down to a column's pets as they come out, in combat too", function()
     LogIn()
     addon.inCombat = true
-    LayOut({ { players = 476, pets = 454 } }, _G.HealWallPets1)
-    assert.same({ 138, 154 }, RingSize())
+    LayOut({ MyGroup = { right = 190, top = 586, players = 450, pets = 426 } }, _G.HealWallMyGroupPets)
+    assert.same({ 158, 182 }, RingSize())
   end)
 
   it("takes the mouse only on its edges and behind filled columns, not the space under them", function()
     LogIn()
-    LayOut({ { players = 476, pets = 454 }, { players = 558 } })
+    LayOut({
+      MyGroup = { right = 190, top = 586, players = 450, pets = 426 },
+      Compact1 = { right = 274, top = 588, players = 566 },
+    })
     local ring = _G.HealWallDragRing
     assert.is_nil(rawget(ring, "mouseEnabled"))
     for _, edge in ipairs(ring.Edges) do assert.is_true(edge.mouseEnabled) end
 
     local short, empty = ring.Columns[2], ring.Columns[3]
     assert.is_true(short.mouseEnabled)
-    assert.same({ "TOPLEFT", _G.HealWallGroup2, "TOPLEFT" }, short.anchor)
-    assert.same({ 134, 42 }, { short.width, short.height })   -- one bar, and the gap to its right
-    assert.same({ 134, 146 }, { ring.Columns[1].width, ring.Columns[1].height })
+    assert.same({ "TOPLEFT", _G.HealWallCompact1, "TOPLEFT", 0, 12 }, short.anchor)
+    assert.same({ 79, 34 }, { short.width, short.height })   -- its label, one bar, and the gap to its right
+    assert.same({ 158, 174 }, { ring.Columns[1].width, ring.Columns[1].height })
     assert.is_false(empty:IsShown())
   end)
 

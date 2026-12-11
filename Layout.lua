@@ -1,17 +1,28 @@
 -- HealWall: sizes and the pure decisions behind the group display
 local _, ns = ...
 
-ns.BAR_WIDTH = 130
-ns.BAR_HEIGHT = 40
-ns.PET_BAR_HEIGHT = ns.BAR_HEIGHT / 2
-ns.ROW_GAP = 2
-ns.COLUMN_GAP = 4
+-- My group's bars, and the compact bars of the raid's other groups. A pet's bar is as wide
+-- as its owner's and half as tall.
+ns.BAR_WIDTH = 150
+ns.BAR_HEIGHT = 44
+ns.COMPACT_WIDTH = 76
+ns.COMPACT_HEIGHT = 22
+ns.ROW_GAP = 2              -- between bars, and between a group's players and its pets
+ns.PANEL_GAP = 8            -- between my group and the compact groups
+ns.COMPACT_COLUMN_GAP = 3
+ns.COMPACT_ROW_GAP = 8
+ns.COMPACT_COLUMNS = 4
+ns.LABEL_HEIGHT = 12        -- the label above my group, "Group 3 (you)"
+ns.COMPACT_LABEL_HEIGHT = 10   -- the label above a compact group, "G1"
 ns.PARTY_GROUPS = 8
 ns.GROUP_SIZE = 5
 ns.OUT_OF_RANGE_ALPHA = 0.4
 ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS curable debuffs at a bar's right end
+ns.COMPACT_DEBUFF_ICON = 9
 ns.DEBUFF_SPACING = 2
 ns.MAX_DEBUFFS = 3
+ns.AGGRO_SIZE = 10      -- the aggro corner's two short sides
+ns.COMPACT_AGGRO_SIZE = 6
 
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }
@@ -35,15 +46,27 @@ function ns.UnitStatus(isConnected, isDead, isGhost)
   return nil
 end
 
--- Secure header attributes for one party group's column: its raid group, tanks then
--- healers then everyone else. Group 1 is also the whole party, or the player alone.
--- Unassigned roles all group as NONE, so the game's normal order stands.
-function ns.HeaderAttributes(group)
-  return {
+-- A bar's width and height
+function ns.BarSize(isPet, isCompact)
+  local width = isCompact and ns.COMPACT_WIDTH or ns.BAR_WIDTH
+  local height = isCompact and ns.COMPACT_HEIGHT or ns.BAR_HEIGHT
+  return width, isPet and height / 2 or height
+end
+
+local function SizeBars(attributes, isPet, isCompact)
+  attributes.initialConfigFunction = string.format(
+    [[self:SetWidth(%d) self:SetHeight(%d)]], ns.BarSize(isPet, isCompact))
+end
+
+-- Secure header attributes for one raid group's column: tanks then healers then everyone
+-- else. My group's column is also the whole party, or the player alone; compact columns
+-- show only in a raid. Unassigned roles all group as NONE, so the game's normal order stands.
+function ns.HeaderAttributes(group, isCompact)
+  local attributes = {
     showRaid = true,
-    showParty = group == 1,
-    showPlayer = group == 1,
-    showSolo = group == 1,
+    showParty = not isCompact,
+    showPlayer = not isCompact,
+    showSolo = not isCompact,
     groupFilter = tostring(group),
     groupBy = "ASSIGNEDROLE",
     groupingOrder = "TANK,HEALER,DAMAGER,NONE",
@@ -51,39 +74,67 @@ function ns.HeaderAttributes(group)
     yOffset = -ns.ROW_GAP,
     unitsPerColumn = ns.GROUP_SIZE,
     maxColumns = 1,
-    minWidth = 0.1,   -- an empty group's column collapses, so later columns close up
+    minWidth = 0.1,   -- an empty group's column collapses
     template = "SecureUnitButtonTemplate",
-    initialConfigFunction = string.format(
-      [[self:SetWidth(%d) self:SetHeight(%d)]], ns.BAR_WIDTH, ns.BAR_HEIGHT),
   }
+  SizeBars(attributes, false, isCompact)
+  return attributes
 end
 
 -- The same group's pets, under its players. The pet header sorts by roster order only:
 -- it has no ASSIGNEDROLE grouping.
-function ns.PetHeaderAttributes(group)
-  local attributes = ns.HeaderAttributes(group)
+function ns.PetHeaderAttributes(group, isCompact)
+  local attributes = ns.HeaderAttributes(group, isCompact)
   attributes.groupBy, attributes.groupingOrder = nil, nil
-  attributes.initialConfigFunction = string.format(
-    [[self:SetWidth(%d) self:SetHeight(%d)]], ns.BAR_WIDTH, ns.PET_BAR_HEIGHT)
+  SizeBars(attributes, true, isCompact)
   return attributes
 end
 
--- What a bar shows: its height, how many curable debuff icons, and its aura spots beside
--- them. A pet bar keeps only Prayer of Mending and one debuff, to stay small.
-function ns.BarParts(isPet, playerClass)
+-- The raid's other groups, in group-number order, one for each compact column
+function ns.CompactGroups(myGroup)
+  local groups = {}
+  for group = 1, ns.PARTY_GROUPS do
+    if group ~= myGroup then groups[#groups + 1] = group end
+  end
+  return groups
+end
+
+-- Where a compact column sits: its row and its place in the row, both from 0
+function ns.CompactSlot(index)
+  return math.floor((index - 1) / ns.COMPACT_COLUMNS), (index - 1) % ns.COMPACT_COLUMNS
+end
+
+-- The label above my group: its number in a raid, none in a party or alone
+function ns.MyGroupLabel(group, inRaid)
+  return inRaid and string.format("Group %d (you)", group) or ""
+end
+
+-- What a bar shows: its size, how many curable debuff icons and how big, and its aura
+-- spots beside them. A pet bar keeps only Prayer of Mending and one debuff, to stay small.
+-- A compact bar keeps one debuff and marks my Renew and Prayer of Mending with squares.
+function ns.BarParts(isPet, isCompact, playerClass)
   local isPriest = playerClass == "PRIEST"
-  if isPet then
-    return {
-      height = ns.PET_BAR_HEIGHT,
-      maxDebuffs = 1,
-      spots = isPriest and { "prayerOfMending" } or {},
-    }
+  local width, height = ns.BarSize(isPet, isCompact)
+  local parts = {
+    isCompact = isCompact, width = width, height = height, maxDebuffs = 1,
+    debuffIcon = isCompact and ns.COMPACT_DEBUFF_ICON or ns.DEBUFF_ICON,
+    aggroSize = isCompact and ns.COMPACT_AGGRO_SIZE or ns.AGGRO_SIZE,
+    spots = {},
+  }
+  local priestSpots
+  if isCompact then
+    priestSpots = isPet and { "prayerOfMendingMark" } or { "renewMark", "prayerOfMendingMark" }
+  elseif isPet then
+    priestSpots = { "prayerOfMending" }
+  else
+    parts.maxDebuffs = ns.MAX_DEBUFFS
+    parts.spots = { "debuffName", "loudCrowdControl", "loudBossOrRole" }
+    priestSpots = { "renew", "weakenedSoul", "prayerOfMending" }
   end
-  local spots = { "debuffName", "loudCrowdControl", "loudBossOrRole" }
   if isPriest then
-    for _, spot in ipairs({ "renew", "weakenedSoul", "prayerOfMending" }) do spots[#spots + 1] = spot end
+    for _, spot in ipairs(priestSpots) do parts.spots[#parts.spots + 1] = spot end
   end
-  return { height = ns.BAR_HEIGHT, maxDebuffs = ns.MAX_DEBUFFS, spots = spots }
+  return parts
 end
 
 -- The unit that owns a pet header's unit: pet, partypetN or raidpetN

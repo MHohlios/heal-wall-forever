@@ -11,10 +11,13 @@ local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
 local DEBUFF_NAME_HEIGHT = 9
 local OWNER_TEXT_SIZE = 8   -- a pet bar's owner name
 local INSET = 2
+local RENEW_MARK = 7        -- a compact bar's Renew and Prayer of Mending squares
+local MENDING_MARK = 8
+local COMPACT_TEXT_SIZE = 8
+local COMPACT_PET_TEXT_SIZE = 7
 local MY_HEAL_COLOR = { r = 0.0, g = 1.0, b = 0.47, a = 0.55 }
 local OTHERS_HEAL_COLOR = { r = 0.0, g = 0.67, b = 0.35, a = 0.45 }
 local MAX_INCOMING_HEAL_OVERFLOW = 1.05   -- incoming heals may run 5% of the bar past full, as Blizzard's
-local AGGRO_SIZE = 10          -- the aggro corner's two short sides
 local LOWER_LEFT_VERTEX = 2    -- of a texture's four, for SetVertexOffset
 
 -- Splits incoming heals into mine and others', clamped to the missing health plus the
@@ -102,8 +105,9 @@ local function Refresh(bar)
   if not issecretvalue(isPlayer) then bar.isPlayer = isPlayer end
   LayOutBars(bar)
   bar.Name:SetText(UnitName(unit))
-  -- A hidden header leaves a departed owner's pet token on its bar until it next updates
-  if bar.isPet then
+  -- A hidden header leaves a departed owner's pet token on its bar until it next updates.
+  -- A compact pet's bar has no room for its owner's name.
+  if bar.isPet and not bar.parts.isCompact then
     if UnitExists(owner) then bar.Owner:SetFormattedText("(%s)", UnitName(owner)) else bar.Owner:SetText("") end
   end
   UpdateHealth(bar)
@@ -161,7 +165,7 @@ local function NewHealLayer(bar, previousFill, color)
   layer:SetStatusBarColor(color.r, color.g, color.b, color.a)
   layer:SetPoint("TOPLEFT", previousFill, "TOPRIGHT")
   layer:SetPoint("BOTTOMLEFT", previousFill, "BOTTOMRIGHT")
-  layer:SetWidth(ns.BAR_WIDTH)
+  layer:SetWidth(bar.parts.width)
   layer:SetFrameLevel(bar.Health:GetFrameLevel())
   return layer
 end
@@ -177,13 +181,14 @@ end
 -- under the aura icons, so it never covers one
 local function AddAggroCorner(bar)
   local corner = NewStatusBar(bar.Content)
-  corner:SetSize(AGGRO_SIZE, AGGRO_SIZE)
+  local size = bar.parts.aggroSize
+  corner:SetSize(size, size)
   corner:SetPoint("TOPRIGHT")
   corner:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
   corner:SetStatusBarColor(1, 0, 0)
   corner:SetMinMaxValues(1, 2)
   -- Folding the lower-left vertex onto the upper-left leaves the triangle
-  corner:GetStatusBarTexture():SetVertexOffset(LOWER_LEFT_VERTEX, 0, AGGRO_SIZE)
+  corner:GetStatusBarTexture():SetVertexOffset(LOWER_LEFT_VERTEX, 0, size)
   bar.Aggro = corner
 end
 
@@ -253,11 +258,57 @@ local function PlacePetLabels(bar)
   bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
 end
 
--- Builds a player's or a pet's bar once, out of combat. Everything drawn sits in Content,
--- a plain frame, so fading for range never touches the protected button.
-function ns.SetUpBar(bar, isPet)
+local function NewArea(parent, size)
+  local area = CreateFrame("Frame", nil, parent)
+  area:SetSize(size, size)
+  return area
+end
+
+-- A compact bar's spots, all at its right end: the Prayer of Mending square in the top
+-- corner with the Renew square before it, and one debuff icon under them. A compact pet's
+-- bar is too short for two rows, so its debuff sits before its square.
+local function ReserveCompactAuraAreas(bar)
+  local health = bar.Health
+  local areas = {}
+  areas.PrayerOfMending = NewArea(health, MENDING_MARK)
+  areas.Debuffs = NewArea(health, bar.parts.debuffIcon)
+  if bar.isPet then
+    areas.PrayerOfMending:SetPoint("RIGHT", -INSET, 0)
+    areas.Debuffs:SetPoint("RIGHT", areas.PrayerOfMending, "LEFT", -1, 0)
+  else
+    areas.PrayerOfMending:SetPoint("TOPRIGHT", -INSET, -1)
+    areas.Renew = NewArea(health, RENEW_MARK)
+    areas.Renew:SetPoint("RIGHT", areas.PrayerOfMending, "LEFT", -1, 0)
+    areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, 1)
+  end
+  bar.AuraAreas = areas
+end
+
+-- The name, cut where the squares or the debuff icon begin, and a status label under it,
+-- or on the same line on a pet's bar
+local function PlaceCompactLabels(bar)
+  local areas = bar.AuraAreas
+  local font = GameFontHighlightSmall:GetFont()
+  local textSize = bar.isPet and COMPACT_PET_TEXT_SIZE or COMPACT_TEXT_SIZE
+  bar.Name:SetFont(font, textSize)
+  bar.Status:SetFont(font, textSize)
+  if bar.isPet then
+    bar.Name:SetPoint("LEFT", INSET, 0)
+    bar.Name:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
+    bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
+  else
+    bar.Name:SetPoint("TOPLEFT", INSET, -1)
+    bar.Name:SetPoint("RIGHT", areas.Renew, "LEFT", -1, 0)
+    bar.Status:SetPoint("BOTTOMLEFT", INSET, 1)
+    bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
+  end
+end
+
+-- Builds a player's or a pet's bar once, out of combat, big or compact. Everything drawn
+-- sits in Content, a plain frame, so fading for range never touches the protected button.
+function ns.SetUpBar(bar, isPet, isCompact)
   bar.isPet = isPet
-  bar.parts = ns.BarParts(isPet, select(2, UnitClass("player")))
+  bar.parts = ns.BarParts(isPet, isCompact, select(2, UnitClass("player")))
   bar:RegisterForClicks("AnyUp")
   ns.AddClickBar(bar)
 
@@ -278,14 +329,16 @@ function ns.SetUpBar(bar, isPet)
   AddHealPrediction(bar)
   AddAggroCorner(bar)
 
-  ReserveAuraAreas(bar)
+  if isCompact then ReserveCompactAuraAreas(bar) else ReserveAuraAreas(bar) end
 
   bar.Name = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   bar.Name:SetJustifyH("LEFT")
   bar.Name:SetWordWrap(false)
   bar.Status = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   bar.Status:SetJustifyH("LEFT")
-  if bar.isPet then
+  if isCompact then
+    PlaceCompactLabels(bar)
+  elseif bar.isPet then
     PlacePetLabels(bar)
   else
     PlacePlayerLabels(bar)

@@ -84,7 +84,12 @@ local function NewFrame(frames, name)
   end
   frames[#frames + 1] = frame
   if name then _G[name] = frame end
-  return setmetatable(frame, { __index = function() return function() return NewFrame(frames) end end })
+  -- WoW's methods are capitalized; a lowercase key is a field, such as a bar's unit, unset
+  -- until something sets it
+  return setmetatable(frame, { __index = function(_, key)
+    if key:find("^%l") then return nil end
+    return function() return NewFrame(frames) end
+  end })
 end
 
 -- One spellbook skill line holding M.spells, each { name, subName, spellID }
@@ -216,6 +221,20 @@ function M.Load()
   _G.SetCursor = function(cursor) M.cursor = cursor end
   M.inCombat = false   -- a spec sets this to enter combat
   _G.InCombatLockdown = function() return M.inCombat end
+  -- My raid group, nil while not in a raid. I am raid member 3, unless a spec sets
+  -- M.raidIndex, such as to a secret value.
+  M.raidGroup = nil
+  M.raidIndex = 3
+  _G.IsInRaid = function() return M.raidGroup ~= nil end
+  _G.UnitInRaid = function(unit)
+    assert(unit == "player")
+    return M.raidGroup and M.raidIndex
+  end
+  _G.GetRaidRosterInfo = function(index)
+    assert(index == 3)
+    return "Me", 0, M.raidGroup
+  end
+  _G.issecretvalue = function() return false end
   _G.HealWallDB, _G.HealWallCharDB = nil, nil   -- SavedVariables arrive empty on a first login
 
   local ns = {}
