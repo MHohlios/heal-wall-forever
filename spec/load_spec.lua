@@ -17,7 +17,7 @@ describe("loading the addon", function()
     assert.is_nil(_G.HealWallDB)
 
     fire("ADDON_LOADED", addon.ADDON)
-    assert.same({ version = 1, locked = false, scale = 1, x = 40, y = 600 }, _G.HealWallDB)
+    assert.same({ version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true }, _G.HealWallDB)
     assert.same({ version = 1 }, _G.HealWallCharDB)
   end)
 
@@ -28,7 +28,7 @@ describe("loading the addon", function()
     _G.HealWallCharDB = { bindings = { "Flash Heal" } }
 
     fire("ADDON_LOADED", addon.ADDON)
-    assert.same({ version = 2, locked = true, scale = 1, x = 40, y = 600 }, _G.HealWallDB)
+    assert.same({ version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true }, _G.HealWallDB)
     assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)
   end)
 end)
@@ -439,5 +439,78 @@ describe("logging in", function()
     assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWallCharDB.bindingsBySpec[2])
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
     assert.equal("target", _G.HealWallCharDB.bindingsBySpec[1]["alt-3"].action)
+  end)
+
+  -- Hovers the first bar, on Tankname, and returns the frames the tooltip built for it
+  local function HoverFirstBar()
+    StubMember()
+    local bar = FirstBar()
+    bar.unit = "party1"
+    local built = #addon.frames
+    bar.scripts.OnEnter(bar)
+    return { unpack(addon.frames, built + 1) }
+  end
+
+  local function Texts(frames)
+    local texts = {}
+    for _, frame in ipairs(frames) do texts[#texts + 1] = rawget(frame, "text") end
+    return texts
+  end
+
+  local function FindText(frames, text)
+    for _, frame in ipairs(frames) do
+      if rawget(frame, "text") == text then return frame end
+    end
+  end
+
+  it("lists every click of the active spec beside the display when a bar is hovered", function()
+    LogIn()
+    _G.HealWallFrame.left, _G.HealWallFrame.right, _G.HealWallFrame.top = 40, 170, 600
+    _G.HealWallGroup1.right = 170
+    _G.UIParent.width = 1920
+    local tooltip = _G.HealWallClickTooltip
+
+    local built = HoverFirstBar()
+    assert.is_true(tooltip:IsShown())
+    assert.is_true(FindText(addon.frames, "Tankname") ~= nil)
+    assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 176, 600 }, tooltip.anchor)
+    assert.same({
+      "Plain",
+      "Left", "Flash Heal", "Rank 2 (latest)",
+      "Button 4", "Renew", "Rank 1 (latest)",
+      "Button 5", "Cure Disease", "",
+      "Shift",
+      "Left", "Flash Heal", "Rank 1",
+      "Button 5", "Dispel Magic", "Rank 1 (latest)",
+      "Ctrl",
+      "Left", "Target", "",
+      "Right", "Menu", "",
+    }, Texts(built))
+    local icons = {}
+    for _, frame in ipairs(built) do icons[#icons + 1] = rawget(frame, "texture") end
+    assert.same({ "icon9472", "icon139", "icon528", "icon2061", "icon527" }, icons)
+
+    FirstBar().scripts.OnLeave(FirstBar())
+    assert.is_false(tooltip:IsShown())
+  end)
+
+  it("highlights the group of the modifier held, as it changes", function()
+    LogIn()
+    local built = HoverFirstBar()
+    local held = { 0.5, 1, 0.69 }
+    assert.same(held, FindText(built, "Plain").textColor)
+    assert.are_not.same(held, FindText(built, "Shift").textColor)
+
+    addon.keys.shift = true
+    fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    assert.same(held, FindText(built, "Shift").textColor)
+    assert.are_not.same(held, FindText(built, "Plain").textColor)
+  end)
+
+  it("shows nothing on hover with the setting off", function()
+    LogIn()
+    _G.HealWallDB.clickTooltip = false
+    HoverFirstBar()
+    assert.is_false(_G.HealWallClickTooltip:IsShown())
   end)
 end)

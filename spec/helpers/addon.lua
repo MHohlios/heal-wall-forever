@@ -43,6 +43,20 @@ local function NewFrame(frames, name)
   function frame:SetText(text) self.text = text end
   function frame:SetFormattedText(format, ...) self.text = format:format(...) end
   function frame:SetPoint(...) self.anchor = { ... } end   -- the latest anchor only
+  function frame:SetTextColor(...) self.textColor = { ... } end
+  function frame:SetTexture(texture) self.texture = texture end
+  -- Shown until hidden, as in the game. Parents aren't tracked, so visible means shown.
+  function frame:Show() self.hidden = false end
+  function frame:Hide() self.hidden = true end
+  function frame:SetShown(shown) self.hidden = not shown end
+  function frame:IsShown() return not rawget(self, "hidden") end
+  function frame:IsVisible() return self:IsShown() end
+  -- Edges and size in its own scale, as a spec sets them, 0 otherwise
+  function frame:GetLeft() return rawget(self, "left") or 0 end
+  function frame:GetRight() return rawget(self, "right") or 0 end
+  function frame:GetTop() return rawget(self, "top") or 0 end
+  function frame:GetWidth() return rawget(self, "width") or 0 end
+  function frame:GetEffectiveScale() return rawget(self, "scale") or 1 end
   function frame:SetFrameLevel(level) self.frameLevel = level end
   function frame:GetFrameLevel() return rawget(self, "frameLevel") or 0 end
   -- A status bar remembers its texture, color, range and value
@@ -149,7 +163,14 @@ function M.Load()
   _G.UnitClass = function() return "", M.class end
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
-  _G.C_Spell = { IsSpellHelpful = function() return true end }
+  _G.C_Spell = {
+    IsSpellHelpful = function() return true end,
+    GetSpellTexture = function(spellID) return "icon" .. spellID end,
+  }
+  M.keys = {}   -- the modifier keys held, such as { shift = true }
+  _G.IsShiftKeyDown = function() return M.keys.shift end
+  _G.IsControlKeyDown = function() return M.keys.ctrl end
+  _G.IsAltKeyDown = function() return M.keys.alt end
   M.specGroup = 1   -- the active talent spec group
   M.tree = 0        -- the active spec's main talent tree; 0 before any points are spent
   _G.C_SpecializationInfo = {

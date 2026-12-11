@@ -3,7 +3,7 @@ local ADDON, ns = ...
 HealWall = ns
 
 -- x and y place the display's top-left corner, measured from the screen's bottom-left
-ns.ACCOUNT_DEFAULTS = { version = 1, locked = false, scale = 1, x = 40, y = 600 }
+ns.ACCOUNT_DEFAULTS = { version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true }
 ns.CHARACTER_DEFAULTS = { version = 1 }
 
 -- The saved table, or a new one, with each missing key filled from defaults.

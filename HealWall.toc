@@ -14,5 +14,6 @@ BarAuras.lua
 Bar.lua
 Frames.lua
 Clicks.lua
+ClickTooltip.lua
 Settings.lua
 BindingsScreen.lua
