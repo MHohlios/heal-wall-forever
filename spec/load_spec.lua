@@ -187,6 +187,56 @@ describe("logging in", function()
     assert.equal(50, bar.OthersHeals.value)
   end)
 
+  -- How much of the aggro corner the game fills, from the status bar's range and value
+  local function CornerFill(bar)
+    local min, max = bar.Aggro.range[1], bar.Aggro.range[2]
+    return math.max(0, math.min(1, (bar.Aggro.value - min) / (max - min)))
+  end
+
+  it("fills the aggro corner only while a monster is attacking, on player and pet bars", function()
+    LogIn()
+    StubMember()
+    for unit, bar in pairs({ party1 = FirstBar(), partypet1 = FirstPetBar() }) do
+      bar.scripts.OnAttributeChanged(bar, "unit", unit)
+      assert.is_true(bar.events.UNIT_THREAT_SITUATION_UPDATE)
+      assert.equal(0, CornerFill(bar))
+
+      for status, fill in pairs({ [0] = 0, [1] = 0, [2] = 1, [3] = 1 }) do
+        addon.threat[unit] = status
+        bar.scripts.OnEvent(bar, "UNIT_THREAT_SITUATION_UPDATE", unit)
+        assert.equal(fill, CornerFill(bar), unit .. " at status " .. status)
+      end
+
+      addon.threat[unit] = nil
+      bar.scripts.OnEvent(bar, "UNIT_THREAT_SITUATION_UPDATE", unit)
+      assert.equal(0, CornerFill(bar))
+    end
+  end)
+
+  it("shows the new unit's aggro when a bar changes hands", function()
+    LogIn()
+    StubMember()
+    local bar = FirstBar()
+    addon.threat.party1 = 3
+    bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+    assert.equal(1, CornerFill(bar))
+
+    bar.scripts.OnAttributeChanged(bar, "unit", "party2")
+    assert.equal(0, CornerFill(bar))
+  end)
+
+  it("hands a secret threat status to the aggro corner untouched", function()
+    LogIn()
+    StubMember()
+    local secret = {}   -- comparing or doing arithmetic on it is an error, as in the game
+    _G.issecretvalue = function(value) return value == secret end
+    addon.threat.party1 = secret
+
+    local bar = FirstBar()
+    bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+    assert.equal(secret, bar.Aggro.value)
+  end)
+
   it("binds the same clicks and cure labels onto pet bars, following a spec change", function()
     LogIn()
     local bar = FirstPetBar()

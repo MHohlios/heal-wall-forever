@@ -14,6 +14,8 @@ local INSET = 2
 local MY_HEAL_COLOR = { r = 0.0, g = 1.0, b = 0.47, a = 0.55 }
 local OTHERS_HEAL_COLOR = { r = 0.0, g = 0.67, b = 0.35, a = 0.45 }
 local MAX_INCOMING_HEAL_OVERFLOW = 1.05   -- incoming heals may run 5% of the bar past full, as Blizzard's
+local AGGRO_SIZE = 10          -- the aggro corner's two short sides
+local LOWER_LEFT_VERTEX = 2    -- of a texture's four, for SetVertexOffset
 
 -- Splits incoming heals into mine and others', clamped to the missing health plus the
 -- overflow, so the secret amounts go straight to the bars with no arithmetic here
@@ -24,6 +26,7 @@ healPrediction:SetIncomingHealOverflowPercent(MAX_INCOMING_HEAL_OVERFLOW)
 local UNIT_EVENTS = {
   "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER",
   "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_NAME_UPDATE", "UNIT_IN_RANGE_UPDATE", "UNIT_HEAL_PREDICTION",
+  "UNIT_THREAT_SITUATION_UPDATE",
 }
 
 local function UpdateHealth(bar)
@@ -46,6 +49,15 @@ local function UpdateMana(bar)
   if not bar.showsMana then return end
   bar.Mana:SetMinMaxValues(0, UnitPowerMax(bar.unit, Enum.PowerType.Mana))
   bar.Mana:SetValue(UnitPower(bar.unit, Enum.PowerType.Mana))
+end
+
+-- Aggro is status 2 or 3, tanking; 1 is only high threat. The corner is a status bar from
+-- 1 to 2, so the game fills it or not without a comparison here: the status may be secret.
+local function UpdateAggro(bar)
+  local status = UnitThreatSituation(bar.unit)
+  -- nil means no monster has them on its threat list; a secret can't even be tested
+  if not issecretvalue(status) then status = status or 0 end
+  bar.Aggro:SetValue(status)
 end
 
 -- Class color while alive and connected; grey with a label when dead or offline
@@ -99,6 +111,7 @@ local function Refresh(bar)
   UpdateMana(bar)
   UpdateStatus(bar)
   UpdateRange(bar)
+  UpdateAggro(bar)
   bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
 end
 ns.RefreshBar = Refresh
@@ -114,6 +127,8 @@ local function OnEvent(bar, event)
     UpdateMana(bar)
   elseif event == "UNIT_IN_RANGE_UPDATE" then
     UpdateRange(bar)
+  elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
+    UpdateAggro(bar)
   else
     Refresh(bar)
   end
@@ -156,6 +171,20 @@ local function AddHealPrediction(bar)
   bar.MyHeals = NewHealLayer(bar, bar.Health:GetStatusBarTexture(), MY_HEAL_COLOR)
   bar.OthersHeals = NewHealLayer(bar, bar.MyHeals:GetStatusBarTexture(), OTHERS_HEAL_COLOR)
   bar.Health:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
+end
+
+-- A red right triangle in the top-right corner, above the health and heal layers and
+-- under the aura icons, so it never covers one
+local function AddAggroCorner(bar)
+  local corner = NewStatusBar(bar.Content)
+  corner:SetSize(AGGRO_SIZE, AGGRO_SIZE)
+  corner:SetPoint("TOPRIGHT")
+  corner:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
+  corner:SetStatusBarColor(1, 0, 0)
+  corner:SetMinMaxValues(1, 2)
+  -- Folding the lower-left vertex onto the upper-left leaves the triangle
+  corner:GetStatusBarTexture():SetVertexOffset(LOWER_LEFT_VERTEX, 0, AGGRO_SIZE)
+  bar.Aggro = corner
 end
 
 -- Plain frames marking where each aura spot goes (decision 8). The auras sit inside
@@ -247,6 +276,7 @@ function ns.SetUpBar(bar, isPet)
   bar.Mana:SetPoint("TOPLEFT", bar.Health, "BOTTOMLEFT")
   bar.Mana:SetPoint("TOPRIGHT", bar.Health, "BOTTOMRIGHT")
   AddHealPrediction(bar)
+  AddAggroCorner(bar)
 
   ReserveAuraAreas(bar)
 
