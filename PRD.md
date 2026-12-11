@@ -152,7 +152,7 @@ can be separate headers with different filters. The focus can only change out of
 - Alert sounds. The game can play a sound when a named debuff lands, so this is possible
   later.
 - Raids of more than 10 as a tuned layout
-- Skins, profiles, import and export, or minimap button
+- Skins, profiles, or import and export
 - Custom bar colors, fonts or textures
 - Buff reminders, such as missing Fortitude
 - Enemy, target, focus or pet frames
@@ -243,3 +243,4 @@ build this.
 | December 3, 2026 | If a Prayer of Mending that has jumped no longer counts as mine, HealWall shows any Prayer of Mending. |
 | December 3, 2026 | The CurseForge release setup copies MarketWall's. |
 | December 3, 2026 | Each piece of work opens its own pull request into main after review, and I merge it. There is no feature branch. |
+| December 11, 2026 | A small round "HW" button on the minimap's edge, styled like the game's own, opens HealWall's settings, the same as `/healwall`. Hovering it glows and says what it does. Dragging slides it around the edge; it starts lower left and its place is saved for every character. Right-click does nothing yet. |

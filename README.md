@@ -6,8 +6,10 @@ and to ask for attention only when the healer can do something.
 **Status:** Milestone 3, dispels and Priest auras. One bar per group member, in one column per
 party group with tanks first, then healers. Hover a bar and click, plain or with Shift,
 Ctrl or Alt, to cast the bound spell on that player. While you hover, a tooltip beside the
-frame lists what each click casts, highlighting the modifier you hold. `/healwall` opens
-its settings (lock, the click tooltip, scale and the click bindings), which also live in Esc > Options > AddOns > HealWall. Each
+frame lists what each click casts, highlighting the modifier you hold. `/healwall`, or the
+"HW" button on the minimap, opens its settings (lock, the click tooltip, scale and the click
+bindings), which also live in Esc > Options > AddOns > HealWall. Drag the button to move it
+around the minimap. Each
 talent spec keeps its own click bindings, switched when you change spec. See [PRD.md](PRD.md) for the requirements and
 milestones.
 

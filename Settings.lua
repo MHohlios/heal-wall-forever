@@ -1,4 +1,5 @@
--- HealWall: the Esc > Options > AddOns > HealWall panel, also opened by /healwall.
+-- HealWall: the Esc > Options > AddOns > HealWall panel, also opened by /healwall and the
+-- minimap button.
 -- A canvas panel, with the bindings screen below these controls.
 local _, ns = ...
 
@@ -80,7 +81,9 @@ function ns.CreateSettingsPanel()
   Settings.RegisterAddOnCategory(category)
 end
 
-SLASH_HEALWALL1 = "/healwall"
-SlashCmdList.HEALWALL = function()
+function ns.OpenSettings()
   Settings.OpenToCategory(category:GetID())
 end
+
+SLASH_HEALWALL1 = "/healwall"
+SlashCmdList.HEALWALL = ns.OpenSettings
