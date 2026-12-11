@@ -46,15 +46,20 @@ end
 -- The display's edges in its own units: the root's left and top, the right edge of the
 -- last column with anyone in it and the bottom of the tallest column, pets included.
 -- Empty columns and pet rows take no room. A header fits its height to its shown bars.
+-- Returns nothing while a rect is unresolved, as a header's is mid-layout.
 local function DisplayBounds()
-  local right, bottom = root:GetRight(), root:GetBottom()
+  local left, right, top, bottom = root:GetLeft(), root:GetRight(), root:GetTop(), root:GetBottom()
+  if not (left and right and top and bottom) then return end
   for _, column in ipairs(columns) do
     if IsFilled(column.players) then
-      right = math.max(right, column.players:GetRight())
-      bottom = math.min(bottom, ColumnBottom(column))
+      local columnRight, columnTop = column.players:GetRight(), column.players:GetTop()
+      local columnBottom = ColumnBottom(column)
+      if not (columnRight and columnTop and columnBottom) then return end
+      right = math.max(right, columnRight)
+      bottom = math.min(bottom, columnBottom)
     end
   end
-  return root:GetLeft(), right, root:GetTop(), bottom
+  return left, right, top, bottom
 end
 
 local function ColorRing(color)
@@ -117,9 +122,11 @@ end
 
 -- The ring sits RING_WIDTH outside the display on every side, and each filled column's
 -- drag area reaches from its label down to its last bar. The rightmost column has no gap
--- after it, so its area stops inside the ring.
+-- after it, so its area stops inside the ring. An unresolved rect leaves the ring as it
+-- is; the next resize or roster refresh fits it.
 local function FitRing()
   local left, right, top, bottom = DisplayBounds()
+  if not left then return end
   ring:SetSize(right - left + 2 * RING_WIDTH, top - bottom + 2 * RING_WIDTH)
   for index, area in ipairs(ring.Columns) do
     local column = columns[index]
@@ -310,9 +317,10 @@ function ns.CreateDisplay()
   root:SetScript("OnEvent", OnRosterUpdate)
 end
 
--- The display's left, right and top edges in screen pixels
+-- The display's left, right and top edges in screen pixels, nothing while unresolved
 function ns.DisplayEdges()
   local left, right, top = DisplayBounds()
+  if not left then return end
   local scale = root:GetEffectiveScale()
   return left * scale, right * scale, top * scale
 end

@@ -802,6 +802,32 @@ describe("logging in", function()
     assert.same({ 158, 182 }, RingSize())
   end)
 
+  it("keeps its size while a filled pet header's rect is unresolved, then refits", function()
+    LogIn()
+    LayOut({ MyGroup = { right = 190, top = 586, players = 450, pets = 426 } }, _G.HealWallMyGroupPets)
+    assert.same({ 158, 182 }, RingSize())
+
+    _G.HealWallMyGroupPets.unresolved = true
+    _G.HealWallMyGroupPets.bottom = 400
+    assert.has_no.errors(function() _G.HealWallMyGroupPets.scripts.OnSizeChanged(_G.HealWallMyGroupPets) end)
+    assert.same({ 158, 182 }, RingSize())
+
+    _G.HealWallMyGroupPets.unresolved = nil
+    _G.HealWallMyGroupPets.scripts.OnSizeChanged(_G.HealWallMyGroupPets)
+    assert.same({ 158, 208 }, RingSize())
+  end)
+
+  it("places the click tooltip without error while an edge of the display is unresolved", function()
+    LogIn()
+    LayOut({ MyGroup = { right = 190, top = 586, players = 450, pets = 426 } }, _G.HealWallMyGroupPets)
+    StubMember()
+    _G.HealWallMyGroupPets.unresolved = true
+    local bar = _G.HealWallMyGroup:GetAttribute("child1")
+    bar.unit = "party1"
+    assert.has_no.errors(function() bar.scripts.OnEnter(bar) end)
+    assert.is_true(_G.HealWallClickTooltip:IsShown())
+  end)
+
   it("takes the mouse only on its edges and behind filled columns, not the space under them", function()
     LogIn(nil, 3)
     LayOut({
