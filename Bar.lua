@@ -8,11 +8,11 @@ local GREY = { r = 0.5, g = 0.5, b = 0.5 }
 local MANA_COLOR = { r = 0.0, g = 0.45, b = 1.0 }
 local SMALL_ICON = 14     -- Renew and Weakened Soul, stacked at the left end
 local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
-local DEBUFF_NAME_HEIGHT = 9
+local DEBUFF_NAME_HEIGHT = 8
 local OWNER_TEXT_SIZE = 8   -- a pet bar's owner name
 local INSET = 2
-local RENEW_MARK = 7        -- a compact bar's Renew and Prayer of Mending squares
-local MENDING_MARK = 8
+local RENEW_MARK = 6        -- a compact bar's Renew and Prayer of Mending squares
+local MENDING_MARK = 7
 local COMPACT_TEXT_SIZE = 8
 local COMPACT_PET_TEXT_SIZE = 7
 local MY_HEAL_COLOR = { r = 0.0, g = 1.0, b = 0.47, a = 0.55 }
