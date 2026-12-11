@@ -548,7 +548,7 @@ describe("logging in", function()
     _G.HealWall.RefreshBindingsScreen()   -- as opening the settings panel does
     assert.equal("Clicks for spec 1", SpecLabelText())
 
-    addon.specGroup, addon.tree = 2, 2
+    addon.specGroup, addon.points = 2, { 0, 31, 20 }
     fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
     assert.equal("Clicks for Holy (spec 2)", SpecLabelText())
   end)

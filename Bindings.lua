@@ -149,8 +149,26 @@ function ns.EnsureBindings(charDB, group, book)
   return charDB.bindingsBySpec[group]
 end
 
+-- The name of the talent tree with the most points, from a list of { name, points }; nil
+-- when no tree has points, when the top two tie, or when the game names the tree for the
+-- player's class (className) instead of for a tree
+function ns.MainTreeName(trees, className)
+  local main, runnerUpPoints = nil, 0
+  for _, tree in ipairs(trees) do
+    if not main or tree.points > main.points then
+      if main then runnerUpPoints = main.points end
+      main = tree
+    elseif tree.points > runnerUpPoints then
+      runnerUpPoints = tree.points
+    end
+  end
+  if not main or main.points == 0 or main.points == runnerUpPoints then return nil end
+  if main.name == className then return nil end
+  return main.name
+end
+
 -- The bindings screen's top line, such as "Clicks for Holy (spec 2)". treeName is the
--- spec's main talent tree, or nil when the game doesn't name one.
+-- spec's main talent tree, or nil when there isn't one.
 function ns.SpecLabel(group, treeName)
   if treeName then return "Clicks for " .. treeName .. " (spec " .. group .. ")" end
   return "Clicks for spec " .. group

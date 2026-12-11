@@ -196,7 +196,7 @@ function M.Load()
   _G.AuraContainerSortDirection = { Reverse = 1 }
   _G.GameFontHighlightSmall = NewFrame(frames)
   M.class = "PRIEST"   -- the player's class file
-  _G.UnitClass = function() return "", M.class end
+  _G.UnitClass = function() return "Priest", M.class, 5 end
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
   _G.C_Spell = {
@@ -208,11 +208,16 @@ function M.Load()
   _G.IsControlKeyDown = function() return M.keys.ctrl end
   _G.IsAltKeyDown = function() return M.keys.alt end
   M.specGroup = 1   -- the active talent spec group
-  M.tree = 0        -- the active spec's main talent tree; 0 before any points are spent
+  M.points = { 0, 0, 0 }   -- points spent in the active spec's Discipline, Holy and Shadow trees
   _G.C_SpecializationInfo = {
     GetActiveSpecGroup = function() return M.specGroup end,
-    GetSpecialization = function() return M.tree end,
-    GetSpecializationInfo = function(index) return 0, ({ "Discipline", "Holy", "Shadow" })[index] end,
+    GetNumSpecializationsForClassID = function(classID)
+      assert(classID == 5)
+      return 3
+    end,
+    GetSpecializationInfo = function(index)
+      return 0, ({ "Discipline", "Holy", "Shadow" })[index], "", 0, "", 0, M.points[index]
+    end,
   }
   _G.C_StringUtil = { CreateNumericRuleFormatter = NumericRuleFormatter }
   M.printed = {}
