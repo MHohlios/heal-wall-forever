@@ -173,6 +173,31 @@ describe("the active spec", function()
     assert.equal(1, ns.ReadSpecGroup({ GetActiveSpecGroup = function() return nil end }))
   end)
 
+  describe("main talent tree", function()
+    local function Trees(discipline, holy, shadow)
+      return {
+        { name = "Discipline", points = discipline },
+        { name = "Holy", points = holy },
+        { name = "Shadow", points = shadow },
+      }
+    end
+
+    it("is the tree with the most points", function()
+      assert.equal("Holy", ns.MainTreeName(Trees(5, 31, 20), "Priest"))
+      assert.equal("Discipline", ns.MainTreeName(Trees(31, 20, 0), "Priest"))
+    end)
+
+    it("is none when no points are spent or the top trees tie", function()
+      assert.is_nil(ns.MainTreeName(Trees(0, 0, 0), "Priest"))
+      assert.is_nil(ns.MainTreeName(Trees(20, 31, 31), "Priest"))
+      assert.is_nil(ns.MainTreeName({}, "Priest"))
+    end)
+
+    it("is never the class name", function()
+      assert.is_nil(ns.MainTreeName({ { name = "Priest", points = 31 }, { name = "Holy", points = 5 } }, "Priest"))
+    end)
+  end)
+
   it("labels the bindings screen with the spec's main tree when the game names one", function()
     assert.equal("Clicks for Holy (spec 2)", ns.SpecLabel(2, "Holy"))
     assert.equal("Clicks for spec 1", ns.SpecLabel(1, nil))

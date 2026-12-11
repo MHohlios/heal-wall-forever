@@ -16,14 +16,22 @@ local current = ns.MODIFIERS[1]
 local tabs, rows = {}, {}
 local specLabel, warning
 
--- The active spec's main talent tree, such as "Holy", or nil when the game doesn't name one
+-- The active spec group's talent tree with the most points, such as "Holy", or nil when
+-- there isn't one. GetSpecializationInfo gives each tree's name and points spent, in the
+-- same order as the deprecated GetTalentTabInfo.
 local function TreeName()
   local specInfo = C_SpecializationInfo
-  if not (specInfo and specInfo.GetSpecialization) then return nil end
-  local index = specInfo.GetSpecialization()
-  if not index or index < 1 then return nil end
-  local _, name = specInfo.GetSpecializationInfo(index)
-  return name ~= "" and name or nil
+  if not (specInfo and specInfo.GetSpecializationInfo and specInfo.GetNumSpecializationsForClassID) then
+    return nil
+  end
+  local className, _, classID = UnitClass("player")
+  local group = ns.ActiveSpecGroup()
+  local trees = {}
+  for index = 1, specInfo.GetNumSpecializationsForClassID(classID) do
+    local _, name, _, _, _, _, points = specInfo.GetSpecializationInfo(index, false, false, nil, nil, group)
+    trees[index] = { name = name, points = points }
+  end
+  return ns.MainTreeName(trees, className)
 end
 
 -- The action menu's value for a binding: "none", "target", "menu" or a spell name
