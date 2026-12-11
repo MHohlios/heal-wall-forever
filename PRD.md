@@ -136,10 +136,10 @@ I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
 
 ## Raids: my group big, the rest compact
 
-- **My group:** one column on the left, 150 × 44 bars with everything a bar shows, its pets
+- **My group:** one column on the left, 130 × 40 bars with everything a bar shows, its pets
   on half-height bars under it, and "Group 3 (you)" in gold above it. In a party or alone
   this is all that shows, with no label.
-- **Rest of the raid:** the other groups beside it on compact 76 × 22 bars (pets 76 × 11),
+- **Rest of the raid:** the other groups beside it on compact 66 × 20 bars (pets 66 × 10),
   four groups across and two rows down in group-number order, each labelled "G1" to "G8".
   A compact bar shows health in class color, a 2-pixel mana strip, incoming heals, a small
   aggro corner, range fade, dead and offline, the name cut to fit, Renew and Prayer of
@@ -254,3 +254,4 @@ build this.
 | December 3, 2026 | Each piece of work opens its own pull request into main after review, and I merge it. There is no feature branch. |
 | December 11, 2026 | Raids show my own group big on the left (150 × 44 bars, up from 130 × 40, pets 150 × 22) with "Group N (you)" in gold above it, and the other groups beside it on compact 76 × 22 bars (pets 76 × 11), four across and two rows down in group-number order, each labelled "G1" to "G8". In a party or alone only my group shows, at the new size. My group comes from the raid roster; moved in combat, the big panel switches when combat ends. Compact bars show health, a 2-pixel mana strip, incoming heals, a 6-pixel aggro corner, range fade, dead and offline, a name cut to fit, Renew and Prayer of Mending as green and gold squares, and the newest curable debuff as a 9-pixel icon bordered by type, without cure label, Loud edge, times or charges. Both sizes take the same clicks and show the click tooltip; the drag ring goes around the whole layout. A focus picker (Tanks, another group) is left for later. |
 | December 11, 2026 | A small round "HW" button on the minimap's edge, styled like the game's own, opens HealWall's settings, the same as `/healwall`. Hovering it glows and says what it does. Dragging slides it around the edge; it starts lower left and its place is saved for every character. Right-click locks or unlocks the frame (see the drag ring row). |
+| December 11, 2026 | The bars were too big, so they shrink: my group's bars to 130 × 40 (pets 130 × 20) and the compact bars to 66 × 20 (pets 66 × 10). The gaps stay as they were: 8 pixels between my column and the compact columns, 3 between compact columns, and the same row and label gaps; everything placed from the sizes follows them, and the Scale slider still scales it all. To fit the shorter compact bar, its debuff icon is 8 pixels (was 9), its Renew and Prayer of Mending squares 6 and 7 (were 7 and 8), and a big bar's debuff name box is 8 pixels tall (was 9), so none of them overlap. |

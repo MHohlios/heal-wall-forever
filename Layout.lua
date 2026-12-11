@@ -3,10 +3,10 @@ local _, ns = ...
 
 -- My group's bars, and the compact bars of the raid's other groups. A pet's bar is as wide
 -- as its owner's and half as tall.
-ns.BAR_WIDTH = 150
-ns.BAR_HEIGHT = 44
-ns.COMPACT_WIDTH = 76
-ns.COMPACT_HEIGHT = 22
+ns.BAR_WIDTH = 130
+ns.BAR_HEIGHT = 40
+ns.COMPACT_WIDTH = 66
+ns.COMPACT_HEIGHT = 20
 ns.ROW_GAP = 2              -- between bars, and between a group's players and its pets
 ns.PANEL_GAP = 8            -- between my group and the compact groups
 ns.COMPACT_COLUMN_GAP = 3
@@ -18,7 +18,7 @@ ns.PARTY_GROUPS = 8
 ns.GROUP_SIZE = 5
 ns.OUT_OF_RANGE_ALPHA = 0.4
 ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS curable debuffs at a bar's right end
-ns.COMPACT_DEBUFF_ICON = 9
+ns.COMPACT_DEBUFF_ICON = 8
 ns.DEBUFF_SPACING = 2
 ns.MAX_DEBUFFS = 3
 ns.AGGRO_SIZE = 10      -- the aggro corner's two short sides
