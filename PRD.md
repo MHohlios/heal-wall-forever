@@ -25,7 +25,7 @@ asks for attention when there is something the healer can do.
 
 | ID | Requirement |
 |---|---|
-| F1 | One bar per group member, including me, for solo, party and raids of up to 10. |
+| F1 | One bar per group member, including me, for solo, party and raids of up to 40. |
 | F2 | The health bar is filled with the player's class color. |
 | F3 | Each bar is 90% health and 10% mana by height. |
 | F4 | Characters that don't use mana get a full-height health bar. |
@@ -35,8 +35,8 @@ asks for attention when there is something the healer can do.
 
 F4 and F6 were added while drafting, not requested.
 
-Larger raids still show everyone, in extra columns, but that layout isn't tuned until the
-40-player work described below.
+In a raid, my own group is shown big and the rest of the raid compact beside it, as
+described in "Raids: my group big, the rest compact" below.
 
 F5 uses the group's assigned roles. If nobody has set roles, the game's normal order is
 used. Pinning a tank by hand is a later item.
@@ -134,24 +134,32 @@ I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
 - **Debuff journal.** Out of combat, details may be readable. HealWall could record what it
   sees, which would help tune the long-debuff limit and the built-in ignore list.
 
-## Future: 40-player raids with a focus group
+## Raids: my group big, the rest compact
 
-Not in version 1, but the frames should be built so this can be added.
+- **My group:** one column on the left, 150 × 44 bars with everything a bar shows, its pets
+  on half-height bars under it, and "Group 3 (you)" in gold above it. In a party or alone
+  this is all that shows, with no label.
+- **Rest of the raid:** the other groups beside it on compact 76 × 22 bars (pets 76 × 11),
+  four groups across and two rows down in group-number order, each labelled "G1" to "G8".
+  A compact bar shows health in class color, a 2-pixel mana strip, incoming heals, a small
+  aggro corner, range fade, dead and offline, the name cut to fit, Renew and Prayer of
+  Mending as small green and gold squares, and the newest curable debuff as a small icon
+  bordered in its type's color. It has no cure label, Loud edge, times or charges. Clicks
+  and the click tooltip work as on a big bar.
+- **Changing groups:** HealWall finds my group from the raid roster. If I'm moved in
+  combat, my column switches to the new group when combat ends; the game doesn't allow
+  the change in combat.
 
-- **Focus panel:** full-size bars for the players I'm responsible for, with all the
-  dispel and aura detail.
-- **Rest of the raid:** compact bars beside it. They are still clickable and still show
-  dispels, so I can help elsewhere.
-- **Focus picker:** one dropdown with My group, Group 1 to 8, or Tanks.
-
-Blizzard's secure group header can already filter by raid group and by role, so the panels
-can be separate headers with different filters. The focus can only change out of combat.
+Each column is its own secure group header, with a pet header under it. A column keeps its
+place and only its group filter changes, out of combat. Each compact column keeps its
+width, so groups never overlap; an empty one takes no height, and a second-row group sits
+right under the group above it and its pets.
 
 ## Not in version 1
 
 - Alert sounds. The game can play a sound when a named debuff lands, so this is possible
   later.
-- Raids of more than 10 as a tuned layout
+- A focus picker for the big panel, such as Tanks or another group instead of my own
 - Skins, profiles, or import and export
 - Custom bar colors, fonts or textures
 - Buff reminders, such as missing Fortitude
@@ -198,7 +206,7 @@ Other rules to design around:
 | 1 | **Frames.** F1 to F7 | Usable as a group display in a dungeon |
 | 2 | **Click healing.** C1 to C7 and D8 | My Priest heals a dungeon with HealBot disabled |
 | 3 | **Dispels and Priest auras.** D1 to D7 and A1 to A4, adjusted for what Milestone 0 found | A dungeon with magic and disease debuffs goes well, and I can follow Prayer of Mending |
-| Later | **40-player raids** with a focus group | Designed after version 1 has been used in real groups |
+| 4 | **40-player raids:** my group big, the rest compact | I heal a 40-player raid with my group big and can still heal and dispel the rest |
 
 Milestone 0 comes first because dispels are the riskiest part and the main reason to
 build this.
@@ -244,4 +252,5 @@ build this.
 | December 3, 2026 | If a Prayer of Mending that has jumped no longer counts as mine, HealWall shows any Prayer of Mending. |
 | December 3, 2026 | The CurseForge release setup copies MarketWall's. |
 | December 3, 2026 | Each piece of work opens its own pull request into main after review, and I merge it. There is no feature branch. |
+| December 11, 2026 | Raids show my own group big on the left (150 × 44 bars, up from 130 × 40, pets 150 × 22) with "Group N (you)" in gold above it, and the other groups beside it on compact 76 × 22 bars (pets 76 × 11), four across and two rows down in group-number order, each labelled "G1" to "G8". In a party or alone only my group shows, at the new size. My group comes from the raid roster; moved in combat, the big panel switches when combat ends. Compact bars show health, a 2-pixel mana strip, incoming heals, a 6-pixel aggro corner, range fade, dead and offline, a name cut to fit, Renew and Prayer of Mending as green and gold squares, and the newest curable debuff as a 9-pixel icon bordered by type, without cure label, Loud edge, times or charges. Both sizes take the same clicks and show the click tooltip; the drag ring goes around the whole layout. A focus picker (Tanks, another group) is left for later. |
 | December 11, 2026 | A small round "HW" button on the minimap's edge, styled like the game's own, opens HealWall's settings, the same as `/healwall`. Hovering it glows and says what it does. Dragging slides it around the edge; it starts lower left and its place is saved for every character. Right-click locks or unlocks the frame (see the drag ring row). |

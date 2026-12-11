@@ -3,8 +3,9 @@
 A small click-healing addon for World of Warcraft: Forever. It aims to need almost no setup
 and to ask for attention only when the healer can do something.
 
-**Status:** Milestone 3, dispels and Priest auras. One bar per group member, in one column per
-party group with tanks first, then healers. Hover a bar and click, plain or with Shift,
+**Status:** Milestone 4, 40-player raids. One bar per group member, tanks first, then
+healers. Your own group is one column of big bars; in a raid the other groups sit beside it
+on compact bars, four groups across and two rows down. Hover a bar and click, plain or with Shift,
 Ctrl or Alt, to cast the bound spell on that player. While you hover, a tooltip beside the
 frame lists what each click casts, highlighting the modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens its settings (lock, the click tooltip, scale and the click
@@ -14,13 +15,20 @@ shows around the frame while you point at it to move HealWall. Each
 talent spec keeps its own click bindings, switched when you change spec. See [PRD.md](PRD.md) for the requirements and
 milestones.
 
-Each bar shows up to 3 debuffs you can cure, newest on the right, each labelled with the
-click that cures it. Crowd-control and boss debuffs you can cure light the bar's edge. A
-Priest also sees their own Renew, Weakened Soul and any Prayer of Mending on the left.
+Each big bar, in your own group, shows up to 3 debuffs you can cure, newest on the right,
+each labelled with the click that cures it. Crowd-control and boss debuffs you can cure
+light the bar's edge. A Priest also sees their own Renew, Weakened Soul and any Prayer of
+Mending on the left.
 
-Pets show under their group's players on half-height bars, named with their owner, such as
-"Wolfie (Huntard)". A pet bar shows Prayer of Mending and one curable debuff, and takes
-the same clicks as a player's bar.
+Pets show under their group's players on half-height bars. A big pet bar is named with its
+owner, such as "Wolfie (Huntard)", and shows Prayer of Mending and one curable debuff.
+
+A compact bar, for the raid's other groups, shows health, mana, incoming heals, aggro and
+range, the name cut to fit, Renew and Prayer of Mending as small green and gold squares,
+and the newest debuff you can cure as a small icon, with no cure label or lit edge. A
+compact pet bar shows the pet's name, Prayer of Mending and one debuff. Every bar, big or
+compact, takes the same clicks. If you're moved to another raid group in combat, the big
+column switches to it when combat ends.
 
 ## Install
 

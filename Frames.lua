@@ -1,15 +1,27 @@
--- HealWall: the group display. One secure group header per party group, one column
--- each, left to right by group number, with the group's pets under its players, all
--- inside a root frame that is dragged and scaled.
+-- HealWall: the group display, inside a root frame that is dragged and scaled. My group is
+-- one column of big bars on the left. In a raid the other seven groups sit beside it as
+-- compact columns, four across and two rows down in group-number order. Each column is a
+-- secure group header with a pet header under it.
+--
+-- Headers can only be refiltered or moved out of combat, so each column keeps its place
+-- and only its group filter changes: when I move to another group, my column takes the
+-- new group and the compact columns take the rest, once combat ends.
 local _, ns = ...
 
 local RING_WIDTH = 4
 local RING_RESTING = { 0, 0, 0, 0.35 }
 local RING_POINTED = { 1, 1, 1, 0.55 }
+local MY_LABEL_SIZE = 9
+local COMPACT_LABEL_SIZE = 8
+local MY_LABEL_COLOR = { 1, 0.82, 0 }
+local COMPACT_LABEL_COLOR = { 0.91, 0.91, 0.91 }
 
 local root, ring
-local headers = {}
-local petHeaders = {}
+-- My group's column first, then the compact columns in slot order. Each has its players'
+-- and pets' headers, the label above its first bar, its width, the gap to its right and
+-- the room its label takes above the players.
+local columns = {}
+local appliedGroup   -- the group my column was last set to show
 
 local function PlaceRoot()
   root:ClearAllPoints()
@@ -27,9 +39,8 @@ local function IsFilled(header)
 end
 
 -- The bottom of a filled column's last bar, its pets' if any are out
-local function ColumnBottom(group)
-  local pets = petHeaders[group]
-  return (IsFilled(pets) and pets or headers[group]):GetBottom()
+local function ColumnBottom(column)
+  return (IsFilled(column.pets) and column.pets or column.players):GetBottom()
 end
 
 -- The display's edges in its own units: the root's left and top, the right edge of the
@@ -37,10 +48,10 @@ end
 -- Empty columns and pet rows take no room. A header fits its height to its shown bars.
 local function DisplayBounds()
   local right, bottom = root:GetRight(), root:GetBottom()
-  for group, header in ipairs(headers) do
-    if IsFilled(header) then
-      right = math.max(right, header:GetRight())
-      bottom = math.min(bottom, ColumnBottom(group))
+  for _, column in ipairs(columns) do
+    if IsFilled(column.players) then
+      right = math.max(right, column.players:GetRight())
+      bottom = math.min(bottom, ColumnBottom(column))
     end
   end
   return root:GetLeft(), right, root:GetTop(), bottom
@@ -95,26 +106,30 @@ local function AddRingEdges()
   ring.Edges[4]:SetWidth(RING_WIDTH)
 end
 
--- An invisible drag area behind each column's bars, and the column gap to its right, so
--- the thin gaps between bars drag too. The bars sit above it and keep their clicks.
+-- An invisible drag area behind each column's label and bars, and the column gap to its
+-- right, so the thin gaps between bars drag too. The bars sit above it and keep their clicks.
 local function AddColumnAreas()
   ring.Columns = {}
-  for group, header in ipairs(headers) do
-    local area = NewDragArea()
-    area:SetPoint("TOPLEFT", header, "TOPLEFT")
-    ring.Columns[group] = area
+  for index in ipairs(columns) do
+    ring.Columns[index] = NewDragArea()
   end
 end
 
 -- The ring sits RING_WIDTH outside the display on every side, and each filled column's
--- drag area reaches down to its last bar
+-- drag area reaches from its label down to its last bar. The rightmost column has no gap
+-- after it, so its area stops inside the ring.
 local function FitRing()
   local left, right, top, bottom = DisplayBounds()
   ring:SetSize(right - left + 2 * RING_WIDTH, top - bottom + 2 * RING_WIDTH)
-  for group, area in ipairs(ring.Columns) do
-    local filled = IsFilled(headers[group])
+  for index, area in ipairs(ring.Columns) do
+    local column = columns[index]
+    local filled = IsFilled(column.players)
     area:SetShown(filled)
-    if filled then area:SetSize(ns.BAR_WIDTH + ns.COLUMN_GAP, headers[group]:GetTop() - ColumnBottom(group)) end
+    if filled then
+      local gap = column.players:GetRight() < right and column.gap or 0
+      area:SetPoint("TOPLEFT", column.players, "TOPLEFT", 0, column.labelSpace)
+      area:SetSize(column.width + gap, column.players:GetTop() + column.labelSpace - ColumnBottom(column))
+    end
   end
 end
 
@@ -147,10 +162,10 @@ end
 -- Builds a header's five bars before combat, so no bar or aura container is ever created
 -- in combat. A starting index of 1 - GROUP_SIZE makes the header lay out GROUP_SIZE
 -- buttons whatever the group's size; the pet header lays out its buttons the same way.
-local function CreateBars(header, isPet)
+local function CreateBars(header, isPet, isCompact)
   header:SetAttribute("startingIndex", 1 - ns.GROUP_SIZE)
   for i = 1, ns.GROUP_SIZE do
-    ns.SetUpBar(header:GetAttribute("child" .. i), isPet)
+    ns.SetUpBar(header:GetAttribute("child" .. i), isPet, isCompact)
   end
   header:SetAttribute("startingIndex", 1)
 end
@@ -163,37 +178,107 @@ local function NewHeader(name, template, attributes)
   return header
 end
 
-local function CreateHeader(group)
-  local header = NewHeader("HealWallGroup" .. group, "SecureGroupHeaderTemplate", ns.HeaderAttributes(group))
-  if group == 1 then
-    header:SetPoint("TOPLEFT", root, "TOPLEFT")
-  else
-    header:SetPoint("TOPLEFT", headers[group - 1], "TOPRIGHT", ns.COLUMN_GAP, 0)
-  end
-  header:Show()
-  CreateBars(header, false)
-  return header
+-- The group's name above the column's first bar, which the header always puts on top and
+-- hides with the rest when the group is empty. On the button, not its faded content.
+local function AddLabel(column, isCompact)
+  local label = column.players:GetAttribute("child1"):CreateFontString(nil, "OVERLAY")
+  label:SetFont(GameFontHighlightSmall:GetFont(), isCompact and COMPACT_LABEL_SIZE or MY_LABEL_SIZE)
+  label:SetTextColor(unpack(isCompact and COMPACT_LABEL_COLOR or MY_LABEL_COLOR))
+  label:SetPoint("BOTTOMLEFT", column.players:GetAttribute("child1"), "TOPLEFT", 0, ns.ROW_GAP)
+  column.label = label
 end
 
--- The group's pets, right under its players, so the column grows down as pets come out.
--- With no pets the header shrinks to nothing and the column looks as before.
-local function CreatePetHeader(group)
-  local header = NewHeader("HealWallPets" .. group, "SecureGroupPetHeaderTemplate", ns.PetHeaderAttributes(group))
-  header:SetPoint("TOPLEFT", headers[group], "BOTTOMLEFT", 0, -ns.ROW_GAP)
-  header:Show()
-  CreateBars(header, true)
-  return header
+-- One group's players with its pets right under them, so the column grows down as pets
+-- come out. With no pets the pet header shrinks to nothing.
+local function NewColumn(name, group, isCompact)
+  local players = NewHeader("HealWall" .. name, "SecureGroupHeaderTemplate", ns.HeaderAttributes(group, isCompact))
+  local pets = NewHeader("HealWall" .. name .. "Pets", "SecureGroupPetHeaderTemplate",
+    ns.PetHeaderAttributes(group, isCompact))
+  pets:SetPoint("TOPLEFT", players, "BOTTOMLEFT", 0, -ns.ROW_GAP)
+  players:Show()
+  pets:Show()
+  CreateBars(players, false, isCompact)
+  CreateBars(pets, true, isCompact)
+  local labelHeight = isCompact and ns.COMPACT_LABEL_HEIGHT or ns.LABEL_HEIGHT
+  local column = {
+    players = players, pets = pets,
+    width = isCompact and ns.COMPACT_WIDTH or ns.BAR_WIDTH,
+    gap = isCompact and ns.COMPACT_COLUMN_GAP or ns.PANEL_GAP,
+    labelSpace = labelHeight + ns.ROW_GAP,
+  }
+  AddLabel(column, isCompact)
+  return column
+end
+
+-- A compact column in the first row hangs from the root, right of my column. One in the
+-- second row hangs under the column above it, so it moves down as that column's pets come
+-- out, in combat too. An empty column above takes no height.
+local function PlaceCompactColumn(index)
+  local column = columns[index + 1]
+  local row, place = ns.CompactSlot(index)
+  if row == 0 then
+    local x = ns.BAR_WIDTH + ns.PANEL_GAP + place * (ns.COMPACT_WIDTH + ns.COMPACT_COLUMN_GAP)
+    column.players:SetPoint("TOPLEFT", root, "TOPLEFT", x, -column.labelSpace)
+  else
+    local above = columns[index + 1 - ns.COMPACT_COLUMNS]
+    column.players:SetPoint("TOPLEFT", above.pets, "BOTTOMLEFT", 0, -(ns.COMPACT_ROW_GAP + column.labelSpace))
+  end
+end
+
+-- My group in a raid, from the roster; group 1, the whole party, otherwise. Nil when the
+-- game keeps my raid index secret or the roster has no group for me yet, so the display
+-- stays as it is.
+local function MyGroup()
+  if not IsInRaid() then return 1 end
+  local index = UnitInRaid("player")
+  if issecretvalue(index) then return nil end
+  return select(3, GetRaidRosterInfo(index))
+end
+
+local function ShowGroup(column, group)
+  column.players:SetAttribute("groupFilter", tostring(group))
+  column.pets:SetAttribute("groupFilter", tostring(group))
+end
+
+-- My column starts at the root's top, or under its label in a raid
+local function PlaceMyColumn(inRaid)
+  local column = columns[1]
+  column.labelSpace = inRaid and ns.LABEL_HEIGHT + ns.ROW_GAP or 0
+  column.players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -column.labelSpace)
+  FitRing()
+end
+
+-- Points my column at my group and the compact columns at the rest. Out of combat only.
+-- Refilters only when my group changed, since every new filter makes the headers relay out.
+local function ApplyMyGroup()
+  local inRaid = IsInRaid()
+  PlaceMyColumn(inRaid)
+  local myGroup = MyGroup()
+  if not myGroup then return end
+  columns[1].label:SetText(ns.MyGroupLabel(myGroup, inRaid))
+  if myGroup == appliedGroup then return end
+  appliedGroup = myGroup
+  ShowGroup(columns[1], myGroup)
+  for index, group in ipairs(ns.CompactGroups(myGroup)) do
+    ShowGroup(columns[index + 1], group)
+    columns[index + 1].label:SetText("G" .. group)
+  end
 end
 
 -- The header keeps a unit token on a bar when someone else takes that slot
 local function RefreshAllBars()
-  for group = 1, ns.PARTY_GROUPS do
-    for _, header in ipairs({ headers[group], petHeaders[group] }) do
+  for _, column in ipairs(columns) do
+    for _, header in ipairs({ column.players, column.pets }) do
       for i = 1, ns.GROUP_SIZE do
         ns.RefreshBar(header:GetAttribute("child" .. i))
       end
     end
   end
+end
+
+local function OnRosterUpdate()
+  RefreshAllBars()
+  ns.WhenOutOfCombat("myGroup", ApplyMyGroup)
 end
 
 -- Called once at login, out of combat
@@ -207,20 +292,22 @@ function ns.CreateDisplay()
   CreateRing()
   ns.ApplyLock()
 
-  for group = 1, ns.PARTY_GROUPS do
-    headers[group] = CreateHeader(group)
-    petHeaders[group] = CreatePetHeader(group)
+  local myGroup = MyGroup() or 1
+  columns[1] = NewColumn("MyGroup", myGroup, false)
+  for index, group in ipairs(ns.CompactGroups(myGroup)) do
+    columns[index + 1] = NewColumn("Compact" .. index, group, true)
+    PlaceCompactColumn(index)
   end
   AddColumnAreas()
+  ApplyMyGroup()   -- places my column and fits the ring
   -- A header resizes after showing or hiding its bars, in combat too
-  for group = 1, ns.PARTY_GROUPS do
-    headers[group]:HookScript("OnSizeChanged", FitRing)
-    petHeaders[group]:HookScript("OnSizeChanged", FitRing)
+  for _, column in ipairs(columns) do
+    column.players:HookScript("OnSizeChanged", FitRing)
+    column.pets:HookScript("OnSizeChanged", FitRing)
   end
-  FitRing()
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
-  root:SetScript("OnEvent", RefreshAllBars)
+  root:SetScript("OnEvent", OnRosterUpdate)
 end
 
 -- The display's left, right and top edges in screen pixels
