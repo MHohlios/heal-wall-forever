@@ -1,4 +1,4 @@
--- HealWall: one member's bar on a secure unit button the group header made.
+-- HealWall: one member's or pet's bar on a secure unit button a group header made.
 -- Health and power values are secret in combat: they go straight to the status bars,
 -- with no arithmetic or comparisons on them.
 local _, ns = ...
@@ -9,6 +9,7 @@ local MANA_COLOR = { r = 0.0, g = 0.45, b = 1.0 }
 local SMALL_ICON = 14     -- Renew and Weakened Soul, stacked at the left end
 local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
 local DEBUFF_NAME_HEIGHT = 9
+local OWNER_TEXT_SIZE = 8   -- a pet bar's owner name
 local INSET = 2
 
 local UNIT_EVENTS = {
@@ -31,7 +32,7 @@ end
 local function UpdateStatus(bar)
   local unit = bar.unit
   local status = ns.UnitStatus(UnitIsConnected(unit), UnitIsDead(unit), UnitIsGhost(unit))
-  local health = status and GREY or RAID_CLASS_COLORS[bar.classFile] or GREY
+  local health = status and GREY or bar.healthColor
   local mana = status and GREY or MANA_COLOR
   bar.Health:SetStatusBarColor(health.r, health.g, health.b)
   bar.Mana:SetStatusBarColor(mana.r, mana.g, mana.b)
@@ -49,7 +50,7 @@ local function UpdateRange(bar)
 end
 
 local function LayOutBars(bar)
-  local healthHeight, manaHeight = ns.BarHeights(ns.BAR_HEIGHT, bar.showsMana)
+  local healthHeight, manaHeight = ns.BarHeights(bar.parts.height, bar.showsMana)
   bar.Health:SetHeight(healthHeight)
   bar.Mana:SetHeight(manaHeight)
   bar.Mana:SetShown(bar.showsMana)
@@ -58,13 +59,18 @@ end
 local function Refresh(bar)
   local unit = bar.unit
   if not unit then return end
-  bar.classFile = select(2, UnitClass(unit))
-  bar.showsMana = ns.ShowsManaBar(bar.classFile)
+  -- A pet takes its owner's class color, softened, and has no mana bar
+  local owner = bar.isPet and ns.PetOwnerUnit(unit) or unit
+  bar.classFile = select(2, UnitClass(owner))
+  local classColor = RAID_CLASS_COLORS[bar.classFile] or GREY
+  bar.healthColor = bar.isPet and ns.SofterColor(classColor) or classColor
+  bar.showsMana = not bar.isPet and ns.ShowsManaBar(bar.classFile)
   -- Secret on addon-restricted maps, where the bar keeps what it last knew for this unit
   local isPlayer = UnitIsUnit(unit, "player")
   if not issecretvalue(isPlayer) then bar.isPlayer = isPlayer end
   LayOutBars(bar)
   bar.Name:SetText(UnitName(unit))
+  if bar.isPet then bar.Owner:SetFormattedText("(%s)", UnitName(owner)) end
   UpdateHealth(bar)
   UpdateMana(bar)
   UpdateStatus(bar)
@@ -94,6 +100,8 @@ local function OnAttributeChanged(bar, name, unit)
   bar:UnregisterAllEvents()
   if not unit then return end
   for _, event in ipairs(UNIT_EVENTS) do bar:RegisterUnitEvent(event, unit) end
+  -- The owner summoning another pet keeps the token but changes who it is
+  if bar.isPet then bar:RegisterUnitEvent("UNIT_PET", ns.PetOwnerUnit(unit)) end
   bar.Auras:SetUnit(unit)
   Refresh(bar)
 end
@@ -110,6 +118,19 @@ local function ReserveAuraAreas(bar)
   local health = bar.Health
   local areas = {}
 
+  local debuffs = bar.parts.maxDebuffs
+  areas.Debuffs = CreateFrame("Frame", nil, health)
+  areas.Debuffs:SetSize(debuffs * ns.DEBUFF_ICON + (debuffs - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
+  areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
+
+  if bar.isPet then
+    areas.PrayerOfMending = CreateFrame("Frame", nil, health)
+    areas.PrayerOfMending:SetSize(MENDING_ICON, MENDING_ICON)
+    areas.PrayerOfMending:SetPoint("TOPLEFT", INSET, -INSET)
+    bar.AuraAreas = areas
+    return
+  end
+
   areas.Renew = CreateFrame("Frame", nil, health)
   areas.Renew:SetSize(SMALL_ICON, SMALL_ICON)
   areas.Renew:SetPoint("TOPLEFT", INSET, -INSET)
@@ -123,10 +144,6 @@ local function ReserveAuraAreas(bar)
   areas.PrayerOfMending:SetPoint("LEFT", areas.Renew, "RIGHT", INSET, 0)
   areas.PrayerOfMending:SetPoint("TOP", 0, -INSET)
 
-  areas.Debuffs = CreateFrame("Frame", nil, health)
-  areas.Debuffs:SetSize(ns.MAX_DEBUFFS * ns.DEBUFF_ICON + (ns.MAX_DEBUFFS - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
-  areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
-
   -- The first debuff's name, in small text under the player's name
   areas.DebuffName = CreateFrame("Frame", nil, health)
   areas.DebuffName:SetHeight(DEBUFF_NAME_HEIGHT)
@@ -136,9 +153,36 @@ local function ReserveAuraAreas(bar)
   bar.AuraAreas = areas
 end
 
--- Builds the bar's visuals once, out of combat. Everything drawn sits in Content, a
--- plain frame, so fading for range never touches the protected button.
-function ns.SetUpBar(bar)
+local function PlacePlayerLabels(bar)
+  local areas = bar.AuraAreas
+  bar.Name:SetPoint("TOPLEFT", areas.PrayerOfMending, "TOPRIGHT", INSET, 0)
+  bar.Name:SetPoint("RIGHT", -INSET, 0)
+  bar.Status:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET)
+  bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
+end
+
+-- One line: the pet's name, its owner's name in smaller, dimmer text, and a status
+-- label at the right end, before the debuff icon
+local function PlacePetLabels(bar)
+  local areas = bar.AuraAreas
+  bar.Name:SetPoint("LEFT", areas.PrayerOfMending, "RIGHT", INSET, 0)
+
+  bar.Owner = bar.Health:CreateFontString(nil, "OVERLAY")
+  bar.Owner:SetFont(GameFontHighlightSmall:GetFont(), OWNER_TEXT_SIZE)
+  bar.Owner:SetTextColor(0.7, 0.7, 0.7)
+  bar.Owner:SetPoint("LEFT", bar.Name, "RIGHT", INSET, 0)
+  bar.Owner:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
+  bar.Owner:SetJustifyH("LEFT")
+  bar.Owner:SetWordWrap(false)
+
+  bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
+end
+
+-- Builds a player's or a pet's bar once, out of combat. Everything drawn sits in Content,
+-- a plain frame, so fading for range never touches the protected button.
+function ns.SetUpBar(bar, isPet)
+  bar.isPet = isPet
+  bar.parts = ns.BarParts(isPet, select(2, UnitClass("player")))
   bar:RegisterForClicks("AnyUp")
   ns.AddClickBar(bar)
 
@@ -159,17 +203,16 @@ function ns.SetUpBar(bar)
 
   ReserveAuraAreas(bar)
 
-  local areas = bar.AuraAreas
   bar.Name = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  bar.Name:SetPoint("TOPLEFT", areas.PrayerOfMending, "TOPRIGHT", INSET, 0)
-  bar.Name:SetPoint("RIGHT", -INSET, 0)
   bar.Name:SetJustifyH("LEFT")
   bar.Name:SetWordWrap(false)
-
   bar.Status = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  bar.Status:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET)
-  bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
   bar.Status:SetJustifyH("LEFT")
+  if bar.isPet then
+    PlacePetLabels(bar)
+  else
+    PlacePlayerLabels(bar)
+  end
 
   ns.AddBarAuras(bar)
 
