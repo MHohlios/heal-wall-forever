@@ -22,7 +22,7 @@ read_globals = {
   "C_SpellBook", "C_Spell", "C_StringUtil", "C_SpecializationInfo",
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",
   "StaticPopup_Show", "YES", "NO",
-  "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown",
+  "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown", "SetCursor",
   "Minimap", "GameTooltip", "GetCursorPosition",
 }
 

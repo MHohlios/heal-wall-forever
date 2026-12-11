@@ -3,9 +3,11 @@
 -- inside a root frame that is dragged and scaled.
 local _, ns = ...
 
-local HANDLE_HEIGHT = 16
+local RING_WIDTH = 4
+local RING_RESTING = { 0, 0, 0, 0.35 }
+local RING_POINTED = { 1, 1, 1, 0.55 }
 
-local root, handle
+local root, ring
 local headers = {}
 local petHeaders = {}
 
@@ -20,29 +22,126 @@ local function SavePosition()
   PlaceRoot()
 end
 
--- The handle above the bars is the only place to drag from, and only while unlocked.
--- The root holds protected frames, so it can't move in combat.
-local function CreateHandle()
-  handle = CreateFrame("Frame", nil, root)
-  handle:SetHeight(HANDLE_HEIGHT)
-  handle:SetPoint("BOTTOMLEFT", root, "TOPLEFT")
-  handle:SetWidth(ns.BAR_WIDTH)
-  handle:EnableMouse(true)
-  handle:RegisterForDrag("LeftButton")
-  handle:SetScript("OnDragStart", function()
+local function IsFilled(header)
+  return header:GetAttribute("child1"):IsVisible()
+end
+
+-- The bottom of a filled column's last bar, its pets' if any are out
+local function ColumnBottom(group)
+  local pets = petHeaders[group]
+  return (IsFilled(pets) and pets or headers[group]):GetBottom()
+end
+
+-- The display's edges in its own units: the root's left and top, the right edge of the
+-- last column with anyone in it and the bottom of the tallest column, pets included.
+-- Empty columns and pet rows take no room. A header fits its height to its shown bars.
+local function DisplayBounds()
+  local right, bottom = root:GetRight(), root:GetBottom()
+  for group, header in ipairs(headers) do
+    if IsFilled(header) then
+      right = math.max(right, header:GetRight())
+      bottom = math.min(bottom, ColumnBottom(group))
+    end
+  end
+  return root:GetLeft(), right, root:GetTop(), bottom
+end
+
+local function ColorRing(color)
+  for _, edge in ipairs(ring.Edges) do edge.Fill:SetColorTexture(unpack(color)) end
+end
+
+-- Where the display is dragged from. The ring stays a plain frame without the mouse, so
+-- the empty space under a short column still lets clicks through to the world.
+local function NewDragArea()
+  local area = CreateFrame("Frame", nil, ring)
+  area:EnableMouse(true)
+  area:RegisterForDrag("LeftButton")
+  area:SetScript("OnDragStart", function()
     if not InCombatLockdown() then root:StartMoving() end
   end)
-  handle:SetScript("OnDragStop", function()
+  area:SetScript("OnDragStop", function()
     ns.WhenOutOfCombat("position", SavePosition)
   end)
+  area:SetScript("OnEnter", function()
+    ColorRing(RING_POINTED)
+    SetCursor("UI_MOVE_CURSOR")
+  end)
+  area:SetScript("OnLeave", function()
+    ColorRing(RING_RESTING)
+    SetCursor(nil)
+  end)
+  return area
+end
 
-  local background = handle:CreateTexture(nil, "BACKGROUND")
-  background:SetAllPoints()
-  background:SetColorTexture(0.1, 0.3, 0.6, 0.8)
+-- Draws the ring as four edges that don't overlap, so the corners aren't darker
+local function AddRingEdges()
+  local function Edge(firstPoint, firstOffsetY, secondPoint, secondOffsetY)
+    local edge = NewDragArea()
+    edge:SetPoint(firstPoint, 0, firstOffsetY)
+    edge:SetPoint(secondPoint, 0, secondOffsetY)
+    edge.Fill = edge:CreateTexture(nil, "BORDER")
+    edge.Fill:SetAllPoints()
+    return edge
+  end
+  ring.Edges = {
+    Edge("TOPLEFT", 0, "TOPRIGHT", 0),
+    Edge("BOTTOMLEFT", 0, "BOTTOMRIGHT", 0),
+    Edge("TOPLEFT", -RING_WIDTH, "BOTTOMLEFT", RING_WIDTH),
+    Edge("TOPRIGHT", -RING_WIDTH, "BOTTOMRIGHT", RING_WIDTH),
+  }
+  ring.Edges[1]:SetHeight(RING_WIDTH)
+  ring.Edges[2]:SetHeight(RING_WIDTH)
+  ring.Edges[3]:SetWidth(RING_WIDTH)
+  ring.Edges[4]:SetWidth(RING_WIDTH)
+end
 
-  local label = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  label:SetPoint("CENTER")
-  label:SetText("HealWall: drag to move")
+-- An invisible drag area behind each column's bars, and the column gap to its right, so
+-- the thin gaps between bars drag too. The bars sit above it and keep their clicks.
+local function AddColumnAreas()
+  ring.Columns = {}
+  for group, header in ipairs(headers) do
+    local area = NewDragArea()
+    area:SetPoint("TOPLEFT", header, "TOPLEFT")
+    ring.Columns[group] = area
+  end
+end
+
+-- The ring sits RING_WIDTH outside the display on every side, and each filled column's
+-- drag area reaches down to its last bar
+local function FitRing()
+  local left, right, top, bottom = DisplayBounds()
+  ring:SetSize(right - left + 2 * RING_WIDTH, top - bottom + 2 * RING_WIDTH)
+  for group, area in ipairs(ring.Columns) do
+    local filled = IsFilled(headers[group])
+    area:SetShown(filled)
+    if filled then area:SetSize(ns.BAR_WIDTH + ns.COLUMN_GAP, headers[group]:GetTop() - ColumnBottom(group)) end
+  end
+end
+
+local function IsPointerOverDisplay()
+  for _, areas in ipairs({ ring.Edges, ring.Columns }) do
+    for _, area in ipairs(areas) do
+      if area:IsShown() and area:IsMouseOver() then return true end
+    end
+  end
+  return false
+end
+
+-- A thin ring around the display, and the gaps between its bars, are where it's dragged
+-- from, only while unlocked. It is a plain frame, so it can resize in combat as pets and
+-- players come and go. The root holds protected frames, so the root itself can't resize
+-- or move in combat.
+local function CreateRing()
+  ring = CreateFrame("Frame", "HealWallDragRing", root)
+  ring:SetPoint("TOPLEFT", root, "TOPLEFT", -RING_WIDTH, RING_WIDTH)
+  ring:SetFrameLevel(root:GetFrameLevel())
+  AddRingEdges()
+  ColorRing(RING_RESTING)
+  ring:SetAlpha(0)
+  -- Each frame, so it shows while the pointer is over the ring or a column, bars included
+  ring:SetScript("OnUpdate", function(self)
+    self:SetAlpha(IsPointerOverDisplay() and 1 or 0)
+  end)
 end
 
 -- Builds a header's five bars before combat, so no bar or aura container is ever created
@@ -105,32 +204,35 @@ function ns.CreateDisplay()
   root:SetClampedToScreen(true)
   root:SetScale(HealWallDB.scale)
   PlaceRoot()
-  CreateHandle()
+  CreateRing()
   ns.ApplyLock()
 
   for group = 1, ns.PARTY_GROUPS do
     headers[group] = CreateHeader(group)
     petHeaders[group] = CreatePetHeader(group)
   end
+  AddColumnAreas()
+  -- A header resizes after showing or hiding its bars, in combat too
+  for group = 1, ns.PARTY_GROUPS do
+    headers[group]:HookScript("OnSizeChanged", FitRing)
+    petHeaders[group]:HookScript("OnSizeChanged", FitRing)
+  end
+  FitRing()
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
   root:SetScript("OnEvent", RefreshAllBars)
 end
 
--- The display's left, right and top edges in screen pixels. The right edge is that of the
--- last column with anyone in it; empty columns take no room.
+-- The display's left, right and top edges in screen pixels
 function ns.DisplayEdges()
-  local right = root:GetRight()
-  for _, header in ipairs(headers) do
-    if header:GetAttribute("child1"):IsVisible() then right = math.max(right, header:GetRight()) end
-  end
+  local left, right, top = DisplayBounds()
   local scale = root:GetEffectiveScale()
-  return root:GetLeft() * scale, right * scale, root:GetTop() * scale
+  return left * scale, right * scale, top * scale
 end
 
--- The handle is a plain frame, so it shows and hides in combat too
+-- The ring is a plain frame, so it shows and hides in combat too
 function ns.ApplyLock()
-  if handle then handle:SetShown(not HealWallDB.locked) end
+  if ring then ring:SetShown(not HealWallDB.locked) end
 end
 
 -- Changes the scale now, or when combat ends, keeping the top-left corner in place

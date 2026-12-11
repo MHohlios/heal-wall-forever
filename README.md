@@ -9,7 +9,8 @@ Ctrl or Alt, to cast the bound spell on that player. While you hover, a tooltip 
 frame lists what each click casts, highlighting the modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens its settings (lock, the click tooltip, scale and the click
 bindings), which also live in Esc > Options > AddOns > HealWall. Drag the button to move it
-around the minimap. Each
+around the minimap, and right-click it to lock or unlock the frame. Drag the thin ring that
+shows around the frame while you point at it to move HealWall. Each
 talent spec keeps its own click bindings, switched when you change spec. See [PRD.md](PRD.md) for the requirements and
 milestones.
 
