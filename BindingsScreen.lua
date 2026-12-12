@@ -1,6 +1,8 @@
--- HealWall: the bindings screen in the HealWall settings panel. It edits the active talent
--- spec's bindings. A tab for each modifier lists the five buttons, each with an action
--- dropdown and a rank dropdown.
+-- HealWall: the bindings screen in the HealWall settings panel. It edits the bindings the
+-- active talent spec uses: one set for both specs, or the active spec's own once "Use
+-- different clicks for each spec" is ticked. The other spec's can't be edited, since the
+-- spellbook lists only the active spec's spells. A tab for each modifier lists the five
+-- buttons, each with an action dropdown and a rank dropdown.
 local _, ns = ...
 
 local LABEL_WIDTH = 80
@@ -8,24 +10,28 @@ local ACTION_WIDTH = 200
 local RANK_WIDTH = 130
 local ROW_HEIGHT = 30
 local TAB_WIDTH = 90
+local RESET_WIDTH = 270   -- fits "Reset Discipline (spec 2) to starter set"
 local MENU_MAX_HEIGHT = 400
 local LATEST_RANK = 0   -- the rank menu's value for Latest rank, saved as no rank
 local COUNT_COLOR = "|cff77ffbb"
+local IN_USE = "  |cff5fdc5fin use|r"
+local MARKER_WIDTH, MARKER_HEIGHT = 190, 26
+local ACTIVE_MARKER = { fill = { 0.2, 0.16, 0.06 }, line = { 1, 0.82, 0 }, text = { 1, 1, 1 } }
+local OTHER_MARKER = { fill = { 0.06, 0.06, 0.05 }, line = { 0.2, 0.2, 0.2 }, text = { 0.36, 0.34, 0.31 } }
 
 local current = ns.MODIFIERS[1]
 local tabs, rows = {}, {}
-local specLabel, warning
+local section, perSpec, markers, scopeLine, warning, reset
 
--- The active spec group's talent tree with the most points, such as "Holy", or nil when
--- there isn't one. GetSpecializationInfo gives each tree's name and points spent, in the
+-- A spec group's talent tree with the most points, such as "Holy", or nil when there isn't
+-- one. GetSpecializationInfo gives each tree's name and points spent, in the
 -- same order as the deprecated GetTalentTabInfo.
-local function TreeName()
+local function TreeName(group)
   local specInfo = C_SpecializationInfo
   if not (specInfo and specInfo.GetSpecializationInfo and specInfo.GetNumSpecializationsForClassID) then
     return nil
   end
   local className, _, classID = UnitClass("player")
-  local group = ns.ActiveSpecGroup()
   local trees = {}
   for index = 1, specInfo.GetNumSpecializationsForClassID(classID) do
     local _, name, _, _, _, _, points = specInfo.GetSpecializationInfo(index, false, false, nil, nil, group)
@@ -47,10 +53,54 @@ local function BindingFor(choice)
   return { action = "spell", spell = choice }
 end
 
+-- The active spec's name, then the other's
+local function SpecNames()
+  local names = ns.SpecNames(TreeName(1), TreeName(2))
+  local active = ns.ActiveSpecGroup()
+  return names[active], names[3 - active]
+end
+
+local function RefreshMarker(marker, name, active)
+  local look = active and ACTIVE_MARKER or OTHER_MARKER
+  marker.fill:SetColorTexture(unpack(look.fill))
+  marker.line:SetColorTexture(unpack(look.line))
+  marker.label:SetTextColor(unpack(look.text))
+  marker.label:SetText(name .. (active and IN_USE or ""))
+end
+
+-- Says which specs these clicks are for. A character with one spec has no choice to make,
+-- so nothing about specs shows.
+local function RefreshScope()
+  local separate = HealWallCharDB.clicksPerSpec
+  local hasTwoSpecs = GetNumSpecGroups() > 1
+  perSpec:SetShown(hasTwoSpecs)
+  perSpec:SetChecked(separate)
+  for _, marker in ipairs(markers) do marker:SetShown(separate) end
+
+  if separate then
+    local active, other = SpecNames()
+    local activeGroup = ns.ActiveSpecGroup()
+    RefreshMarker(markers[activeGroup], active, true)
+    RefreshMarker(markers[3 - activeGroup], other, false)
+    scopeLine:SetPoint("TOPLEFT", markers[1], "BOTTOMLEFT", 0, -6)
+    scopeLine:SetText("These clicks are only for " .. active .. ". Switch to " .. other .. " to change its clicks.")
+    reset:SetText("Reset " .. active .. " to starter set")
+  else
+    if hasTwoSpecs then
+      scopeLine:SetPoint("TOPLEFT", perSpec, "BOTTOMLEFT", 4, -4)
+      scopeLine:SetText("These clicks work in both of your specs.")
+    else
+      scopeLine:SetPoint("TOPLEFT", section, "BOTTOMLEFT")
+      scopeLine:SetText("")
+    end
+    reset:SetText("Reset to starter set")
+  end
+end
+
 local function Refresh()
-  if not warning then return end
+  if not reset then return end
   local bindings = ns.ActiveBindings()
-  specLabel:SetText(ns.SpecLabel(ns.ActiveSpecGroup(), TreeName()))
+  RefreshScope()
 
   local cures = ns.UncoveredCures(ns.Spellbook(), bindings)
   warning:SetText(ns.UncoveredCuresWarning(cures))
@@ -74,6 +124,50 @@ local function Refresh()
   end
 end
 ns.RefreshBindingsScreen = Refresh
+
+-- A popup acts on the clicks its text named, so it closes when the active spec changes
+function ns.HideBindingsPopups()
+  StaticPopup_Hide("HEALWALL_SHARE_CLICKS")
+  StaticPopup_Hide("HEALWALL_RESET_BINDINGS")
+end
+
+-- Ticking separates the clicks at once. Unticking replaces the other spec's, so it asks
+-- first, and Refresh keeps the box ticked until then.
+local function OnPerSpecClicked(checked)
+  if checked then
+    StaticPopup_Hide("HEALWALL_RESET_BINDINGS")
+    ns.SeparateClicks()
+  else
+    StaticPopup_Show("HEALWALL_SHARE_CLICKS", SpecNames())
+  end
+  Refresh()
+end
+
+local function OnResetClicked()
+  local clicks = HealWallCharDB.clicksPerSpec and "your " .. SpecNames() .. " clicks" or "this character's clicks"
+  StaticPopup_Show("HEALWALL_RESET_BINDINGS", clicks)
+end
+
+local function DefinePopup(name, text, onAccept)
+  StaticPopupDialogs[name] = {
+    text = text,
+    button1 = YES,
+    button2 = NO,
+    OnAccept = function()
+      onAccept()
+      Refresh()
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+  }
+end
+
+DefinePopup("HEALWALL_SHARE_CLICKS", "Use your %s clicks in both specs?\nYour %s clicks will be replaced.", function()
+  StaticPopup_Hide("HEALWALL_RESET_BINDINGS")
+  ns.ShareClicks()
+end)
+DefinePopup("HEALWALL_RESET_BINDINGS", "Replace %s with the starter set?", function() ns.ResetBindings() end)
 
 local function SetUpActionMenu(row)
   row.action:SetupMenu(function(_, root)
@@ -149,17 +243,34 @@ local function CreateTab(panel, modifier, previous, anchor)
   return tab
 end
 
--- Builds the screen below anchor, the last of the panel's other controls
-function ns.CreateBindingsScreen(panel, anchor)
-  local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-  heading:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -36)
-  heading:SetText("Click bindings: hover a bar and click to cast on that player")
+-- A spec's name on a tab-like plate. It takes no clicks: you switch spec in the game.
+local function CreateMarker(panel)
+  local marker = CreateFrame("Frame", nil, panel)
+  marker:SetSize(MARKER_WIDTH, MARKER_HEIGHT)
+  marker.fill = marker:CreateTexture(nil, "BACKGROUND")
+  marker.fill:SetAllPoints(marker)
+  marker.line = marker:CreateTexture(nil, "ARTWORK")
+  marker.line:SetSize(MARKER_WIDTH, 2)
+  marker.line:SetPoint("BOTTOMLEFT")
+  marker.label = marker:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  marker.label:SetPoint("CENTER")
+  return marker
+end
 
-  specLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  specLabel:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -8)
+-- Builds the screen below anchor, the divider under the section's heading
+function ns.CreateBindingsScreen(panel, anchor)
+  section = anchor
+  perSpec = ns.CreateCheckbox(panel, "Use different clicks for each spec", OnPerSpecClicked)
+  perSpec:SetPoint("TOPLEFT", section, "BOTTOMLEFT", -4, -4)
+
+  markers = { CreateMarker(panel), CreateMarker(panel) }
+  markers[1]:SetPoint("TOPLEFT", perSpec, "BOTTOMLEFT", 4, -4)
+  markers[2]:SetPoint("LEFT", markers[1], "RIGHT", 4, 0)
+
+  scopeLine = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 
   warning = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  warning:SetPoint("TOPLEFT", specLabel, "BOTTOMLEFT", 0, -8)
+  warning:SetPoint("TOPLEFT", scopeLine, "BOTTOMLEFT", 0, -6)
   warning:SetHeight(12)
   warning:SetTextColor(1, 0.6, 0.1)
 
@@ -190,21 +301,8 @@ function ns.CreateBindingsScreen(panel, anchor)
   note:SetPoint("TOPLEFT", rowAnchor, "BOTTOMLEFT", 0, -12)
   note:SetText("Changes made in combat apply when combat ends.")
 
-  StaticPopupDialogs.HEALWALL_RESET_BINDINGS = {
-    text = "Replace this spec's click bindings with the starter set?",
-    button1 = YES,
-    button2 = NO,
-    OnAccept = function()
-      ns.ResetBindings()
-      Refresh()
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-  }
-  local reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-  reset:SetSize(160, 22)
+  reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+  reset:SetSize(RESET_WIDTH, 22)
   reset:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-  reset:SetText("Reset to starter set")
-  reset:SetScript("OnClick", function() StaticPopup_Show("HEALWALL_RESET_BINDINGS") end)
+  reset:SetScript("OnClick", OnResetClicked)
 end

@@ -124,41 +124,101 @@ describe("the starter set", function()
 end)
 
 describe("binding storage", function()
-  it("fills in the starter set on a character's first load", function()
-    local charDB = ns.ApplyDefaults(nil, ns.CHARACTER_DEFAULTS)
-    local bindings = ns.EnsureBindings(charDB, 1, Book(LEVEL_20_PRIEST))
-    assert.equal("Heal", bindings["3"].spell)
-    assert.equal(bindings, charDB.bindingsBySpec[1])
+  local book = Book(LEVEL_20_PRIEST)
+
+  local function Renew(rank) return { action = "spell", spell = "Renew", rank = rank } end
+
+  -- A login: the clicks saved by an earlier version or session, then the spellbook read
+  local function LogIn(charDB, group, loginBook)
+    ns.MigrateBindings(charDB)
+    ns.EnsureBindings(charDB, group or 1, loginBook or book)
+    return charDB
+  end
+
+  it("shares the starter set on a character's first load", function()
+    assert.same({ version = 1, clicksPerSpec = false, bindings = ns.StarterBindings(book) },
+      LogIn(ns.ApplyDefaults(nil, ns.CHARACTER_DEFAULTS)))
   end)
 
   it("waits for the spellbook before filling in the starter set", function()
-    local charDB = {}
-    assert.is_nil(ns.EnsureBindings(charDB, 1, Book({})))
-    assert.same({}, charDB.bindingsBySpec)
+    local charDB = LogIn({}, 1, Book({}))
+    assert.same({ clicksPerSpec = false }, charDB)
+    assert.same({ clicksPerSpec = false, bindings = ns.StarterBindings(book) }, LogIn(charDB))
+    assert.same({ clicksPerSpec = false, bindings = ns.StarterBindings(book) }, LogIn({ bindingsBySpec = {} }))
   end)
 
-  it("never auto-binds later spells into saved bindings, even an empty set", function()
-    local charDB = { bindingsBySpec = { [1] = {} } }
-    assert.same({}, ns.EnsureBindings(charDB, 1, Book(LEVEL_20_PRIEST)))
+  -- Every migration keeps saved clicks, whether or not the spellbook has been read
+  for name, loginBook in pairs({ ["the spellbook read"] = book, ["an unread spellbook"] = Book({}) }) do
+    describe("migrating with " .. name, function()
+      it("keeps sets that differ separate", function()
+        for _, sets in ipairs({
+          { { ["1"] = Renew() }, { ["1"] = Renew(1) } },
+          { { ["1"] = Renew() }, { ["1"] = { action = "spell", spell = "Heal" } } },
+          { { ["1"] = { action = "menu" } }, { ["1"] = { action = "target" } } },
+          { { ["1"] = Renew() }, { ["1"] = Renew(), ["2"] = Renew() } },
+          { { ["1"] = Renew(), ["2"] = Renew() }, { ["1"] = Renew() } },
+          { {}, { ["1"] = Renew() } },
+        }) do
+          local charDB = LogIn({ bindingsBySpec = { sets[1], sets[2] } }, 1, loginBook)
+          assert.same({ clicksPerSpec = true, bindingsBySpec = sets }, charDB)
+        end
+      end)
+
+      it("shares sets that are equal", function()
+        assert.same({ clicksPerSpec = false, bindings = { ["1"] = Renew(1), ["2"] = { action = "menu" } } }, LogIn({
+          bindingsBySpec = {
+            { ["1"] = Renew(1), ["2"] = { action = "menu" } }, { ["2"] = { action = "menu" }, ["1"] = Renew(1) },
+          },
+        }, 1, loginBook))
+      end)
+
+      it("shares the only set, whichever spec it was for and whichever is active", function()
+        for _, saved in ipairs({ { ["1"] = Renew(1) }, {} }) do
+          for group = 1, 2 do
+            for active = 1, 2 do
+              assert.same({ clicksPerSpec = false, bindings = saved },
+                LogIn({ bindingsBySpec = { [group] = saved } }, active, loginBook))
+            end
+          end
+        end
+      end)
+
+      it("shares the single set saved before specs, even an empty one", function()
+        for _, saved in ipairs({ { ["ctrl-1"] = { action = "target" } }, {} }) do
+          assert.same({ clicksPerSpec = false, bindings = saved }, LogIn({ bindings = saved }, 2, loginBook))
+        end
+      end)
+    end)
+  end
+
+  it("keeps the clicks an older version, run since, moved back to a spec", function()
+    assert.same({ clicksPerSpec = false, bindings = { ["1"] = Renew(1) } },
+      LogIn({ clicksPerSpec = false, bindingsBySpec = { { ["1"] = Renew(1) } } }))
   end)
 
-  it("moves bindings saved before specs to the active spec, and only there", function()
-    local saved = { ["1"] = { action = "spell", spell = "Renew", rank = 1 } }
-    local charDB = { version = 1, bindings = saved }
-    assert.equal(saved, ns.EnsureBindings(charDB, 2, Book(LEVEL_20_PRIEST)))
-    assert.is_nil(charDB.bindings)
-    assert.same({ [2] = saved }, charDB.bindingsBySpec)
+  it("gives each spec its own copy of the shared clicks, kept separate at the next login", function()
+    local charDB = { clicksPerSpec = false, bindings = { ["1"] = Renew(1), ["2"] = { action = "target" } } }
+    ns.SeparateBindings(charDB)
+    local clicks = { ["1"] = Renew(1), ["2"] = { action = "target" } }
+    assert.same({ clicksPerSpec = true, bindingsBySpec = { clicks, clicks } }, LogIn(charDB))
 
-    ns.EnsureBindings(charDB, 1, Book(LEVEL_20_PRIEST))
-    assert.equal(saved, charDB.bindingsBySpec[2])
+    local first, second = charDB.bindingsBySpec[1], charDB.bindingsBySpec[2]
+    assert.are_not.equal(first, second)
+    assert.are_not.equal(first["1"], second["1"])
   end)
 
-  it("gives a spec it hasn't seen the starter set, keeping the other spec's bindings", function()
-    local book = Book(LEVEL_20_PRIEST)
-    local holy = { ["1"] = { action = "target" } }
-    local charDB = { bindingsBySpec = { [2] = holy } }
-    assert.same(ns.StarterBindings(book), ns.EnsureBindings(charDB, 1, book))
-    assert.equal(holy, ns.EnsureBindings(charDB, 2, book))
+  it("still fills in the starter set when separated before the spellbook was read", function()
+    local charDB = LogIn({}, 1, Book({}))
+    ns.SeparateBindings(charDB)
+    LogIn(charDB, 1)
+    LogIn(charDB, 2)
+    assert.same({ ns.StarterBindings(book), ns.StarterBindings(book) }, charDB.bindingsBySpec)
+  end)
+
+  it("shares one spec's clicks, dropping the other's", function()
+    local charDB = { clicksPerSpec = true, bindingsBySpec = { { ["1"] = Renew(1) }, { ["1"] = Renew(2) } } }
+    ns.ShareBindings(charDB, 2)
+    assert.same({ clicksPerSpec = false, bindings = { ["1"] = Renew(2) } }, charDB)
   end)
 end)
 
@@ -198,9 +258,12 @@ describe("the active spec", function()
     end)
   end)
 
-  it("labels the bindings screen with the spec's main tree when the game names one", function()
-    assert.equal("Clicks for Holy (spec 2)", ns.SpecLabel(2, "Holy"))
-    assert.equal("Clicks for spec 1", ns.SpecLabel(1, nil))
+  it("names each spec by its main tree, by number without one, and by both when they match", function()
+    assert.same({ "Holy", "Discipline" }, ns.SpecNames("Holy", "Discipline"))
+    assert.same({ "Spec 1", "Holy" }, ns.SpecNames(nil, "Holy"))
+    assert.same({ "Holy", "Spec 2" }, ns.SpecNames("Holy", nil))
+    assert.same({ "Spec 1", "Spec 2" }, ns.SpecNames(nil, nil))
+    assert.same({ "Holy (spec 1)", "Holy (spec 2)" }, ns.SpecNames("Holy", "Holy"))
   end)
 end)
 

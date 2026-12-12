@@ -1,9 +1,14 @@
 -- HealWall: the Esc > Options > AddOns > HealWall panel, also opened by /healwall and the
 -- minimap button.
--- A canvas panel, with the bindings screen below these controls.
+-- A canvas panel in two sections, each headed with whose settings it changes: the frame's,
+-- shared by every character, and this character's clicks, the bindings screen.
+-- The game's Settings canvas is about 601 pixels tall and doesn't scroll; with every line
+-- showing, the panel takes about 565.
 local _, ns = ...
 
 local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.5, 2, 0.05
+local SECTION_WIDTH = 632
+local CHECKBOX_SIZE = 26
 
 local category
 
@@ -11,40 +16,59 @@ local function ScaleText(scale)
   return string.format("Scale: %d%%", math.floor(scale * 100 + 0.5))
 end
 
+-- A section's heading, gap pixels below anchor, with its scope on the right and a divider
+-- line under both. Returns the divider, for the section's first control to sit below.
+local function CreateSection(panel, anchor, gap, text, scopeText)
+  local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed2")
+  heading:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -gap)
+  heading:SetText(text)
+
+  local divider = panel:CreateTexture(nil, "ARTWORK")
+  divider:SetColorTexture(0.35, 0.29, 0.16)
+  divider:SetSize(SECTION_WIDTH, 1)
+  divider:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -4)
+
+  local scope = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  scope:SetPoint("BOTTOMRIGHT", divider, "TOPRIGHT", 0, 4)
+  scope:SetText(scopeText)
+  return divider
+end
+
 -- A labelled checkbox that calls onClick with its new checked state, for the caller to place
-local function CreateCheckbox(panel, text, onClick)
+function ns.CreateCheckbox(panel, text, onClick)
   local checkbox = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+  checkbox:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
   checkbox:SetScript("OnClick", function(self) onClick(self:GetChecked()) end)
 
-  local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  local label = checkbox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   label:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
   label:SetText(text)
   return checkbox
 end
 
 local function CreateLockCheckbox(panel, anchor)
-  local checkbox = CreateCheckbox(panel, "Lock the frame in place", function(checked)
+  local checkbox = ns.CreateCheckbox(panel, "Lock the frame in place", function(checked)
     HealWallDB.locked = checked
     ns.ApplyLock()
   end)
-  checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -4, -12)
+  checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -4, -4)
   return checkbox
 end
 
 local function CreateClickTooltipCheckbox(panel, anchor)
-  local checkbox = CreateCheckbox(panel, "Show click tooltip when hovering a bar", function(checked)
+  local checkbox = ns.CreateCheckbox(panel, "Show click tooltip when hovering a bar", function(checked)
     HealWallDB.clickTooltip = checked
   end)
-  checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+  checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
   return checkbox
 end
 
 local function CreateScaleSlider(panel, anchor)
   local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 4, -16)
+  label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 4, -8)
 
   local slider = CreateFrame("Slider", nil, panel, "MinimalSliderTemplate")
-  slider:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
+  slider:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
   slider:SetMinMaxValues(MIN_SCALE, MAX_SCALE)
   slider:SetValueStep(SCALE_STEP)
   slider:SetScript("OnValueChanged", function(_, value)
@@ -53,7 +77,7 @@ local function CreateScaleSlider(panel, anchor)
   end)
 
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -6)
+  note:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -4)
   note:SetText("Moving and scaling wait until combat ends.")
   return slider
 end
@@ -65,10 +89,12 @@ function ns.CreateSettingsPanel()
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText("HealWall")
 
-  local lock = CreateLockCheckbox(panel, title)
+  local frameSection = CreateSection(panel, title, 12, "Frame", "Shared by all your characters")
+  local lock = CreateLockCheckbox(panel, frameSection)
   local clickTooltip = CreateClickTooltipCheckbox(panel, lock)
   local scale = CreateScaleSlider(panel, clickTooltip)
-  ns.CreateBindingsScreen(panel, scale)
+  local clicksSection = CreateSection(panel, scale, 30, "Clicks", "Only for " .. UnitName("player"))
+  ns.CreateBindingsScreen(panel, clicksSection)
 
   panel:SetScript("OnShow", function()
     lock:SetChecked(HealWallDB.locked)

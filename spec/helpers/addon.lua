@@ -54,6 +54,8 @@ local function NewFrame(frames, name)
   end
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
   function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
+  function frame:SetChecked(checked) self.checked = checked end
+  function frame:GetChecked() return rawget(self, "checked") or false end
   function frame:SetEnabled(enabled) self.enabled = enabled end
   function frame:SetText(text) self.text = text end
   function frame:SetFormattedText(format, ...) self.text = format:format(...) end
@@ -198,7 +200,11 @@ function M.Load()
   end
   _G.SlashCmdList = {}
   _G.StaticPopupDialogs = {}
-  _G.StaticPopup_Show = function() end
+  M.popups = {}   -- the text of each popup showing, by its name
+  _G.StaticPopup_Show = function(name, ...)
+    M.popups[name] = _G.StaticPopupDialogs[name].text:format(...)
+  end
+  _G.StaticPopup_Hide = function(name) M.popups[name] = nil end
   _G.UIParent = NewFrame(frames)
   _G.Settings = SettingsStub()
   _G.Minimap = NewFrame(frames)
@@ -221,6 +227,7 @@ function M.Load()
   _G.AuraContainerSortDirection = { Reverse = 1 }
   _G.GameFontHighlightSmall = NewFrame(frames)
   M.class = "PRIEST"   -- the player's class file
+  _G.UnitName = function() return "Fikus", nil end
   _G.UnitClass = function() return "Priest", M.class, 5 end
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
@@ -233,15 +240,17 @@ function M.Load()
   _G.IsControlKeyDown = function() return M.keys.ctrl end
   _G.IsAltKeyDown = function() return M.keys.alt end
   M.specGroup = 1   -- the active talent spec group
-  M.points = { 0, 0, 0 }   -- points spent in the active spec's Discipline, Holy and Shadow trees
+  M.specCount = 2   -- the spec groups the character has
+  _G.GetNumSpecGroups = function() return M.specCount end
+  M.points = { { 0, 0, 0 }, { 0, 0, 0 } }   -- each spec group's points in Discipline, Holy and Shadow
   _G.C_SpecializationInfo = {
     GetActiveSpecGroup = function() return M.specGroup end,
     GetNumSpecializationsForClassID = function(classID)
       assert(classID == 5)
       return 3
     end,
-    GetSpecializationInfo = function(index)
-      return 0, ({ "Discipline", "Holy", "Shadow" })[index], "", 0, "", 0, M.points[index]
+    GetSpecializationInfo = function(index, _, _, _, _, group)
+      return 0, ({ "Discipline", "Holy", "Shadow" })[index], "", 0, "", 0, M.points[group][index]
     end,
   }
   _G.C_StringUtil = { CreateNumericRuleFormatter = NumericRuleFormatter }
