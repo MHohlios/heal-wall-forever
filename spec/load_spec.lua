@@ -502,6 +502,7 @@ describe("logging in", function()
     assert.equal("togglemenu", bar:GetAttribute("ctrl-type2"))
     assert.same({ Disease = "5", Magic = "S5" }, icon.dispelTextOptions.customDispelTextMap)
 
+    _G.HealWall.SeparateClicks()
     addon.specGroup = 2
     fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
     _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
@@ -621,7 +622,7 @@ describe("logging in", function()
 
   it("leaves the bindings alone when reset before the spellbook has been read", function()
     LogIn()
-    _G.HealWallCharDB.bindingsBySpec[1] = { ["alt-3"] = { action = "target" } }
+    _G.HealWallCharDB.bindings = { ["alt-3"] = { action = "target" } }
     addon.spells = {}
     fire("SPELLS_CHANGED")
 
@@ -629,7 +630,7 @@ describe("logging in", function()
     assert.same({ ["alt-3"] = { action = "target" } }, _G.HealWall.ActiveBindings())
   end)
 
-  it("moves bindings saved before specs to the spec active at login", function()
+  it("shares bindings saved before specs, whichever spec is active at login", function()
     local _
     _, fire = addon.Load()
     addon.spells = { { "Renew", "Rank 1", 139 } }
@@ -638,16 +639,22 @@ describe("logging in", function()
     fire("ADDON_LOADED", addon.ADDON)
     fire("PLAYER_LOGIN")
 
-    assert.is_nil(_G.HealWallCharDB.bindings)
-    assert.same({ [2] = { ["alt-3"] = { action = "spell", spell = "Renew" } } }, _G.HealWallCharDB.bindingsBySpec)
+    assert.same({
+      version = 1, clicksPerSpec = false, bindings = { ["alt-3"] = { action = "spell", spell = "Renew" } },
+    }, _G.HealWallCharDB)
     assert.equal(139, FirstBar():GetAttribute("alt-spell3"))
     assert.is_nil(FirstBar():GetAttribute("type1"))
   end)
 
-  -- The other spec group, switched to with its own clicks: Dispel Magic on Alt + Button 4
+  local function SwitchSpec(group)
+    addon.specGroup = group
+    fire("ACTIVE_TALENT_GROUP_CHANGED", group, 3 - group)
+  end
+
+  -- Separate clicks, on the other spec with its own: Dispel Magic on Alt + Button 4
   local function SwitchToOtherSpec()
-    addon.specGroup = 2
-    fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    _G.HealWall.SeparateClicks()
+    SwitchSpec(2)
     _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
     _G.HealWall.SetBinding("shift-5", nil)
     _G.HealWall.SetBinding("alt-4", { action = "spell", spell = "Dispel Magic" })
@@ -672,20 +679,26 @@ describe("logging in", function()
     assert.equal("A4", icon.dispelTextOptions.customDispelTextMap.Magic)
   end)
 
-  it("names the spec the bindings screen edits, following a spec change", function()
-    local function SpecLabelText()
-      for _, frame in ipairs(addon.frames) do
-        local text = rawget(frame, "text")
-        if text and text:find("^Clicks for") then return text end
-      end
-    end
+  it("keeps shared clicks, and changes to them, through a spec change", function()
     LogIn()
-    _G.HealWall.RefreshBindingsScreen()   -- as opening the settings panel does
-    assert.equal("Clicks for spec 1", SpecLabelText())
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
+    SwitchSpec(2)
+    assert.equal(139, FirstBar():GetAttribute("spell1"))
 
-    addon.specGroup, addon.points = 2, { 0, 31, 20 }
-    fire("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
-    assert.equal("Clicks for Holy (spec 2)", SpecLabelText())
+    _G.HealWall.SetBinding("1", { action = "target" })
+    SwitchSpec(1)
+    assert.equal("target", FirstBar():GetAttribute("type1"))
+  end)
+
+  it("does nothing on a shared click whose spell the active spec doesn't know", function()
+    LogIn()
+    local renew = table.remove(addon.spells, 3)
+    SwitchSpec(2)
+    assert.is_nil(FirstBar():GetAttribute("type4"))
+
+    table.insert(addon.spells, renew)
+    SwitchSpec(1)
+    assert.equal(139, FirstBar():GetAttribute("spell4"))
   end)
 
   it("resets only the active spec", function()
@@ -697,6 +710,161 @@ describe("logging in", function()
     assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWallCharDB.bindingsBySpec[2])
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
     assert.equal("target", _G.HealWallCharDB.bindingsBySpec[1]["alt-3"].action)
+  end)
+
+  describe("the settings panel", function()
+    local HOLY, DISCIPLINE = { 20, 31, 0 }, { 31, 20, 0 }
+    local perSpec, markers
+
+    -- Logs in as a Holy Priest with Discipline as the other spec, and opens the panel
+    local function OpenPanel()
+      LogIn()
+      addon.points = { HOLY, DISCIPLINE }
+      markers = {}
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "template") == "UICheckButtonTemplate" then perSpec = frame end   -- the last one made
+        if rawget(frame, "fill") and rawget(frame, "line") then markers[#markers + 1] = frame end
+      end
+      _G.HealWall.RefreshBindingsScreen()   -- as opening the settings panel does
+    end
+
+    -- The game flips a checkbox before its OnClick
+    local function ClickPerSpec()
+      perSpec:SetChecked(not perSpec:GetChecked())
+      perSpec.scripts.OnClick(perSpec)
+    end
+
+    local function Accept(popup)
+      assert.is_string(addon.popups[popup])
+      _G.StaticPopupDialogs[popup].OnAccept()
+      addon.popups[popup] = nil
+    end
+
+    local function Shows(text)
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "text") == text then return true end
+      end
+      return false
+    end
+
+    local function ClickReset()
+      for _, frame in ipairs(addon.frames) do
+        local text = rawget(frame, "text")
+        if text and text:find("^Reset ") then frame.scripts.OnClick(frame) end
+      end
+    end
+
+    it("heads each section with whose settings it changes", function()
+      OpenPanel()
+      for _, text in ipairs({ "Frame", "Shared by all your characters", "Clicks", "Only for Fikus" }) do
+        assert.is_true(Shows(text), text)
+      end
+    end)
+
+    it("shows no specs while clicks are shared", function()
+      OpenPanel()
+      assert.is_true(perSpec:IsShown())
+      assert.is_false(perSpec:GetChecked())
+      assert.is_true(Shows("These clicks work in both of your specs."))
+      assert.is_true(Shows("Reset to starter set"))
+      assert.equal(2, #markers)
+      for _, marker in ipairs(markers) do assert.is_false(marker:IsShown()) end
+    end)
+
+    it("says nothing about specs to a character with one, until it gets its second", function()
+      OpenPanel()
+      addon.specCount = 1
+      _G.HealWall.RefreshBindingsScreen()
+      assert.is_false(perSpec:IsShown())
+      assert.is_false(Shows("These clicks work in both of your specs."))
+
+      addon.specCount = 2
+      fire("PLAYER_TALENT_UPDATE")
+      assert.is_true(perSpec:IsShown())
+      assert.is_true(Shows("These clicks work in both of your specs."))
+    end)
+
+    it("marks the spec in use once ticked, following spec and talent changes", function()
+      OpenPanel()
+      ClickPerSpec()
+      assert.is_true(perSpec:GetChecked())
+      for _, marker in ipairs(markers) do
+        assert.is_true(marker:IsShown())
+        assert.is_nil(marker.scripts.OnMouseDown)
+      end
+      assert.equal("Holy  |cff5fdc5fin use|r", markers[1].label.text)
+      assert.equal("Discipline", markers[2].label.text)
+      assert.is_true(Shows("These clicks are only for Holy. Switch to Discipline to change its clicks."))
+      assert.is_true(Shows("Reset Holy to starter set"))
+
+      SwitchSpec(2)
+      assert.equal("Holy", markers[1].label.text)
+      assert.equal("Discipline  |cff5fdc5fin use|r", markers[2].label.text)
+      assert.is_true(Shows("These clicks are only for Discipline. Switch to Holy to change its clicks."))
+      assert.is_true(Shows("Reset Discipline to starter set"))
+
+      addon.points[2] = HOLY
+      fire("PLAYER_TALENT_UPDATE")
+      assert.equal("Holy (spec 1)", markers[1].label.text)
+      assert.is_true(Shows("These clicks are only for Holy (spec 2). Switch to Holy (spec 1) to change its clicks."))
+    end)
+
+    it("changes only the active spec's clicks once ticked", function()
+      OpenPanel()
+      ClickPerSpec()
+      _G.HealWall.SetBinding("1", { action = "target" })
+      assert.equal("target", FirstBar():GetAttribute("type1"))
+      SwitchSpec(2)
+      assert.equal(9472, FirstBar():GetAttribute("spell1"))
+    end)
+
+    it("asks before sharing the active spec's clicks, and leaves the box ticked until Yes", function()
+      OpenPanel()
+      ClickPerSpec()
+      SwitchSpec(2)
+      _G.HealWall.SetBinding("1", { action = "target" })
+
+      ClickPerSpec()
+      assert.equal("Use your Discipline clicks in both specs?\nYour Holy clicks will be replaced.",
+        addon.popups.HEALWALL_SHARE_CLICKS)
+      assert.is_true(perSpec:GetChecked())
+      assert.is_true(_G.HealWallCharDB.clicksPerSpec)
+      assert.equal("Flash Heal", _G.HealWallCharDB.bindingsBySpec[1]["1"].spell)
+
+      Accept("HEALWALL_SHARE_CLICKS")
+      assert.is_false(perSpec:GetChecked())
+      assert.is_true(Shows("These clicks work in both of your specs."))
+      SwitchSpec(1)
+      assert.equal("target", FirstBar():GetAttribute("type1"))
+    end)
+
+    it("names the clicks a reset replaces", function()
+      OpenPanel()
+      ClickReset()
+      assert.equal("Replace this character's clicks with the starter set?", addon.popups.HEALWALL_RESET_BINDINGS)
+
+      ClickPerSpec()
+      assert.is_nil(addon.popups.HEALWALL_RESET_BINDINGS)   -- it named the shared clicks
+      ClickReset()
+      assert.equal("Replace your Holy clicks with the starter set?", addon.popups.HEALWALL_RESET_BINDINGS)
+
+      ClickPerSpec()
+      Accept("HEALWALL_SHARE_CLICKS")
+      assert.is_nil(addon.popups.HEALWALL_RESET_BINDINGS)   -- it named Holy's
+    end)
+
+    it("closes both popups when the spec changes, whichever event says so first", function()
+      OpenPanel()
+      ClickPerSpec()
+      ClickPerSpec()
+      ClickReset()
+      fire("SPELLS_CHANGED")
+      assert.is_string(addon.popups.HEALWALL_SHARE_CLICKS)
+
+      addon.specGroup = 2
+      fire("SPELLS_CHANGED")
+      assert.same({}, addon.popups)
+    end)
   end)
 
   -- Hovers the first bar, on Tankname, and returns the frames the tooltip built for it

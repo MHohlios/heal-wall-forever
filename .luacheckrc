@@ -21,7 +21,7 @@ read_globals = {
   "CreateUnitHealPredictionCalculator", "UnitGetDetailedHealPrediction",
   "C_SpellBook", "C_Spell", "C_StringUtil", "C_SpecializationInfo",
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",
-  "StaticPopup_Show", "YES", "NO",
+  "StaticPopup_Show", "StaticPopup_Hide", "GetNumSpecGroups", "YES", "NO",
   "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown", "SetCursor",
   "Minimap", "GameTooltip", "GetCursorPosition", "CreateColor",
 }

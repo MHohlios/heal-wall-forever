@@ -133,20 +133,80 @@ function ns.ReadSpecGroup(specInfo)
   return GetActiveSpecGroup and GetActiveSpecGroup() or 1
 end
 
--- Each spec group keeps its own bindings, in charDB.bindingsBySpec[group]. Bindings saved
--- before that, in charDB.bindings, move to the group active when they are first loaded.
--- A group's first load fills in the starter set, once the spellbook has been read.
--- Saved bindings, even an empty set, are kept.
+-- A character's clicks are saved in one of two shapes. Shared: charDB.bindings, one set for
+-- both specs. Separate, when charDB.clicksPerSpec is true: charDB.bindingsBySpec[group], a
+-- set for each spec group. These two read and write the set a spec group uses; it is nil
+-- until something is saved.
+function ns.BindingsFor(charDB, group)
+  if charDB.clicksPerSpec then return charDB.bindingsBySpec[group] end
+  return charDB.bindings
+end
+
+function ns.SaveBindings(charDB, group, bindings)
+  if charDB.clicksPerSpec then
+    charDB.bindingsBySpec[group] = bindings
+  else
+    charDB.bindings = bindings
+  end
+end
+
+local function SameBindings(first, second)
+  local function Matches(a, b)
+    for click, binding in pairs(a) do
+      local other = b[click]
+      if not other or other.action ~= binding.action or other.spell ~= binding.spell
+          or other.rank ~= binding.rank then
+        return false
+      end
+    end
+    return true
+  end
+  return Matches(first, second) and Matches(second, first)
+end
+
+-- Versions before clicksPerSpec kept a set per spec group, and the first ones a single
+-- charDB.bindings. Two sets that differ stay separate; anything else becomes the shared
+-- set. Shared mode never keeps bindingsBySpec, so finding it there means an older version
+-- ran since and moved the clicks back into it.
+function ns.MigrateBindings(charDB)
+  local bySpec = charDB.bindingsBySpec
+  if charDB.clicksPerSpec or (charDB.clicksPerSpec == false and not bySpec) then return end
+  local first, second = bySpec and bySpec[1], bySpec and bySpec[2]
+  charDB.clicksPerSpec = first ~= nil and second ~= nil and not SameBindings(first, second)
+  if charDB.clicksPerSpec then return end
+  charDB.bindings = charDB.bindings or first or second
+  charDB.bindingsBySpec = nil
+end
+
+-- Fills in the starter set when a spec group has no saved clicks, once the spellbook has
+-- been read. Saved clicks, even an empty set, are kept.
 function ns.EnsureBindings(charDB, group, book)
-  charDB.bindingsBySpec = charDB.bindingsBySpec or {}
-  if charDB.bindings ~= nil then
-    charDB.bindingsBySpec[group] = charDB.bindings
-    charDB.bindings = nil
+  if ns.BindingsFor(charDB, group) == nil and #book.names > 0 then
+    ns.SaveBindings(charDB, group, ns.StarterBindings(book))
   end
-  if charDB.bindingsBySpec[group] == nil and #book.names > 0 then
-    charDB.bindingsBySpec[group] = ns.StarterBindings(book)
+end
+
+local function CopyBindings(bindings)
+  local copy = {}
+  for click, binding in pairs(bindings) do
+    copy[click] = { action = binding.action, spell = binding.spell, rank = binding.rank }
   end
-  return charDB.bindingsBySpec[group]
+  return copy
+end
+
+-- Gives each spec group its own copy of the shared clicks
+function ns.SeparateBindings(charDB)
+  local shared = charDB.bindings
+  charDB.clicksPerSpec = true
+  charDB.bindingsBySpec = { shared, shared and CopyBindings(shared) }
+  charDB.bindings = nil
+end
+
+-- Makes one spec group's clicks the shared ones, dropping the other group's
+function ns.ShareBindings(charDB, group)
+  charDB.bindings = charDB.bindingsBySpec[group]
+  charDB.clicksPerSpec = false
+  charDB.bindingsBySpec = nil
 end
 
 -- The name of the talent tree with the most points, from a list of { name, points }; nil
@@ -167,11 +227,14 @@ function ns.MainTreeName(trees, className)
   return main.name
 end
 
--- The bindings screen's top line, such as "Clicks for Holy (spec 2)". treeName is the
--- spec's main talent tree, or nil when there isn't one.
-function ns.SpecLabel(group, treeName)
-  if treeName then return "Clicks for " .. treeName .. " (spec " .. group .. ")" end
-  return "Clicks for spec " .. group
+-- What the settings panel calls spec groups 1 and 2, from each one's main talent tree (nil
+-- when there isn't one): "Holy" and "Discipline", "Spec 1" without a tree, or
+-- "Holy (spec 1)" and "Holy (spec 2)" when both have the same one
+function ns.SpecNames(firstTree, secondTree)
+  if firstTree and firstTree == secondTree then
+    return { firstTree .. " (spec 1)", secondTree .. " (spec 2)" }
+  end
+  return { firstTree or "Spec 1", secondTree or "Spec 2" }
 end
 
 -- Known cures, in a fixed order, that no click casts
