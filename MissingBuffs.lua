@@ -35,6 +35,7 @@ local TOO_FAR_ALPHA = 0.75
 
 local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
 local FAILED_SECONDS = 5      -- how long a failed cast puts its player behind the others
+local UNSENT_SECONDS = 0.5    -- how long a click can wait to be sent or to fail
 
 _G["BINDING_NAME_CLICK HealWallNextBuff:LeftButton"] = "Cast next missing buff"
 
@@ -43,7 +44,7 @@ local bars = {}      -- players' bars in display order: my group's, then the oth
 local changed = {}   -- the bars to read again
 local known = {}     -- the buffs the character knows
 local castID = {}    -- each known buff's highest known rank
-local attempt        -- the unit and spell of the button's last cast
+local attempt        -- the button's last click: its unit, spell and time, and its cast's ID once sent
 local failedUntil = {}   -- when a unit's failed cast stops counting
 local recheck        -- the timer for the next check
 local nextPoll = 0   -- when to read again the bars that miss something
@@ -183,24 +184,27 @@ local function AddTiles()
   end
 end
 
--- Remembers whom this click casts on, in case it fails. The press comes first. If that cast,
--- its attempt has been sent or is over by the release; if not, the release casts, perhaps on
--- someone new, and replaces it. During the global cooldown a cast fails whoever it's for, so
--- no unit is kept to blame.
+-- Remembers whom this click casts on, in case it fails. The press comes first, even on a
+-- grey button. If that cast, its attempt has been sent or is over by the release; if not,
+-- the release may cast, perhaps on someone new, and replaces it. During the global cooldown
+-- a cast fails whoever it's for, so no unit is kept to blame.
 local function OnPreClick(_, _, isDown)
+  if InCombatLockdown() or not (isDown or attempt) then return end
+  if attempt and attempt.castGUID and GetTime() - attempt.time < FAILED_SECONDS then return end
   local spellID = button:GetAttribute("spell")
-  if InCombatLockdown() or not spellID or not (isDown or attempt) then return end
-  if attempt and attempt.castGUID and GetTime() - attempt.sentAt < FAILED_SECONDS then return end
-  local onCooldown = C_Spell.GetSpellCooldown(spellID).isActive
-  attempt = { unit = not onCooldown and button:GetAttribute("unit") or nil, spellID = spellID }
+  local onCooldown = spellID and C_Spell.GetSpellCooldown(spellID).isActive
+  attempt = { unit = not onCooldown and button:GetAttribute("unit") or nil, spellID = spellID, time = GetTime() }
 end
 
 -- The game says which cast failed, but not on whom. Being sent gives the button's cast its
--- ID, which tells it from casts made elsewhere; one that fails before that has none.
+-- ID, which tells it from casts made elsewhere. One that fails before that has none, but
+-- does so at once, so a click that brought neither didn't cast.
 local function OnCastEvent(event, castGUID, spellID)
   if issecretvalue(spellID) or not attempt or spellID ~= attempt.spellID then return end
-  if event == "UNIT_SPELLCAST_SENT" then
-    if not attempt.castGUID then attempt.castGUID, attempt.sentAt = castGUID, GetTime() end
+  if not attempt.castGUID and GetTime() - attempt.time > UNSENT_SECONDS then
+    attempt = nil
+  elseif event == "UNIT_SPELLCAST_SENT" then
+    if not attempt.castGUID then attempt.castGUID, attempt.time = castGUID, GetTime() end
   elseif not attempt.castGUID or castGUID == attempt.castGUID then
     if attempt.unit then
       local failed = event == "UNIT_SPELLCAST_FAILED"

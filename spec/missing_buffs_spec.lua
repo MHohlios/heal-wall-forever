@@ -337,6 +337,28 @@ describe("missing buffs", function()
       assert.equal("Fortitude, on Mossy", (Shown()))   -- Yolo waits behind
     end)
 
+    it("blames whoever a release cast on after a press on the grey button", function()
+      addon.outOfRange.party1, addon.outOfRange.party2 = true, true
+      Wait(0.5)
+      assert.equal("Fortitude, Yolo: too far", (Shown()))
+      Click()
+      addon.outOfRange = {}
+      Wait(0.5)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      Release()
+      Sent("Cast-1")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+    end)
+
+    it("forgets a click that cast nothing, before a cast from elsewhere fails", function()
+      Click()
+      Wait(1)
+      Sent("Cast-2")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-2")
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
     it("leaves nothing to blame when the press already failed before the release", function()
       Click()
       CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
@@ -505,6 +527,11 @@ describe("missing buffs", function()
       assert.equal("Inner Fire, on you", (Shown()))
       assert.same({ ["Power Word: Fortitude"] = true, ["Divine Spirit"] = true, ["Shadow Protection"] = true },
         _G.HealWallCharDB.ignoredBuffs)
+    end)
+
+    it("waits hidden, so the game's first Show runs its OnShow", function()
+      Join()
+      assert.is_false(addon.subpages.Buffs:IsShown())
     end)
 
     it("lists only known buffs, adding one as it's learned", function()

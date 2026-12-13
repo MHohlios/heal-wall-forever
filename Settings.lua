@@ -124,6 +124,7 @@ local function CreateBuffsPage(buffs)
     note:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 8)
   end)
 
+  panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run
   Settings.RegisterCanvasLayoutSubcategory(category, panel, "Buffs")
 end
 
