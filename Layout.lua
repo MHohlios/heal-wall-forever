@@ -23,7 +23,7 @@ ns.DEBUFF_SPACING = 2
 ns.MAX_DEBUFFS = 3
 ns.AGGRO_SIZE = 10      -- the aggro corner's two short sides
 ns.COMPACT_AGGRO_SIZE = 6
-ns.MISSING_ICON = 13    -- a missing buff's icon, its red outline included
+ns.MISSING_ICON = 9     -- a missing buff's icon, its red outline included
 ns.COMPACT_MISSING_ICON = 7
 
 -- Frame levels above the health bar's, each layer drawn over the one before. The aura

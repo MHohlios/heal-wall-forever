@@ -90,6 +90,7 @@ local function NewFrame(frames, name)
   function frame:SetSize(width, height) self.width, self.height = width, height end
   function frame:SetWidth(width) self.width = width end
   function frame:SetHeight(height) self.height = height end
+  function frame:RegisterForClicks(...) self.clicks = { ... } end
   function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
   function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
   function frame:SetAlpha(alpha) self.alpha = alpha end

@@ -243,11 +243,15 @@ describe("missing buffs", function()
   end)
 
   describe("after a cast fails", function()
-    local function Click() Button().scripts.PreClick(Button()) end
+    local function Click() Button().scripts.PreClick(Button(), "LeftButton", true) end
 
-    local function CastEvent(event, spellID)
-      fire(event, "player", "Cast-1", spellID)
+    local function CastEvent(event, spellID, castGUID)
+      fire(event, "player", castGUID or "Cast-1", spellID)
       NextFrame()
+    end
+
+    local function Sent(castGUID)
+      fire("UNIT_SPELLCAST_SENT", "player", "Yolo", castGUID, FORTITUDE)
     end
 
     before_each(function()
@@ -273,6 +277,19 @@ describe("missing buffs", function()
       assert.equal("Fortitude, on Yolo", (Shown()))
       CastEvent("UNIT_SPELLCAST_SUCCEEDED", FORTITUDE)
       CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)   -- a later cast, from a bar
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    it("blames only the button's own cast, once", function()
+      Click()
+      Sent("Cast-1")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-2")   -- from an action bar
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-1")
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Wait(4)
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-3")   -- a later one, from a bar
+      Wait(1)
       assert.equal("Fortitude, on Yolo", (Shown()))
     end)
 
@@ -306,7 +323,7 @@ describe("missing buffs", function()
       AurasChanged(Bar(2))
       fire("SPELLS_CHANGED")
       fire("GROUP_ROSTER_UPDATE")
-      Button().scripts.PreClick(Button())
+      Button().scripts.PreClick(Button(), "LeftButton", true)
       Wait(10)   -- an error here means a blocked action or a secret read
       assert.is_nil(next(addon.timers))
 
@@ -342,9 +359,29 @@ describe("missing buffs", function()
     end)
   end)
 
-  it("casts once a press, on release, whatever the game's key-down setting", function()
+  -- How many times a press casts, as the game's SecureActionButton_OnClick decides for each
+  -- part of it the button registered for. Only a mouse click may come as a secure one.
+  local function Casts(parts, isSecureMouse)
+    local useOnKeyDown = not isSecureMouse and Button():GetAttribute("useOnKeyDown")
+    local count = 0
+    for _, part in ipairs(parts) do
+      for _, registered in ipairs(Button().clicks) do
+        if registered == part and (part == "AnyDown") == useOnKeyDown then count = count + 1 end
+      end
+    end
+    return count
+  end
+
+  it("casts once for a key, a wheel notch, which has no release, and a mouse click", function()
     Join()
-    assert.is_false(Button():GetAttribute("useOnKeyDown"))
+    assert.is_boolean(Button():GetAttribute("useOnKeyDown"))   -- so the game's setting isn't used
+    assert.equal(1, Casts({ "AnyDown", "AnyUp" }))
+    assert.equal(1, Casts({ "AnyDown" }))
+    assert.equal(1, Casts({ "AnyDown", "AnyUp" }, true))
+  end)
+
+  it("names its key binding", function()
+    Join()
     local bindings = assert(io.open("Bindings.xml")):read("*a")
     local command = bindings:match('name="(.-)"')
     assert.equal("CLICK HealWallNextBuff:LeftButton", command)
@@ -360,7 +397,7 @@ describe("missing buffs", function()
 
   it("keeps the icons inside the lit edge, clear of the debuff icons and the bar's other spots", function()
     Join()
-    for bar, box in pairs({ [Bar(1)] = { 18, 5, 13 }, [Bar(1, "Compact1")] = { 3, 3, 7 } }) do
+    for bar, box in pairs({ [Bar(1)] = { 18, 5, 9 }, [Bar(1, "Compact1")] = { 3, 3, 7 } }) do
       local x, y, size = unpack(box)
       local row = bar.missingIcons
       assert.same({ "BOTTOMLEFT", x, y }, row.anchor)
@@ -368,6 +405,14 @@ describe("missing buffs", function()
       local debuffsLeft = bar.parts.width - 2 - bar.AuraAreas.Debuffs.width
       assert.is_true(x + row.width <= debuffsLeft)
     end
+    -- The debuff's name hangs from Prayer of Mending's top right corner, on the shorter
+    -- health bar of a class with mana
+    local bar = Bar(1)
+    local areas = bar.AuraAreas
+    local nameTop = -areas.PrayerOfMending.points.TOP[2] - areas.DebuffName.points.TOPLEFT[4]
+    local iconsTop = bar.Health.height - 5 - bar.missingIcons.height
+    assert.equal(36, bar.Health.height)
+    assert.is_true(nameTop + areas.DebuffName.height <= iconsTop)
   end)
 
   describe("the Buffs page", function()

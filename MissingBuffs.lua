@@ -19,7 +19,7 @@ local DETAIL_SIZE = 9
 local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
 local ICON_GAP = 1
 -- Where a bar's icons start, from its health bar's bottom left: inside the lit edge. On a
--- big bar that is right of Weakened Soul and under Prayer of Mending.
+-- big bar that is right of Weakened Soul and under Prayer of Mending and the debuff's name.
 local ICONS_X, ICONS_Y = 18, 5
 local COMPACT_ICONS_X, COMPACT_ICONS_Y = 3, 3
 
@@ -181,23 +181,26 @@ local function AddTiles()
   end
 end
 
--- Remembers whom this click casts on, in case it fails. A click during the global cooldown
+-- Remembers whom this press casts on, in case it fails. A press during the global cooldown
 -- fails whoever it's for, so it doesn't count.
-local function OnPreClick()
+local function OnPreClick(_, _, isDown)
+  if not isDown then return end
   local spellID = button:GetAttribute("spell")
   if InCombatLockdown() or not spellID or C_Spell.GetSpellCooldown(spellID).isActive then return end
   attempt = { unit = button:GetAttribute("unit"), spellID = spellID }
 end
 
--- The game says which spell failed, but not on whom
-local function OnCastEvent(event, spellID)
+-- The game says which cast failed, but not on whom. Being sent gives the button's cast its
+-- ID, which tells it from casts made elsewhere; one that fails before that has none.
+local function OnCastEvent(event, castGUID, spellID)
   if issecretvalue(spellID) or not attempt or spellID ~= attempt.spellID then return end
-  if event == "UNIT_SPELLCAST_FAILED" then
-    failedUntil[attempt.unit] = GetTime() + FAILED_SECONDS
-    updater:Show()
-  else
-    failedUntil[attempt.unit] = nil
+  if event == "UNIT_SPELLCAST_SENT" then
+    attempt.castGUID = attempt.castGUID or castGUID
+  elseif not attempt.castGUID or castGUID == attempt.castGUID then
+    local failed = event == "UNIT_SPELLCAST_FAILED"
+    failedUntil[attempt.unit] = failed and GetTime() + FAILED_SECONDS or nil
     attempt = nil
+    updater:Show()
   end
 end
 
@@ -216,10 +219,11 @@ function ns.CreateBuffButton(root)
   button = CreateFrame("Button", "HealWallNextBuff", holder, "SecureActionButtonTemplate")
   button:SetAllPoints()
   button:Hide()
-  -- One cast a press, as the key or mouse button comes up, whatever the game's "cast on key
-  -- down" setting
-  button:RegisterForClicks("AnyUp")
-  button:SetAttribute("useOnKeyDown", false)
+  -- One cast a press, as it goes down, whatever the game's "cast on key down" setting: the
+  -- mouse wheel has no release. The game still acts on the release of a mouse click it calls
+  -- secure, so both are registered; it acts on only one of them.
+  button:RegisterForClicks("AnyDown", "AnyUp")
+  button:SetAttribute("useOnKeyDown", true)
   -- A key still clicks a hidden button, so the game also disarms it in combat
   RegisterAttributeDriver(button, "type", "[combat] nil; spell")
   button:SetScript("PreClick", OnPreClick)
@@ -242,6 +246,7 @@ function ns.CreateBuffButton(root)
   }) do
     updater:RegisterEvent(event)
   end
+  updater:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
   updater:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
   updater:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
   ReadKnownBuffs()
@@ -366,9 +371,11 @@ local function Refresh()
 end
 
 updater:SetScript("OnUpdate", Refresh)
-updater:SetScript("OnEvent", function(_, event, _, _, spellID)
-  if event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
-    OnCastEvent(event, spellID)
+updater:SetScript("OnEvent", function(_, event, _, ...)
+  if event == "UNIT_SPELLCAST_SENT" then
+    OnCastEvent(event, select(2, ...))   -- after the target's name
+  elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+    OnCastEvent(event, ...)
   elseif event == "SPELLS_CHANGED" then
     ReadKnownBuffs()
   else
