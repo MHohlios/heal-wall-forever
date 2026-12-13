@@ -1,7 +1,8 @@
 -- HealWall: the Esc > Options > AddOns > HealWall panel, also opened by /healwall and the
 -- minimap button.
 -- A canvas panel in two sections, each headed with whose settings it changes: the frame's,
--- shared by every character, and this character's clicks, the bindings screen.
+-- shared by every character, and this character's clicks, the bindings screen. A class with
+-- buffs to keep up gets a second page under it, Buffs.
 -- The game's Settings canvas is about 601 pixels tall and doesn't scroll; with every line
 -- showing, the panel takes about 565.
 local _, ns = ...
@@ -82,6 +83,51 @@ local function CreateScaleSlider(panel, anchor)
   return slider
 end
 
+local function CreateBuffCheckbox(panel, buff)
+  local icon = C_Spell.GetSpellTexture(buff.ranks[1])
+  local checkbox = ns.CreateCheckbox(panel, string.format("|T%s:18|t %s", icon, buff.name), function(checked)
+    ns.SetBuffWatched(buff, checked)
+  end)
+  local who = checkbox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  who:SetPoint("RIGHT", checkbox, "LEFT", SECTION_WIDTH + 4, 0)
+  who:SetText(buff.who)
+  return checkbox
+end
+
+-- The Buffs page: a checkbox for each buff the character knows when it opens
+local function CreateBuffsPage(buffs)
+  local panel = CreateFrame("Frame")
+  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  title:SetPoint("TOPLEFT", 16, -16)
+  title:SetText("HealWall: Buffs")
+  local section = CreateSection(panel, title, 12, "Buffs to keep up", "Only for " .. UnitName("player"))
+
+  local checkboxes = {}
+  for _, buff in ipairs(buffs) do checkboxes[buff] = CreateBuffCheckbox(panel, buff) end
+
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetWidth(SECTION_WIDTH)
+  note:SetJustifyH("LEFT")
+  note:SetText("Untick a buff to stop watching it. To use a key or the mouse wheel for the button, set "
+    .. "\"Cast next missing buff\" in Options > Keybindings.")
+
+  panel:SetScript("OnShow", function()
+    for _, checkbox in pairs(checkboxes) do checkbox:Hide() end
+    local y = -4
+    for _, buff in ipairs(ns.KnownBuffs()) do
+      local checkbox = checkboxes[buff]
+      checkbox:SetPoint("TOPLEFT", section, "BOTTOMLEFT", -4, y)
+      checkbox:SetChecked(ns.IsBuffWatched(buff))
+      checkbox:Show()
+      y = y - CHECKBOX_SIZE
+    end
+    note:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 8)
+  end)
+
+  panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run
+  Settings.RegisterCanvasLayoutSubcategory(category, panel, "Buffs")
+end
+
 function ns.CreateSettingsPanel()
   local panel = CreateFrame("Frame")
 
@@ -105,6 +151,8 @@ function ns.CreateSettingsPanel()
 
   category = Settings.RegisterCanvasLayoutCategory(panel, "HealWall")
   Settings.RegisterAddOnCategory(category)
+  local buffs = ns.ClassBuffs()
+  if buffs then CreateBuffsPage(buffs) end
 end
 
 function ns.OpenSettings()

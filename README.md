@@ -35,6 +35,17 @@ compact pet bar shows the pet's name, Prayer of Mending and one debuff. Every ba
 compact, takes the same clicks. If you're moved to another raid group in combat, the big
 column switches to it when combat ends.
 
+A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
+red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only
+on classes with mana), Shadow Protection and, on you, Inner Fire. The button above the frame
+casts the next one, on you, then your group, then the rest of the raid, moving on by itself as
+people go out of range. Under it, "×5" beside a buff's icon means five players miss it. Any
+rank counts, as do the group prayers, and a buff with under 2 minutes left counts as missing.
+To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
+The Buffs page under HealWall in the settings turns off the buffs you don't want to keep up.
+The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
+shows there.
+
 ## Install
 
 Link this repo into the game's AddOns folder so edits here load in game:
@@ -64,6 +75,7 @@ With direnv, `direnv allow` once and then run `make check` directly. `make lint`
 package.
 
 - `.luacheckrc` lists the WoW globals the addon uses; add new ones there.
+- `Bindings.xml` adds the key binding. The game loads it by name, so it isn't in the TOC.
 - `spec/` holds the busted tests. `spec/helpers/addon.lua` stubs just enough WoW API to
   load every file in `HealWall.toc`, in order, and returns the addon's namespace. A spec
   can fire events through it, such as `PLAYER_LOGIN`, to smoke-test the real files.

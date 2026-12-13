@@ -722,7 +722,10 @@ describe("logging in", function()
       addon.points = { HOLY, DISCIPLINE }
       markers = {}
       for _, frame in ipairs(addon.frames) do
-        if rawget(frame, "template") == "UICheckButtonTemplate" then perSpec = frame end   -- the last one made
+        -- The last one made, the Buffs page's aside
+        if rawget(frame, "template") == "UICheckButtonTemplate" and frame.parent ~= addon.subpages.Buffs then
+          perSpec = frame
+        end
         if rawget(frame, "fill") and rawget(frame, "line") then markers[#markers + 1] = frame end
       end
       _G.HealWall.RefreshBindingsScreen()   -- as opening the settings panel does

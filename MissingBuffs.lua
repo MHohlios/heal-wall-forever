@@ -1,0 +1,402 @@
+-- HealWall: shows the buffs each player misses on their bar, and a button above the display
+-- that casts the next one, with a count for each buff under it.
+--
+-- Auras are secret in combat, encounters and PvP matches, so they are read only while the
+-- game says they aren't, and everything here hides the rest of the time. The button is
+-- secure: the game itself hides and disarms it in combat, when HealWall can't.
+local _, ns = ...
+
+local BORDER = 2
+local BUTTON_HEIGHT = 34
+local ICON_SIZE = 26
+local TILE_WIDTH = 31   -- four fit the button's width
+local TILE_HEIGHT = 17
+local TILE_ICON = 11
+local GAP = 2
+local RING_CLEARANCE = 6   -- between the tiles and the display, clear of the drag ring
+local NAME_SIZE = 10
+local DETAIL_SIZE = 9
+local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
+local ICON_GAP = 1
+-- Where a bar's icons start, from its health bar's bottom left: inside the lit edge. On a
+-- big bar that is right of Weakened Soul and under Prayer of Mending. The
+-- top of the icons may meet the first debuff's name, which draws over them.
+local ICONS_X, ICONS_Y = 18, 5
+local COMPACT_ICONS_X, COMPACT_ICONS_Y = 3, 3
+
+local GOLD = { 1, 0.82, 0 }
+local GREY = { 0.33, 0.33, 0.33 }
+local TILE_BORDER = { 0.27, 0.27, 0.27 }
+local FILL = { 0.08, 0.07, 0.06 }
+local RED = { 1, 0.23, 0.19 }
+local WHITE = { 1, 1, 1 }
+local DETAIL_COLOR = { 0.8, 0.75, 0.6 }
+local TOO_FAR_ALPHA = 0.75
+
+local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
+local FAILED_SECONDS = 5      -- how long a failed cast puts its player behind the others
+local UNSENT_SECONDS = 0.5    -- how long a click can wait to be sent or to fail
+
+_G["BINDING_NAME_CLICK HealWallNextBuff:LeftButton"] = "Cast next missing buff"
+
+local button
+local bars = {}      -- players' bars in display order: my group's, then the other groups'
+local changed = {}   -- the bars to read again
+local known = {}     -- the buffs the character knows
+local castID = {}    -- each known buff's highest known rank
+local attempt        -- the button's last click: its unit, spell and time, and its cast's ID once sent
+local failedUntil = {}   -- when a unit's failed cast stops counting
+local recheck        -- the timer for the next check
+local nextPoll = 0   -- when to read again the bars that miss something
+local isShowing = false
+
+-- Runs Refresh once on the next frame, however many changes come before it
+local updater = CreateFrame("Frame")
+updater:Hide()
+
+-- Reads this bar's buffs again. Bars without missing-buff icons, such as pets', never do.
+function ns.BuffsChanged(bar)
+  if not bar.missingIcons then return end
+  changed[bar] = true
+  updater:Show()
+end
+
+local function AllBuffsChanged()
+  for _, bar in ipairs(bars) do ns.BuffsChanged(bar) end
+end
+
+-- The buffs the character's class keeps up, nil for a class without any
+function ns.ClassBuffs()
+  return ns.BUFFS[select(2, UnitClass("player"))]
+end
+
+-- The buffs the character knows, in casting order
+function ns.KnownBuffs()
+  return known
+end
+
+local function ReadKnownBuffs()
+  known, castID = {}, {}
+  for _, buff in ipairs(ns.ClassBuffs()) do
+    castID[buff] = ns.HighestKnownRank(buff, C_SpellBook.IsSpellKnown)
+    if castID[buff] then known[#known + 1] = buff end
+  end
+  AllBuffsChanged()
+end
+
+-- Saved per character, and only when unticked, so a buff learned later is watched
+function ns.IsBuffWatched(buff)
+  return not (HealWallCharDB.ignoredBuffs and HealWallCharDB.ignoredBuffs[buff.name])
+end
+
+function ns.SetBuffWatched(buff, isWatched)
+  HealWallCharDB.ignoredBuffs = HealWallCharDB.ignoredBuffs or {}
+  HealWallCharDB.ignoredBuffs[buff.name] = not isWatched or nil
+  AllBuffsChanged()
+end
+
+local function WatchedBuffs()
+  local watched = {}
+  for _, buff in ipairs(known) do
+    if ns.IsBuffWatched(buff) then watched[#watched + 1] = buff end
+  end
+  return watched
+end
+
+-- Icons on the bars
+
+-- A row of icons outlined in red. The frame never takes the mouse, so clicks reach the bar.
+function ns.AddMissingIcons(bar)
+  local buffs = ns.ClassBuffs()
+  if not buffs then return end
+  local isCompact = bar.parts.isCompact
+  local size = isCompact and ns.COMPACT_MISSING_ICON or ns.MISSING_ICON
+  local row = CreateFrame("Frame", nil, bar.Health)
+  row:SetSize(#buffs * (size + ICON_GAP), size)
+  row:SetPoint("BOTTOMLEFT", isCompact and COMPACT_ICONS_X or ICONS_X, isCompact and COMPACT_ICONS_Y or ICONS_Y)
+  row:SetFrameLevel(bar.Health:GetFrameLevel() + ns.MISSING_ICONS_LEVEL)
+  row:Hide()
+  row.Icons = {}
+  for index in ipairs(buffs) do
+    local outline = row:CreateTexture(nil, "BACKGROUND")
+    outline:SetSize(size, size)
+    outline:SetPoint("LEFT", (index - 1) * (size + ICON_GAP), 0)
+    outline:SetColorTexture(unpack(RED))
+    local icon = row:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", outline, ICON_OUTLINE, -ICON_OUTLINE)
+    icon:SetPoint("BOTTOMRIGHT", outline, -ICON_OUTLINE, ICON_OUTLINE)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.Icons[index] = { outline = outline, icon = icon }
+  end
+  bar.missingIcons = row
+  bar.missing = {}
+  bars[#bars + 1] = bar
+end
+
+local function ShowMissingIcons(bar)
+  local row, count = bar.missingIcons, 0
+  for _, buff in ipairs(known) do
+    if bar.missing[buff] then
+      count = count + 1
+      row.Icons[count].icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
+    end
+  end
+  for index, shown in ipairs(row.Icons) do
+    shown.outline:SetShown(index <= count)
+    shown.icon:SetShown(index <= count)
+  end
+  row:SetShown(count > 0)
+end
+
+-- The button and its tiles
+
+local function AddBox(frame, border)
+  frame.Border = frame:CreateTexture(nil, "BACKGROUND")
+  frame.Border:SetAllPoints()
+  local fill = frame:CreateTexture(nil, "BORDER")
+  fill:SetPoint("TOPLEFT", border, -border)
+  fill:SetPoint("BOTTOMRIGHT", -border, border)
+  fill:SetColorTexture(unpack(FILL))
+  frame.Icon = frame:CreateTexture(nil, "ARTWORK")
+  frame.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+end
+
+local function AddText(frame, size)
+  local text = frame:CreateFontString(nil, "OVERLAY")
+  text:SetFont(GameFontHighlightSmall:GetFont(), size)
+  text:SetJustifyH("LEFT")
+  text:SetWordWrap(false)
+  return text
+end
+
+local function AddTiles()
+  button.Tiles = {}
+  for index in ipairs(ns.ClassBuffs()) do
+    local tile = CreateFrame("Frame", nil, button)
+    tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
+    tile:SetPoint("TOPLEFT", button, "BOTTOMLEFT", (index - 1) * (TILE_WIDTH + GAP), -GAP)
+    AddBox(tile, 1)
+    tile.Icon:SetSize(TILE_ICON, TILE_ICON)
+    tile.Icon:SetPoint("LEFT", 3, 0)
+    tile.Count = AddText(tile, DETAIL_SIZE)
+    tile.Count:SetPoint("LEFT", tile.Icon, "RIGHT", 1, 0)
+    button.Tiles[index] = tile
+  end
+end
+
+-- Remembers whom this click casts on, in case it fails. The press comes first, even on a
+-- grey button. If that cast, its attempt has been sent or is over by the release; if not,
+-- the release may cast, perhaps on someone new, and replaces it. During the global cooldown
+-- a cast fails whoever it's for, so no unit is kept to blame.
+local function OnPreClick(_, _, isDown)
+  if InCombatLockdown() or not (isDown or attempt) then return end
+  if attempt and attempt.castGUID and GetTime() - attempt.time < FAILED_SECONDS then return end
+  local spellID = button:GetAttribute("spell")
+  local onCooldown = spellID and C_Spell.GetSpellCooldown(spellID).isActive
+  attempt = { unit = not onCooldown and button:GetAttribute("unit") or nil, spellID = spellID, time = GetTime() }
+end
+
+-- The game says which cast failed, but not on whom. Being sent gives the button's cast its
+-- ID, which tells it from casts made elsewhere. One that fails before that has none, but
+-- does so at once, so a click that brought neither didn't cast.
+local function OnCastEvent(event, castGUID, spellID)
+  if issecretvalue(spellID) or not attempt or spellID ~= attempt.spellID then return end
+  if not attempt.castGUID and GetTime() - attempt.time > UNSENT_SECONDS then
+    attempt = nil
+  elseif event == "UNIT_SPELLCAST_SENT" then
+    if not attempt.castGUID then attempt.castGUID, attempt.time = castGUID, GetTime() end
+  elseif not attempt.castGUID or castGUID == attempt.castGUID then
+    if attempt.unit then
+      local failed = event == "UNIT_SPELLCAST_FAILED"
+      failedUntil[attempt.unit] = failed and GetTime() + FAILED_SECONDS or nil
+    end
+    attempt = nil
+    updater:Show()
+  end
+end
+
+-- Called once, out of combat, when the display is built
+function ns.CreateBuffButton(root)
+  if not ns.ClassBuffs() then return end
+  local room = RING_CLEARANCE + TILE_HEIGHT + GAP
+  -- The game hides what this holds as combat starts, and shows it again after
+  local holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
+  holder:SetSize(ns.BAR_WIDTH, BUTTON_HEIGHT)
+  holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, room)
+  RegisterStateDriver(holder, "visibility", "[combat] hide; show")
+  -- Keeps room for the button on screen above the display
+  root:SetClampRectInsets(0, 0, room + BUTTON_HEIGHT, 0)
+
+  button = CreateFrame("Button", "HealWallNextBuff", holder, "SecureActionButtonTemplate")
+  button:SetAllPoints()
+  button:Hide()
+  -- One cast a press, as it goes down, whatever the game's "cast on key down" setting: the
+  -- mouse wheel has no release. The game still acts on the release of a mouse click it calls
+  -- secure, so both are registered; it acts on only one of them.
+  button:RegisterForClicks("AnyDown", "AnyUp")
+  button:SetAttribute("useOnKeyDown", true)
+  -- A key still clicks a hidden button, so the game also disarms it in combat
+  RegisterAttributeDriver(button, "type", "[combat] nil; spell")
+  button:SetScript("PreClick", OnPreClick)
+
+  AddBox(button, BORDER)
+  button.Icon:SetSize(ICON_SIZE, ICON_SIZE)
+  button.Icon:SetPoint("LEFT", BORDER + 2, 0)
+  button.Name = AddText(button, NAME_SIZE)
+  button.Name:SetPoint("TOPLEFT", button.Icon, "TOPRIGHT", 5, -2)
+  button.Name:SetPoint("RIGHT", -BORDER, 0)
+  button.Detail = AddText(button, DETAIL_SIZE)
+  button.Detail:SetPoint("BOTTOMLEFT", button.Icon, "BOTTOMRIGHT", 5, 2)
+  button.Detail:SetPoint("RIGHT", -BORDER, 0)
+  button.Detail:SetTextColor(unpack(DETAIL_COLOR))
+  AddTiles()
+
+  for _, event in ipairs({
+    "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
+    "PLAYER_ENTERING_WORLD",
+  }) do
+    updater:RegisterEvent(event)
+  end
+  updater:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+  updater:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+  updater:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+  ReadKnownBuffs()
+end
+
+local function ShowTiles(buffs, castBuff)
+  local count = 0
+  for _, buff in ipairs(buffs) do
+    local missing = ns.CountMissing(buff, bars)
+    if missing > 0 then
+      count = count + 1
+      local tile = button.Tiles[count]
+      local isNext = buff == castBuff
+      tile.Border:SetColorTexture(unpack(isNext and GOLD or TILE_BORDER))
+      tile.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
+      tile.Count:SetText("×" .. missing)
+      tile.Count:SetTextColor(unpack(isNext and GOLD or WHITE))
+    end
+  end
+  for index, tile in ipairs(button.Tiles) do tile:SetShown(index <= count) end
+end
+
+-- Arms the button for this buff and bar. Out of range it's grey and, with no spell, dead.
+local function ShowButton(buff, bar, isInRange)
+  button:SetAttribute("unit", bar.unit)
+  button:SetAttribute("spell", isInRange and castID[buff] or nil)
+  button.Border:SetColorTexture(unpack(isInRange and GOLD or GREY))
+  button:SetAlpha(isInRange and 1 or TOO_FAR_ALPHA)
+  button.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
+  button.Icon:SetDesaturated(not isInRange)
+  button.Name:SetText(buff.short)
+  if bar.isMe then
+    button.Detail:SetText("on you")
+  else
+    button.Detail:SetFormattedText(isInRange and "on %s" or "%s: too far", (UnitName(bar.unit)))
+  end
+  button:Show()
+end
+
+local function HideButton()
+  button:SetAttribute("spell", nil)
+  button:Hide()
+end
+
+-- Keeping up to date
+
+local function ReadBuffs(bar, buffs)
+  local unit = bar.unit
+  bar.isMe = bar.isPlayer
+  bar.usesMana = bar.showsMana
+  bar.isCounted = unit ~= nil and not bar.status and UnitIsVisible(unit)
+  bar.missing, bar.nextDue = ns.MissingBuffs(buffs, bar, GetTime(), function(spellID)
+    local aura = C_UnitAuras.GetUnitAuraBySpellID(unit, spellID)
+    return aura and aura.expirationTime
+  end)
+end
+
+-- My own spells always reach me; the game has no range for Inner Fire, which only I can have
+local function IsInRange(buff, bar)
+  return bar.isMe or C_Spell.IsSpellInRange(castID[buff], bar.unit) == true
+end
+
+local function HasFailed(bar)
+  return (failedUntil[bar.unit] or 0) > GetTime()
+end
+
+-- My bar, then the rest in display order
+local function MeFirst()
+  local ordered = {}
+  for _, bar in ipairs(bars) do
+    if bar.isMe then table.insert(ordered, 1, bar) else ordered[#ordered + 1] = bar end
+  end
+  return ordered
+end
+
+-- Reads a bar again twice a second while it misses something, since people move, and
+-- otherwise only once its next buff runs low. The time of the next poll is kept between
+-- refreshes, so other changes, however frequent, never put it off.
+local function AddDueBars()
+  local now = GetTime()
+  local isPoll = now >= nextPoll
+  if isPoll then nextPoll = now + RECHECK_SECONDS end
+  for _, bar in ipairs(bars) do
+    if isPoll and next(bar.missing) or bar.nextDue and bar.nextDue <= now then changed[bar] = true end
+  end
+end
+
+local function ScheduleRecheck()
+  local nextCheck
+  for _, bar in ipairs(bars) do
+    local due = next(bar.missing) and nextPoll or bar.nextDue
+    if due then nextCheck = math.min(nextCheck or due, due) end
+  end
+  if not nextCheck then return end
+  recheck = C_Timer.NewTimer(math.max(nextCheck - GetTime(), 0), function() updater:Show() end)
+end
+
+-- Hides everything while auras are secret. In combat the game has hidden the button already.
+local function HideAll()
+  if not InCombatLockdown() then HideButton() end
+  if not isShowing then return end
+  isShowing = false
+  for _, bar in ipairs(bars) do bar.missingIcons:Hide() end
+end
+
+local function Refresh()
+  updater:Hide()
+  if not button then return end
+  if recheck then recheck:Cancel() end
+  if InCombatLockdown() or C_Secrets.ShouldAurasBeSecret() then return HideAll() end
+
+  isShowing = true
+  AddDueBars()
+  local buffs = WatchedBuffs()
+  for bar in pairs(changed) do
+    ReadBuffs(bar, buffs)
+    ShowMissingIcons(bar)
+  end
+  changed = {}
+
+  local buff, bar, isInRange = ns.NextBuff(buffs, MeFirst(), IsInRange, HasFailed)
+  if buff then
+    ShowTiles(buffs, isInRange and buff)
+    ShowButton(buff, bar, isInRange)
+  else
+    HideButton()
+  end
+  ScheduleRecheck()
+end
+
+updater:SetScript("OnUpdate", Refresh)
+updater:SetScript("OnEvent", function(_, event, _, ...)
+  if event == "UNIT_SPELLCAST_SENT" then
+    OnCastEvent(event, select(2, ...))   -- after the target's name
+  elseif event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+    OnCastEvent(event, ...)
+  elseif event == "SPELLS_CHANGED" then
+    ReadKnownBuffs()
+  else
+    AllBuffsChanged()
+  end
+end)

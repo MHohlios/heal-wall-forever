@@ -23,6 +23,8 @@ ns.DEBUFF_SPACING = 2
 ns.MAX_DEBUFFS = 3
 ns.AGGRO_SIZE = 10      -- the aggro corner's two short sides
 ns.COMPACT_AGGRO_SIZE = 6
+ns.MISSING_ICON = 13    -- a missing buff's icon, its red outline included
+ns.COMPACT_MISSING_ICON = 7
 
 -- Frame levels above the health bar's, each layer drawn over the one before. The aura
 -- icons sit one level above their container.
@@ -30,6 +32,7 @@ ns.CURABLE_EDGE_LEVEL = 1
 ns.LOUD_EDGE_LEVEL = 2
 ns.AGGRO_LEVEL = 3
 ns.AURA_LEVEL = 4
+ns.MISSING_ICONS_LEVEL = 4   -- over the edges, under the aura icons and the debuff's name
 
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }

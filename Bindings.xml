@@ -1,0 +1,4 @@
+<Bindings>
+  <!-- Clicks the buff button MissingBuffs.lua makes, where the binding is also named -->
+  <Binding name="CLICK HealWallNextBuff:LeftButton" category="HealWall"/>
+</Bindings>

@@ -1,0 +1,562 @@
+-- The missing buffs' icons, tiles and button, around the game's combat and secrecy rules
+local addon = require("spec.helpers.addon")
+
+describe("missing buffs", function()
+  local fire, units
+  local PRIEST_SPELLS = {
+    { "Power Word: Fortitude", "Rank 1", 1243 }, { "Power Word: Fortitude", "Rank 2", 1244 },
+    { "Divine Spirit", "Rank 1", 14752 }, { "Shadow Protection", "Rank 1", 976 }, { "Inner Fire", "Rank 1", 588 },
+  }
+  local FORTITUDE, SPIRIT, SHADOW, INNER_FIRE = 1244, 14752, 976, 588
+
+  -- Each frame the game runs every shown frame's OnUpdate
+  local function NextFrame()
+    for _, frame in ipairs(addon.frames) do
+      if frame.scripts.OnUpdate and frame:IsShown() then frame.scripts.OnUpdate(frame) end
+    end
+  end
+
+  local function Wait(seconds)
+    addon.now = addon.now + seconds
+    for timer in pairs(addon.timers) do
+      if timer.due <= addon.now then
+        addon.timers[timer] = nil
+        timer.callback()
+      end
+    end
+    NextFrame()
+  end
+
+  -- Puts a unit on a bar, as its group header does
+  local function Seat(bar, unit)
+    bar.scripts.OnAttributeChanged(bar, "unit", unit)
+  end
+
+  local function Bar(index, column)
+    return _G["HealWall" .. (column or "MyGroup")]:GetAttribute("child" .. index)
+  end
+
+  local function Button() return _G.HealWallNextBuff end
+
+  local function StubUnits()
+    _G.UnitName = function(unit) return units[unit] and units[unit].name or "Fikus" end
+    _G.UnitClass = function(unit) return "", units[unit] and units[unit].class or addon.class, 5 end
+    _G.UnitExists = function(unit) return units[unit] ~= nil end
+    _G.UnitIsVisible = function(unit) return units[unit] ~= nil and not units[unit].unseen end
+    _G.UnitIsUnit = function(unit, other) return unit == other end
+    _G.UnitIsConnected = function(unit) return not units[unit].offline end
+    _G.UnitIsDead = function(unit) return units[unit].dead or false end
+    _G.UnitIsGhost = function(unit) return units[unit].ghost or false end
+    _G.UnitHealthMax = function() return 1000 end
+    for _, name in ipairs({ "UnitHealth", "UnitPower", "UnitPowerMax", "UnitInRange" }) do
+      _G[name] = function() return 0 end
+    end
+    _G.RAID_CLASS_COLORS = {}
+    _G.Enum.PowerType = { Mana = 0 }
+  end
+
+  local function LogIn(class, spells)
+    local _
+    _, fire = addon.Load()
+    addon.class = class or "PRIEST"
+    addon.spells = spells or PRIEST_SPELLS
+    units = { player = { name = "Fikus", class = addon.class } }
+    StubUnits()
+    fire("ADDON_LOADED", addon.ADDON)
+    fire("PLAYER_LOGIN")
+  end
+
+  -- Logs in with these players on my group's bars after mine, and lets the first scan run
+  local function Join(members)
+    LogIn()
+    Seat(Bar(1), "player")
+    for index, member in ipairs(members or {}) do
+      units["party" .. index] = member
+      Seat(Bar(index + 1), "party" .. index)
+    end
+    NextFrame()
+  end
+
+  local function AurasChanged(bar)
+    bar.scripts.OnEvent(bar, "UNIT_AURA")
+  end
+
+  -- Gives a unit auras that never run out
+  local function Buff(unit, ...)
+    addon.auras[unit] = addon.auras[unit] or {}
+    for _, spellID in ipairs({ ... }) do addon.auras[unit][spellID] = 0 end
+  end
+
+  -- The icons on a bar, left to right
+  local function Icons(bar)
+    local icons = {}
+    if not bar.missingIcons:IsShown() then return icons end
+    for _, shown in ipairs(bar.missingIcons.Icons) do
+      if shown.icon:IsShown() then icons[#icons + 1] = shown.icon.texture end
+    end
+    return icons
+  end
+
+  -- The tiles under the button, the one about to be cast in brackets
+  local function Tiles()
+    local tiles = {}
+    for _, tile in ipairs(Button().Tiles) do
+      if tile:IsShown() then
+        local text = tile.Icon.texture .. tile.Count.text
+        tiles[#tiles + 1] = tile.Border.color[2] == 0.82 and "[" .. text .. "]" or text
+      end
+    end
+    return tiles
+  end
+
+  -- What the button says and what a click would cast
+  local function Shown()
+    local button = Button()
+    if not button:IsShown() then return nil end
+    return button.Name.text .. ", " .. button.Detail.text, button:GetAttribute("spell"), button:GetAttribute("unit")
+  end
+
+  it("shows my own missing buffs alone, and casts the highest rank of the first on me", function()
+    Join()
+    assert.same({ "icon1244", "icon14752", "icon976", "icon588" }, Icons(Bar(1)))
+    assert.same({ "Fortitude, on you", FORTITUDE, "player" }, { Shown() })
+    assert.same({ "[icon1244×1]", "icon14752×1", "icon976×1", "icon588×1" }, Tiles())
+  end)
+
+  it("goes through my group by buff, then hides once nobody misses anything", function()
+    Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+    assert.same({ "[icon1244×3]", "icon14752×2", "icon976×3", "icon588×1" }, Tiles())
+    assert.same({ "icon1244", "icon976" }, Icons(Bar(2)))
+
+    Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+    AurasChanged(Bar(1))
+    assert.same({ "Fortitude, on you", FORTITUDE, "player" }, { Shown() })   -- until the next frame
+    NextFrame()
+    assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+
+    Buff("party1", FORTITUDE, SHADOW)
+    Buff("party2", FORTITUDE, SHADOW)
+    AurasChanged(Bar(2))
+    AurasChanged(Bar(3))
+    NextFrame()
+    assert.same({ "Spirit, on Mossy", SPIRIT, "party2" }, { Shown() })
+    assert.same({ "[icon14752×1]" }, Tiles())
+
+    Buff("party2", SPIRIT)
+    AurasChanged(Bar(3))
+    NextFrame()
+    assert.is_nil(Shown())
+    assert.is_nil(Button():GetAttribute("spell"))   -- a key still clicks a hidden button
+    assert.same({}, Icons(Bar(3)))
+    assert.is_nil(next(addon.timers))   -- nothing left to poll
+  end)
+
+  it("follows people in and out of range twice a second, grey when only someone far is left", function()
+    Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+    Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+    Buff("party2", SPIRIT, SHADOW)
+    Buff("party1", SHADOW)
+    Wait(0.5)
+    assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+
+    addon.outOfRange.party1 = true
+    Wait(0.5)
+    assert.same({ "Fortitude, on Mossy", FORTITUDE, "party2" }, { Shown() })
+    assert.same({ "[icon1244×2]" }, Tiles())
+
+    Buff("party2", FORTITUDE)
+    Wait(0.5)
+    assert.same({ "Fortitude, Yolo: too far", nil, "party1" }, { Shown() })
+    assert.is_true(Button().Icon.desaturated)
+    assert.same({ "icon1244×1" }, Tiles())
+
+    addon.outOfRange.party1 = nil
+    Wait(0.5)
+    assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+    assert.is_false(Button().Icon.desaturated)
+  end)
+
+  it("still reads everyone who misses something twice a second while others change nonstop", function()
+    Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+    units.party1.unseen = true   -- no event says so
+    for _ = 1, 6 do
+      AurasChanged(Bar(3))
+      Wait(0.1)
+    end
+    assert.same({}, Icons(Bar(2)))
+    assert.same({ "[icon1244×2]", "icon14752×2", "icon976×2", "icon588×1" }, Tiles())
+  end)
+
+  it("casts Inner Fire, which has no range, on me", function()
+    Join()
+    _G.C_Spell.IsSpellInRange = function() return nil end
+    Buff("player", FORTITUDE, SPIRIT, SHADOW)
+    Wait(0.5)
+    assert.same({ "Inner Fire, on you", INNER_FIRE, "player" }, { Shown() })
+  end)
+
+  it("leaves out dead, ghost, offline and unseen players, and pets", function()
+    Join({
+      { name = "Yolo", class = "WARRIOR", dead = true }, { name = "Mossy", class = "DRUID", ghost = true },
+      { name = "Holly", class = "PRIEST", offline = true }, { name = "Frostina", class = "MAGE", unseen = true },
+    })
+    assert.same({ "[icon1244×1]", "icon14752×1", "icon976×1", "icon588×1" }, Tiles())
+    for index = 2, 5 do assert.same({}, Icons(Bar(index))) end
+    assert.is_nil(Bar(1, "MyGroupPets").missingIcons)
+
+    units.party1.dead = false   -- resurrected
+    Bar(2).scripts.OnEvent(Bar(2), "UNIT_HEALTH")
+    units.party4.unseen = false   -- and Frostina comes closer
+    Bar(5).scripts.OnEvent(Bar(5), "UNIT_IN_RANGE_UPDATE")
+    NextFrame()
+    assert.same({ "[icon1244×3]", "icon14752×2", "icon976×3", "icon588×1" }, Tiles())
+  end)
+
+  it("drops a player who leaves", function()
+    Join({ { name = "Yolo", class = "WARRIOR" } })
+    Seat(Bar(2), nil)
+    NextFrame()
+    assert.same({ "[icon1244×1]", "icon14752×1", "icon976×1", "icon588×1" }, Tiles())
+  end)
+
+  it("buffs me, then my group, then the raid's others, with smaller icons on their bars", function()
+    Join()
+    units.raid1 = { name = "Tanky", class = "WARRIOR" }
+    units.raid2 = { name = "Yolo", class = "WARRIOR" }
+    Seat(Bar(1), "raid2")   -- a tank, listed above me
+    Seat(Bar(2), "player")
+    Seat(Bar(1, "Compact1"), "raid1")
+    NextFrame()
+    assert.equal("Fortitude, on you", (Shown()))
+    Buff("player", FORTITUDE)
+    Wait(0.5)
+    assert.equal("Fortitude, on Yolo", (Shown()))
+    Buff("raid2", FORTITUDE)
+    Wait(0.5)
+    assert.equal("Fortitude, on Tanky", (Shown()))
+    assert.same({ "icon1244", "icon976" }, Icons(Bar(1, "Compact1")))
+    assert.equal(7, Bar(1, "Compact1").missingIcons.height)
+  end)
+
+  it("checks again when a buff drops under 2 minutes, and not before", function()
+    Join()
+    Buff("player", SPIRIT, SHADOW, INNER_FIRE)
+    addon.auras.player[FORTITUDE] = addon.now + 1800
+    AurasChanged(Bar(1))
+    NextFrame()
+    assert.is_nil(Shown())
+    local timer = next(addon.timers)
+    assert.equal(addon.now + 1680, timer.due)
+    Wait(1680)
+    assert.is_nil(Shown())   -- exactly 2 minutes left
+    Wait(0.1)
+    assert.equal("Fortitude, on you", (Shown()))
+  end)
+
+  describe("after a cast fails", function()
+    local function Click() Button().scripts.PreClick(Button(), "LeftButton", true) end
+
+    local function CastEvent(event, spellID, castGUID)
+      fire(event, "player", castGUID or "Cast-1", spellID)
+      NextFrame()
+    end
+
+    local function Sent(castGUID)
+      fire("UNIT_SPELLCAST_SENT", "player", "Yolo", castGUID, FORTITUDE)
+    end
+
+    before_each(function()
+      Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      Wait(0.5)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    it("tries the others for a few seconds, then comes back", function()
+      Click()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Wait(5)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    it("ignores failures that aren't this button's", function()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)   -- nothing clicked
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      Click()
+      CastEvent("UNIT_SPELLCAST_FAILED", 139)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      CastEvent("UNIT_SPELLCAST_SUCCEEDED", FORTITUDE)
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)   -- a later cast, from a bar
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    it("blames only the button's own cast, once", function()
+      Click()
+      Sent("Cast-1")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-2")   -- from an action bar
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-1")
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Wait(4)
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-3")   -- a later one, from a bar
+      Wait(1)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    local function Release() Button().scripts.PreClick(Button(), "LeftButton", false) end
+
+    it("blames whoever a release cast on, not whom the press was for", function()
+      Click()
+      Buff("party1", FORTITUDE)   -- someone else buffs Yolo while the mouse is held
+      Wait(0.5)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Release()
+      Sent("Cast-1")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      addon.auras.party1 = nil   -- both need it again
+      Wait(0.5)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      addon.outOfRange.party1 = true
+      Buff("party2", SHADOW)
+      units.party3 = { name = "Holly", class = "PRIEST" }
+      Seat(Bar(4), "party3")
+      NextFrame()
+      assert.equal("Fortitude, on Holly", (Shown()))   -- Mossy waits behind her
+    end)
+
+    it("blames whoever the press cast on when the button moves before the release", function()
+      Click()
+      Sent("Cast-1")
+      addon.outOfRange.party1 = true
+      Wait(0.5)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Release()
+      addon.outOfRange.party1 = nil
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Mossy", (Shown()))   -- Yolo waits behind
+    end)
+
+    it("blames whoever a release cast on after a press on the grey button", function()
+      addon.outOfRange.party1, addon.outOfRange.party2 = true, true
+      Wait(0.5)
+      assert.equal("Fortitude, Yolo: too far", (Shown()))
+      Click()
+      addon.outOfRange = {}
+      Wait(0.5)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      Release()
+      Sent("Cast-1")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+    end)
+
+    it("forgets a click that cast nothing, before a cast from elsewhere fails", function()
+      Click()
+      Wait(1)
+      Sent("Cast-2")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-2")
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    it("leaves nothing to blame when the press already failed before the release", function()
+      Click()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      Release()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-2")   -- from an action bar
+      assert.equal("Fortitude, on Mossy", (Shown()))
+    end)
+
+    it("doesn't blame the player for a click during the global cooldown", function()
+      addon.onCooldown = true
+      Click()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+
+    it("ignores a failure whose spell is secret, even the button's own", function()
+      Click()
+      _G.issecretvalue = function(value) return value == FORTITUDE end
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+  end)
+
+  describe("while auras are secret", function()
+    it("hides everything in combat without touching the button, and shows it again after", function()
+      Join({ { name = "Yolo", class = "WARRIOR" } })
+      local drivers = addon.drivers[Button().parent]
+      assert.equal("[combat] hide; show", drivers.visibility)   -- the game hides it, and
+      assert.equal("[combat] nil; spell", addon.drivers[Button()].type)   -- a key casts nothing
+
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      NextFrame()
+      assert.same({}, Icons(Bar(1)))
+      assert.same({}, Icons(Bar(2)))
+      AurasChanged(Bar(2))
+      fire("SPELLS_CHANGED")
+      fire("GROUP_ROSTER_UPDATE")
+      Button().scripts.PreClick(Button(), "LeftButton", true)
+      Wait(10)   -- an error here means a blocked action or a secret read
+      assert.is_nil(next(addon.timers))
+
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      addon.inCombat, addon.secretAuras = false, false
+      fire("PLAYER_REGEN_ENABLED")
+      NextFrame()
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      assert.same({ "icon1244", "icon976" }, Icons(Bar(2)))
+    end)
+
+    it("hides the icons and leaves the button alone in combat even if auras could be read", function()
+      Join()
+      addon.inCombat = true
+      fire("PLAYER_REGEN_DISABLED")
+      NextFrame()
+      assert.same({}, Icons(Bar(1)))
+    end)
+
+    it("hides and disarms the button out of combat too, until the game lifts the restriction", function()
+      Join()
+      addon.secretAuras = true
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 1)
+      NextFrame()
+      assert.is_nil(Shown())
+      assert.is_nil(Button():GetAttribute("spell"))
+      assert.same({}, Icons(Bar(1)))
+
+      addon.secretAuras = false
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+      NextFrame()
+      assert.equal("Fortitude, on you", (Shown()))
+    end)
+  end)
+
+  -- How many times a press casts, as the game's SecureActionButton_OnClick decides for each
+  -- part of it the button registered for. Only a mouse click may come as a secure one.
+  local function Casts(parts, isSecureMouse)
+    local useOnKeyDown = not isSecureMouse and Button():GetAttribute("useOnKeyDown")
+    local count = 0
+    for _, part in ipairs(parts) do
+      for _, registered in ipairs(Button().clicks) do
+        if registered == part and (part == "AnyDown") == useOnKeyDown then count = count + 1 end
+      end
+    end
+    return count
+  end
+
+  it("casts once for a key, a wheel notch, which has no release, and a mouse click", function()
+    Join()
+    assert.is_boolean(Button():GetAttribute("useOnKeyDown"))   -- so the game's setting isn't used
+    assert.equal(1, Casts({ "AnyDown", "AnyUp" }))
+    assert.equal(1, Casts({ "AnyDown" }))
+    assert.equal(1, Casts({ "AnyDown", "AnyUp" }, true))
+  end)
+
+  it("names its key binding", function()
+    Join()
+    local bindings = assert(io.open("Bindings.xml")):read("*a")
+    local command = bindings:match('name="(.-)"')
+    assert.equal("CLICK HealWallNextBuff:LeftButton", command)
+    assert.equal("Cast next missing buff", _G["BINDING_NAME_" .. command])
+  end)
+
+  it("sits above the display, which keeps room for it on screen", function()
+    Join()
+    assert.same({ "BOTTOMLEFT", _G.HealWallFrame, "TOPLEFT", 0, 25 }, Button().parent.anchor)
+    assert.equal(130, Button().parent.width)
+    assert.same({ 0, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+  end)
+
+  it("keeps the icons inside the lit edge, clear of the debuff icons and the bar's other spots", function()
+    Join()
+    for bar, box in pairs({ [Bar(1)] = { 18, 5, 13 }, [Bar(1, "Compact1")] = { 3, 3, 7 } }) do
+      local x, y, size = unpack(box)
+      local row = bar.missingIcons
+      assert.same({ "BOTTOMLEFT", x, y }, row.anchor)
+      assert.equal(size, row.height)
+      local debuffsLeft = bar.parts.width - 2 - bar.AuraAreas.Debuffs.width
+      assert.is_true(x + row.width <= debuffsLeft)
+    end
+    -- Under the player's name, 10 pixels tall from 4 down, on the shorter health bar of a
+    -- class with mana, and drawn under the debuff's name, which they meet
+    local bar = Bar(1)
+    assert.equal(36, bar.Health.height)
+    assert.is_true(5 + bar.missingIcons.height <= bar.Health.height - 14)
+    local debuffName = bar.Auras.slots.debuffName.button
+    assert.is_true(bar.missingIcons:GetFrameLevel() < debuffName:GetFrameLevel())
+    assert.is_true(bar.missingIcons:GetFrameLevel() > bar.Auras.slots.loudBossOrRole.button:GetFrameLevel())
+  end)
+
+  describe("the Buffs page", function()
+    -- The page's checkboxes that show, by the buff each is for
+    local function OpenPage()
+      local page = addon.subpages.Buffs
+      page.scripts.OnShow(page)
+      local checkboxes = {}
+      for index, frame in ipairs(addon.frames) do
+        if rawget(frame, "template") == "UICheckButtonTemplate" and frame.parent == page and frame:IsShown() then
+          local label = addon.frames[index + 1].text   -- made right after its checkbox
+          checkboxes[label:match("|t (.*)")] = frame
+        end
+      end
+      return checkboxes
+    end
+
+    local function Click(checkbox)
+      checkbox:SetChecked(not checkbox:GetChecked())
+      checkbox.scripts.OnClick(checkbox)
+      NextFrame()
+    end
+
+    it("stops watching an unticked buff, and shows nothing with all unticked", function()
+      Join()
+      local checkboxes = OpenPage()
+      assert.is_true(checkboxes["Power Word: Fortitude"]:GetChecked())
+      Click(checkboxes["Power Word: Fortitude"])
+      assert.equal("Spirit, on you", (Shown()))
+      assert.same({ "icon14752", "icon976", "icon588" }, Icons(Bar(1)))
+
+      for _, name in ipairs({ "Divine Spirit", "Shadow Protection", "Inner Fire" }) do Click(checkboxes[name]) end
+      assert.is_nil(Shown())
+      assert.same({}, Icons(Bar(1)))
+      assert.is_false(OpenPage()["Inner Fire"]:GetChecked())
+
+      Click(checkboxes["Inner Fire"])
+      assert.equal("Inner Fire, on you", (Shown()))
+      assert.same({ ["Power Word: Fortitude"] = true, ["Divine Spirit"] = true, ["Shadow Protection"] = true },
+        _G.HealWallCharDB.ignoredBuffs)
+    end)
+
+    it("waits hidden, so the game's first Show runs its OnShow", function()
+      Join()
+      assert.is_false(addon.subpages.Buffs:IsShown())
+    end)
+
+    it("lists only known buffs, adding one as it's learned", function()
+      LogIn("PRIEST", { { "Power Word: Fortitude", "Rank 1", 1243 } })
+      Seat(Bar(1), "player")
+      NextFrame()
+      assert.same({ "icon1243" }, Icons(Bar(1)))
+      assert.is_nil(OpenPage()["Inner Fire"])
+
+      addon.spells[#addon.spells + 1] = { "Inner Fire", "Rank 1", 588 }
+      fire("SPELLS_CHANGED")
+      NextFrame()
+      assert.same({ "icon1243", "icon588" }, Icons(Bar(1)))
+      assert.is_not_nil(OpenPage()["Inner Fire"])
+    end)
+  end)
+
+  it("gives other classes no button, icons or page", function()
+    _G.HealWallNextBuff = nil
+    LogIn("MAGE", {})
+    Seat(Bar(1), "player")
+    fire("SPELLS_CHANGED")
+    NextFrame()
+    assert.is_nil(_G.HealWallNextBuff)
+    assert.is_nil(Bar(1).missingIcons)
+    assert.is_nil(addon.subpages.Buffs)
+  end)
+end)

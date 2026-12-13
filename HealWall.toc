@@ -11,7 +11,9 @@ Core.lua
 Layout.lua
 Bindings.lua
 Auras.lua
+Buffs.lua
 BarAuras.lua
+MissingBuffs.lua
 Bar.lua
 Frames.lua
 Clicks.lua
