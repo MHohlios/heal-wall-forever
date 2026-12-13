@@ -75,6 +75,10 @@ local function UpdateStatus(bar)
   bar.Health:SetStatusBarColor(health.r, health.g, health.b)
   bar.Mana:SetStatusBarColor(mana.r, mana.g, mana.b)
   bar.Status:SetText(status or "")
+  if status ~= bar.status then
+    bar.status = status
+    ns.BuffsChanged(bar)
+  end
 end
 
 -- UnitInRange's answer is secret, so the fade is applied without reading it.
@@ -120,6 +124,7 @@ local function Refresh(bar)
   UpdateRange(bar)
   UpdateAggro(bar)
   bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
+  ns.BuffsChanged(bar)
 end
 ns.RefreshBar = Refresh
 
@@ -132,8 +137,11 @@ local function OnEvent(bar, event)
     UpdateHealPrediction(bar)
   elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
     UpdateMana(bar)
+  elseif event == "UNIT_AURA" then
+    ns.BuffsChanged(bar)
   elseif event == "UNIT_IN_RANGE_UPDATE" then
     UpdateRange(bar)
+    ns.BuffsChanged(bar)   -- someone the client couldn't see may have come closer
   elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
     UpdateAggro(bar)
   else
@@ -147,8 +155,10 @@ local function OnAttributeChanged(bar, name, unit)
   bar.unit = unit
   bar.isPlayer = nil   -- what the last unit was says nothing about this one
   bar:UnregisterAllEvents()
+  ns.BuffsChanged(bar)
   if not unit then return end
   for _, event in ipairs(UNIT_EVENTS) do bar:RegisterUnitEvent(event, unit) end
+  if bar.missingIcons then bar:RegisterUnitEvent("UNIT_AURA", unit) end
   -- The owner summoning another pet keeps the token but changes who it is
   if bar.isPet then bar:RegisterUnitEvent("UNIT_PET", ns.PetOwnerUnit(unit)) end
   bar.Auras:SetUnit(unit)
@@ -350,6 +360,7 @@ function ns.SetUpBar(bar, isPet, isCompact)
   end
 
   ns.AddBarAuras(bar)
+  if not isPet then ns.AddMissingIcons(bar) end
 
   bar:SetScript("OnAttributeChanged", OnAttributeChanged)
   bar:SetScript("OnEvent", OnEvent)

@@ -1,0 +1,159 @@
+-- Who misses which buff, and which to cast next on whom
+local ns = {}
+assert(loadfile("Buffs.lua"))("HealWall", ns)
+
+local NOW = 1000
+local FORTITUDE, SPIRIT, SHADOW, INNER_FIRE = unpack(ns.BUFFS.PRIEST)
+local PERMANENT = 0
+
+local function Member(fields)
+  local member = { isCounted = true, usesMana = true, isMe = false }
+  for key, value in pairs(fields or {}) do member[key] = value end
+  return member
+end
+
+-- The short names of what a member with these auras misses, in casting order, and when the
+-- next buff runs low. auras maps spell IDs to expiration times.
+local function Missing(member, auras)
+  local missing, nextDue = ns.MissingBuffs(ns.BUFFS.PRIEST, member, NOW, function(spellID)
+    return (auras or {})[spellID]
+  end)
+  local names = {}
+  for _, buff in ipairs(ns.BUFFS.PRIEST) do
+    if missing[buff] then names[#names + 1] = buff.short end
+  end
+  return names, nextDue
+end
+
+describe("who misses what", function()
+  it("wants Inner Fire only on me, and Spirit only on classes with mana", function()
+    assert.same({ "Fortitude", "Spirit", "Shadow Prot.", "Inner Fire" }, (Missing(Member({ isMe = true }))))
+    assert.same({ "Fortitude", "Spirit", "Shadow Prot." }, (Missing(Member())))
+    assert.same({ "Fortitude", "Shadow Prot." }, (Missing(Member({ usesMana = false }))))
+  end)
+
+  it("accepts any rank and the group prayers", function()
+    local later = NOW + 1800
+    for _, fortitude in ipairs({ 1243, 2791, 10938, 21562, 21564 }) do
+      for _, spirit in ipairs({ 14752, 27681 }) do
+        for _, shadow in ipairs({ 976, 27683 }) do
+          local auras = { [fortitude] = later, [spirit] = later, [shadow] = later }
+          assert.same({}, (Missing(Member(), auras)))
+        end
+      end
+    end
+  end)
+
+  it("doesn't take a Shadow Protection Potion for the spell, though their auras share a name", function()
+    local auras = { [10938] = PERMANENT, [27841] = PERMANENT, [7242] = NOW + 3600, [17548] = NOW + 3600 }
+    assert.same({ "Shadow Prot." }, (Missing(Member(), auras)))
+  end)
+
+  it("counts a buff with under 2 minutes left as missing, but never a permanent one", function()
+    local auras = { [10938] = NOW + 119, [27841] = NOW + 120, [10958] = PERMANENT }
+    assert.same({ "Fortitude" }, (Missing(Member(), auras)))
+  end)
+
+  it("accepts a fresh prayer over a spell running out", function()
+    local auras = { [10938] = NOW + 60, [21564] = NOW + 3600, [27841] = PERMANENT, [10958] = PERMANENT }
+    assert.same({}, (Missing(Member(), auras)))
+  end)
+
+  it("says when the next buff will count as missing", function()
+    local auras = { [10938] = NOW + 1800, [27841] = NOW + 600, [10958] = PERMANENT }
+    assert.same({ {}, NOW + 480 }, { Missing(Member(), auras) })
+    auras = { [10938] = PERMANENT, [27841] = PERMANENT, [10958] = PERMANENT }
+    assert.is_nil(select(2, Missing(Member(), auras)))
+  end)
+
+  it("misses nothing on someone dead, offline or unseen", function()
+    assert.same({}, (Missing(Member({ isCounted = false }))))
+  end)
+end)
+
+describe("the rank to cast", function()
+  local function Knows(...)
+    local known = {}
+    for _, spellID in ipairs({ ... }) do known[spellID] = true end
+    return function(spellID) return known[spellID] end
+  end
+
+  it("is the highest known", function()
+    assert.equal(2791, ns.HighestKnownRank(FORTITUDE, Knows(1243, 1244, 1245, 2791)))
+  end)
+
+  it("is none for a buff the character doesn't know, even knowing its prayer", function()
+    assert.is_nil(ns.HighestKnownRank(SPIRIT, Knows(1243, 27681)))
+  end)
+end)
+
+describe("the next buff", function()
+  local tooFar, failed
+  before_each(function() tooFar, failed = {}, {} end)
+
+  local function Missers(list)
+    local members = {}
+    for index, entry in ipairs(list) do
+      local missing = {}
+      for _, buff in ipairs(entry[2]) do missing[buff] = true end
+      members[index] = { name = entry[1], missing = missing }
+    end
+    return members
+  end
+
+  -- What the button shows, such as "Fortitude on Yolo"
+  local function Next(members, buffs)
+    local buff, member, isInRange = ns.NextBuff(buffs or ns.BUFFS.PRIEST, members,
+      function(_, candidate) return not tooFar[candidate.name] end,
+      function(candidate) return failed[candidate.name] end)
+    if not buff then return nil end
+    return buff.short .. (isInRange and " on " or " too far from ") .. member.name
+  end
+
+  it("goes by buff first, then by the members' order", function()
+    local members = Missers({ { "Me", { SPIRIT } }, { "Yolo", { FORTITUDE, SPIRIT } }, { "Mossy", { FORTITUDE } } })
+    assert.equal("Fortitude on Yolo", Next(members))
+    members[2].missing[FORTITUDE] = nil
+    assert.equal("Fortitude on Mossy", Next(members))
+    members[3].missing[FORTITUDE] = nil
+    assert.equal("Spirit on Me", Next(members))
+  end)
+
+  it("moves to the next player, then the next buff, as people walk away", function()
+    local members = Missers({ { "Yolo", { FORTITUDE } }, { "Mossy", { FORTITUDE } }, { "Frostina", { SPIRIT } } })
+    tooFar.Yolo = true
+    assert.equal("Fortitude on Mossy", Next(members))
+    tooFar.Mossy = true
+    assert.equal("Spirit on Frostina", Next(members))
+    tooFar.Frostina = true
+    assert.equal("Fortitude too far from Yolo", Next(members))
+    tooFar.Yolo = false
+    assert.equal("Fortitude on Yolo", Next(members))
+  end)
+
+  it("puts a player whose cast failed behind everyone else in range, for every buff", function()
+    local members = Missers({ { "Yolo", { FORTITUDE, SPIRIT } }, { "Frostina", { SPIRIT } } })
+    failed.Yolo = true
+    assert.equal("Spirit on Frostina", Next(members))
+    tooFar.Frostina = true
+    assert.equal("Fortitude on Yolo", Next(members))   -- nobody else is left
+  end)
+
+  it("looks only at the buffs it is given", function()
+    local members = Missers({ { "Me", { FORTITUDE, INNER_FIRE } } })
+    assert.equal("Inner Fire on Me", Next(members, { SHADOW, INNER_FIRE }))
+  end)
+
+  it("is none once nobody misses anything", function()
+    assert.is_nil(Next(Missers({ { "Me", {} } })))
+    assert.is_nil(Next({}))
+  end)
+
+  it("counts everyone who misses a buff, in range or not", function()
+    local members = Missers({ { "Me", { FORTITUDE } }, { "Yolo", { FORTITUDE, SPIRIT } }, { "Mossy", {} } })
+    tooFar.Yolo = true
+    assert.equal(2, ns.CountMissing(FORTITUDE, members))
+    assert.equal(1, ns.CountMissing(SPIRIT, members))
+    assert.equal(0, ns.CountMissing(SHADOW, members))
+  end)
+end)

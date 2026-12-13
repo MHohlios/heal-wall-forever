@@ -90,6 +90,8 @@ local function NewFrame(frames, name)
   function frame:SetSize(width, height) self.width, self.height = width, height end
   function frame:SetWidth(width) self.width = width end
   function frame:SetHeight(height) self.height = height end
+  function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
+  function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
   function frame:SetAlpha(alpha) self.alpha = alpha end
   function frame:SetColorTexture(...) self.color = { ... } end
   -- The pointer is over a frame when a spec sets its mouseOver
@@ -119,6 +121,49 @@ local function NewFrame(frames, name)
   end })
 end
 
+-- Like the game, refuses an addon's changes to a protected frame in combat
+local function Protect(frame)
+  for _, method in ipairs({ "SetAttribute", "Show", "Hide", "SetShown", "SetPoint", "SetSize", "SetAlpha" }) do
+    local original = frame[method]
+    frame[method] = function(...)
+      assert(not M.inCombat, method .. " on a protected frame in combat")
+      return original(...)
+    end
+  end
+end
+
+-- Auras, spells and time for the missing buffs. A spec sets M.auras[unit][spellID] to an
+-- aura's expiration time. Reading one while auras are secret is an error.
+local function BuffStubs()
+  M.auras = {}
+  M.secretAuras = false
+  _G.C_Secrets = { ShouldAurasBeSecret = function() return M.secretAuras end }
+  _G.C_UnitAuras = {
+    GetUnitAuraBySpellID = function(unit, spellID)
+      assert(not M.secretAuras, "read an aura while auras are secret")
+      local expiration = M.auras[unit] and M.auras[unit][spellID]
+      return expiration and { expirationTime = expiration }
+    end,
+  }
+  M.drivers = {}   -- what the game sets by itself: each frame's drivers, by state or attribute
+  local function RegisterDriver(frame, key, values)
+    M.drivers[frame] = M.drivers[frame] or {}
+    M.drivers[frame][key] = values
+  end
+  _G.RegisterStateDriver, _G.RegisterAttributeDriver = RegisterDriver, RegisterDriver
+  M.now = 1000
+  M.timers = {}
+  _G.GetTime = function() return M.now end
+  _G.C_Timer = {
+    NewTimer = function(seconds, callback)
+      local timer = { due = M.now + seconds, callback = callback }
+      function timer:Cancel() M.timers[self] = nil end
+      M.timers[timer] = true
+      return timer
+    end,
+  }
+end
+
 -- One spellbook skill line holding M.spells, each { name, subName, spellID }
 local function SpellbookStub()
   local function Item(slot)
@@ -129,6 +174,12 @@ local function SpellbookStub()
     GetNumSpellBookSkillLines = function() return 1 end,
     GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #M.spells } end,
     GetSpellBookItemInfo = Item,
+    IsSpellKnown = function(spellID)
+      for _, spell in ipairs(M.spells) do
+        if spell[3] == spellID then return true end
+      end
+      return false
+    end,
   }
 end
 
@@ -167,12 +218,15 @@ local function HealPredictionStub()
   end
 end
 
--- Settings categories, identified by name. M.openedCategory is the one last opened.
+-- Settings categories, identified by name. M.openedCategory is the one last opened, and
+-- M.subpages holds the pages under HealWall's.
 local function SettingsStub()
+  M.subpages = {}
   M.openedCategory = nil
   return {
     RegisterCanvasLayoutCategory = function(_, name) return { GetID = function() return name end } end,
     RegisterAddOnCategory = function() end,
+    RegisterCanvasLayoutSubcategory = function(_, panel, name) M.subpages[name] = panel end,
     OpenToCategory = function(id) M.openedCategory = id end,
   }
 end
@@ -196,6 +250,7 @@ function M.Load()
     local frame = NewFrame(frames, name)
     frame.parent = parent
     frame.template = template
+    if template and template:find("^Secure") then Protect(frame) end
     return frame
   end
   _G.SlashCmdList = {}
@@ -234,7 +289,12 @@ function M.Load()
   _G.C_Spell = {
     IsSpellHelpful = function() return true end,
     GetSpellTexture = function(spellID) return "icon" .. spellID end,
+    IsSpellInRange = function(_, unit) return not M.outOfRange[unit] end,
+    GetSpellCooldown = function() return { isActive = M.onCooldown } end,
   }
+  M.outOfRange = {}   -- the units no spell reaches
+  M.onCooldown = false
+  BuffStubs()
   M.keys = {}   -- the modifier keys held, such as { shift = true }
   _G.IsShiftKeyDown = function() return M.keys.shift end
   _G.IsControlKeyDown = function() return M.keys.ctrl end

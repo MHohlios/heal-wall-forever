@@ -313,6 +313,8 @@ function ns.CreateDisplay()
     column.pets:HookScript("OnSizeChanged", FitRing)
   end
 
+  ns.CreateBuffButton(root)
+
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
   root:SetScript("OnEvent", OnRosterUpdate)
 end

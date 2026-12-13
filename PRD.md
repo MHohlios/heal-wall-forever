@@ -89,6 +89,24 @@ See the next section for the design.
 | D7 | Serious debuffs look clearly different from minor ones. |
 | D8 | The bindings screen warns me if I know a cure but have no click for it. |
 
+### Missing buffs
+
+| ID | Requirement |
+|---|---|
+| B1 | Out of combat, each player's bar shows an icon for each of my buffs they miss. A button above the display casts the next one, with a count of players under it for each buff. |
+| B2 | A Priest keeps up Power Word: Fortitude and Shadow Protection on everyone, Divine Spirit on everyone with mana, and Inner Fire on myself. Only spells I know count. |
+| B3 | Any rank from any caster counts, and so does the group prayer. A timed buff with under 2 minutes left counts as missing. |
+| B4 | Pets and dead, offline or unseen players are left out. |
+| B5 | The button picks the first buff anyone in range misses, in the order Fortitude, Spirit, Shadow Protection, Inner Fire: on me, then my group, then the other groups. It follows people in and out of range by itself. |
+| B6 | With only players out of range left, the button is grey, names the first and does nothing. With nothing missing, it hides. |
+| B7 | A player whose cast fails waits behind the others for a few seconds. |
+| B8 | One click or key press casts one spell and keeps my target. "Cast next missing buff" can be bound to a key or the mouse wheel. |
+| B9 | It all hides while the game keeps buffs secret: in combat, encounters and PvP matches. |
+| B10 | A Buffs page in the settings unticks the buffs I don't want to keep up, for this character. |
+
+It works in a party, a raid or alone, in town too. The list is fixed for Priests; other
+classes see nothing.
+
 ## Dispel design
 
 ### The constraint
@@ -162,12 +180,12 @@ right under the group above it and its pets.
 - A focus picker for the big panel, such as Tanks or another group instead of my own
 - Skins, profiles, or import and export
 - Custom bar colors, fonts or textures
-- Buff reminders, such as missing Fortitude
 - Enemy, target, focus or pet frames
-- Automatic choice of spell or target
+- Automatic choice of spell or target, except for missing buffs
+- Group prayers from the missing-buff button, since they use up candles
 - Sorting by health, since health values are hidden in combat
 
-**Later, if missed:** incoming heals, shield amounts, missing Fortitude, hand-pinned tanks.
+**Later, if missed:** incoming heals, shield amounts, hand-pinned tanks.
 
 ## Feasibility
 
@@ -257,3 +275,4 @@ build this.
 | December 11, 2026 | A small round "HW" button on the minimap's edge, styled like the game's own, opens HealWall's settings, the same as `/healwall`. Hovering it glows and says what it does. Dragging slides it around the edge; it starts lower left and its place is saved for every character. Right-click locks or unlocks the frame (see the drag ring row). |
 | December 11, 2026 | The bars were too big, so they shrink: my group's bars to 130 × 40 (pets 130 × 20) and the compact bars to 66 × 20 (pets 66 × 10). The gaps stay as they were: 8 pixels between my column and the compact columns, 3 between compact columns, and the same row and label gaps; everything placed from the sizes follows them, and the Scale slider still scales it all. To fit the shorter compact bar, its debuff icon is 8 pixels (was 9), its Renew and Prayer of Mending squares 6 and 7 (were 7 and 8), and a big bar's debuff name box is 8 pixels tall (was 9), so none of them overlap. |
 | December 12, 2026 | The settings panel says whose settings each part changes: "Frame" is shared by all my characters, and "Clicks" is only for the character I'm on. One set of clicks now works in both talent specs, replacing the December 10 rule that each spec always has its own. Ticking "Use different clicks for each spec" gives each spec its own copy to change from there; the panel then shows both specs, marks the one in use and edits only that one, since the spellbook lists only its spells. Unticking asks first, then uses the active spec's clicks in both. Clicks saved earlier are kept: two specs with different clicks start separate, and anything else starts shared. Specs are named by their main talent tree, "Spec 1" or "Spec 2" without one, and "Holy (spec 1)" and "Holy (spec 2)" when both have the same. A character with only one spec sees nothing about specs. With shared clicks, a click whose spell the current spec doesn't know does nothing. |
+| December 13, 2026 | Missing buffs are in scope, for Priests. Icons in a thin red outline sit where the status line goes on players' bars, big and compact, and let clicks through. Above the display's top left, a gold-edged button as wide as a big bar names the next buff and its target, "Fortitude, on Yolo", over a tile for each missing buff with its count, players out of range included. It checks again twice a second while something is missing, and otherwise only when a buff is about to drop under 2 minutes. Buffs are matched by the spell IDs of every rank and prayer in the Forever client, not by name, because Shadow Protection Potions leave an aura with the same name as the spell. Buffs are secret in combat, encounters and PvP matches, so HealWall asks the game first and reads nothing then. The game hides and disarms the button as combat starts, since HealWall can't change it there. The button casts single-player spells at the highest known rank and acts as the key or mouse button comes up, so one press is one cast whatever the game's key-down setting. The display can no longer be dragged so high that the button would leave the screen. The Buffs page is under HealWall's in the settings, and unticked buffs are saved per character for both specs. |
