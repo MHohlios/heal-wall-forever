@@ -176,6 +176,17 @@ describe("missing buffs", function()
     assert.is_false(Button().Icon.desaturated)
   end)
 
+  it("still reads everyone who misses something twice a second while others change nonstop", function()
+    Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+    units.party1.unseen = true   -- no event says so
+    for _ = 1, 6 do
+      AurasChanged(Bar(3))
+      Wait(0.1)
+    end
+    assert.same({}, Icons(Bar(2)))
+    assert.same({ "[icon1244×2]", "icon14752×2", "icon976×2", "icon588×1" }, Tiles())
+  end)
+
   it("casts Inner Fire, which has no range, on me", function()
     Join()
     _G.C_Spell.IsSpellInRange = function() return nil end
@@ -293,6 +304,47 @@ describe("missing buffs", function()
       assert.equal("Fortitude, on Yolo", (Shown()))
     end)
 
+    local function Release() Button().scripts.PreClick(Button(), "LeftButton", false) end
+
+    it("blames whoever a release cast on, not whom the press was for", function()
+      Click()
+      Buff("party1", FORTITUDE)   -- someone else buffs Yolo while the mouse is held
+      Wait(0.5)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Release()
+      Sent("Cast-1")
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      addon.auras.party1 = nil   -- both need it again
+      Wait(0.5)
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      addon.outOfRange.party1 = true
+      Buff("party2", SHADOW)
+      units.party3 = { name = "Holly", class = "PRIEST" }
+      Seat(Bar(4), "party3")
+      NextFrame()
+      assert.equal("Fortitude, on Holly", (Shown()))   -- Mossy waits behind her
+    end)
+
+    it("blames whoever the press cast on when the button moves before the release", function()
+      Click()
+      Sent("Cast-1")
+      addon.outOfRange.party1 = true
+      Wait(0.5)
+      assert.equal("Fortitude, on Mossy", (Shown()))
+      Release()
+      addon.outOfRange.party1 = nil
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      assert.equal("Fortitude, on Mossy", (Shown()))   -- Yolo waits behind
+    end)
+
+    it("leaves nothing to blame when the press already failed before the release", function()
+      Click()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
+      Release()
+      CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE, "Cast-2")   -- from an action bar
+      assert.equal("Fortitude, on Mossy", (Shown()))
+    end)
+
     it("doesn't blame the player for a click during the global cooldown", function()
       addon.onCooldown = true
       Click()
@@ -397,7 +449,7 @@ describe("missing buffs", function()
 
   it("keeps the icons inside the lit edge, clear of the debuff icons and the bar's other spots", function()
     Join()
-    for bar, box in pairs({ [Bar(1)] = { 18, 5, 9 }, [Bar(1, "Compact1")] = { 3, 3, 7 } }) do
+    for bar, box in pairs({ [Bar(1)] = { 18, 5, 13 }, [Bar(1, "Compact1")] = { 3, 3, 7 } }) do
       local x, y, size = unpack(box)
       local row = bar.missingIcons
       assert.same({ "BOTTOMLEFT", x, y }, row.anchor)
@@ -405,14 +457,14 @@ describe("missing buffs", function()
       local debuffsLeft = bar.parts.width - 2 - bar.AuraAreas.Debuffs.width
       assert.is_true(x + row.width <= debuffsLeft)
     end
-    -- The debuff's name hangs from Prayer of Mending's top right corner, on the shorter
-    -- health bar of a class with mana
+    -- Under the player's name, 10 pixels tall from 4 down, on the shorter health bar of a
+    -- class with mana, and drawn under the debuff's name, which they meet
     local bar = Bar(1)
-    local areas = bar.AuraAreas
-    local nameTop = -areas.PrayerOfMending.points.TOP[2] - areas.DebuffName.points.TOPLEFT[4]
-    local iconsTop = bar.Health.height - 5 - bar.missingIcons.height
     assert.equal(36, bar.Health.height)
-    assert.is_true(nameTop + areas.DebuffName.height <= iconsTop)
+    assert.is_true(5 + bar.missingIcons.height <= bar.Health.height - 14)
+    local debuffName = bar.Auras.slots.debuffName.button
+    assert.is_true(bar.missingIcons:GetFrameLevel() < debuffName:GetFrameLevel())
+    assert.is_true(bar.missingIcons:GetFrameLevel() > bar.Auras.slots.loudBossOrRole.button:GetFrameLevel())
   end)
 
   describe("the Buffs page", function()

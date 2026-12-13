@@ -19,7 +19,8 @@ local DETAIL_SIZE = 9
 local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
 local ICON_GAP = 1
 -- Where a bar's icons start, from its health bar's bottom left: inside the lit edge. On a
--- big bar that is right of Weakened Soul and under Prayer of Mending and the debuff's name.
+-- big bar that is right of Weakened Soul and under Prayer of Mending. The
+-- top of the icons may meet the first debuff's name, which draws over them.
 local ICONS_X, ICONS_Y = 18, 5
 local COMPACT_ICONS_X, COMPACT_ICONS_Y = 3, 3
 
@@ -45,6 +46,7 @@ local castID = {}    -- each known buff's highest known rank
 local attempt        -- the unit and spell of the button's last cast
 local failedUntil = {}   -- when a unit's failed cast stops counting
 local recheck        -- the timer for the next check
+local nextPoll = 0   -- when to read again the bars that miss something
 local isShowing = false
 
 -- Runs Refresh once on the next frame, however many changes come before it
@@ -181,13 +183,16 @@ local function AddTiles()
   end
 end
 
--- Remembers whom this press casts on, in case it fails. A press during the global cooldown
--- fails whoever it's for, so it doesn't count.
+-- Remembers whom this click casts on, in case it fails. The press comes first. If that cast,
+-- its attempt has been sent or is over by the release; if not, the release casts, perhaps on
+-- someone new, and replaces it. During the global cooldown a cast fails whoever it's for, so
+-- no unit is kept to blame.
 local function OnPreClick(_, _, isDown)
-  if not isDown then return end
   local spellID = button:GetAttribute("spell")
-  if InCombatLockdown() or not spellID or C_Spell.GetSpellCooldown(spellID).isActive then return end
-  attempt = { unit = button:GetAttribute("unit"), spellID = spellID }
+  if InCombatLockdown() or not spellID or not (isDown or attempt) then return end
+  if attempt and attempt.castGUID and GetTime() - attempt.sentAt < FAILED_SECONDS then return end
+  local onCooldown = C_Spell.GetSpellCooldown(spellID).isActive
+  attempt = { unit = not onCooldown and button:GetAttribute("unit") or nil, spellID = spellID }
 end
 
 -- The game says which cast failed, but not on whom. Being sent gives the button's cast its
@@ -195,10 +200,12 @@ end
 local function OnCastEvent(event, castGUID, spellID)
   if issecretvalue(spellID) or not attempt or spellID ~= attempt.spellID then return end
   if event == "UNIT_SPELLCAST_SENT" then
-    attempt.castGUID = attempt.castGUID or castGUID
+    if not attempt.castGUID then attempt.castGUID, attempt.sentAt = castGUID, GetTime() end
   elseif not attempt.castGUID or castGUID == attempt.castGUID then
-    local failed = event == "UNIT_SPELLCAST_FAILED"
-    failedUntil[attempt.unit] = failed and GetTime() + FAILED_SECONDS or nil
+    if attempt.unit then
+      local failed = event == "UNIT_SPELLCAST_FAILED"
+      failedUntil[attempt.unit] = failed and GetTime() + FAILED_SECONDS or nil
+    end
     attempt = nil
     updater:Show()
   end
@@ -322,20 +329,26 @@ local function MeFirst()
   return ordered
 end
 
--- Checks again soon while something is missing, since people move, and otherwise only when
--- somebody's buff next runs low
-local function ScheduleRecheck()
-  local now, nextCheck = GetTime(), nil
+-- Reads a bar again twice a second while it misses something, since people move, and
+-- otherwise only once its next buff runs low. The time of the next poll is kept between
+-- refreshes, so other changes, however frequent, never put it off.
+local function AddDueBars()
+  local now = GetTime()
+  local isPoll = now >= nextPoll
+  if isPoll then nextPoll = now + RECHECK_SECONDS end
   for _, bar in ipairs(bars) do
-    local due = next(bar.missing) and now + RECHECK_SECONDS or bar.nextDue
+    if isPoll and next(bar.missing) or bar.nextDue and bar.nextDue <= now then changed[bar] = true end
+  end
+end
+
+local function ScheduleRecheck()
+  local nextCheck
+  for _, bar in ipairs(bars) do
+    local due = next(bar.missing) and nextPoll or bar.nextDue
     if due then nextCheck = math.min(nextCheck or due, due) end
   end
   if not nextCheck then return end
-  recheck = C_Timer.NewTimer(math.max(nextCheck - now, 0), function()
-    for _, bar in ipairs(bars) do
-      if next(bar.missing) or bar.nextDue and bar.nextDue <= GetTime() then ns.BuffsChanged(bar) end
-    end
-  end)
+  recheck = C_Timer.NewTimer(math.max(nextCheck - GetTime(), 0), function() updater:Show() end)
 end
 
 -- Hides everything while auras are secret. In combat the game has hidden the button already.
@@ -353,6 +366,7 @@ local function Refresh()
   if InCombatLockdown() or C_Secrets.ShouldAurasBeSecret() then return HideAll() end
 
   isShowing = true
+  AddDueBars()
   local buffs = WatchedBuffs()
   for bar in pairs(changed) do
     ReadBuffs(bar, buffs)
