@@ -18,7 +18,10 @@ describe("loading the addon", function()
 
     fire("ADDON_LOADED", addon.ADDON)
     assert.same(
-      { version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225 },
+      {
+        version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
+        raidSide = "right",
+      },
       _G.HealWallDB)
     assert.same({ version = 1 }, _G.HealWallCharDB)
   end)
@@ -31,7 +34,10 @@ describe("loading the addon", function()
 
     fire("ADDON_LOADED", addon.ADDON)
     assert.same(
-      { version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225 },
+      {
+        version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
+        raidSide = "right",   -- saved before the choice existed, so the raid groups stay on the right
+      },
       _G.HealWallDB)
     assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)
   end)
@@ -764,6 +770,23 @@ describe("logging in", function()
       end
     end)
 
+    it("chooses the raid groups' side, right of my group until changed", function()
+      OpenPanel()
+      assert.is_true(Shows("Raid groups:"))
+      local radios = {}
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "template") == "UIRadioButtonTemplate" then radios[#radios + 1] = frame end
+      end
+      local right, left = radios[1], radios[2]
+      addon.panel.scripts.OnShow(addon.panel)
+      assert.same({ true, false }, { right:GetChecked(), left:GetChecked() })
+
+      left.scripts.OnClick(left)
+      assert.equal("left", _G.HealWallDB.raidSide)
+      assert.same({ false, true }, { right:GetChecked(), left:GetChecked() })
+      assert.equal(-74, _G.HealWallCompact1.anchor[4])
+    end)
+
     it("shows no specs while clicks are shared", function()
       OpenPanel()
       assert.is_true(perSpec:IsShown())
@@ -1031,8 +1054,9 @@ describe("logging in", function()
     assert.equal("Right-click: lock frame", _G.GameTooltip.lines[2])
   end)
 
-  -- Lays out the display's top-left at x 40, y 600. Each entry names a column and gives its
-  -- right edge, its top, and the bottom of its players and of its pets, if any. Every other
+  -- Lays out my column's top-left at x 40, y 600. Each entry names a column and gives its
+  -- right edge, its top, and the bottom of its players and of its pets, if any. Its left
+  -- edge is its right less its bars' width, or the root's for my column. Every other
   -- column and pet row is empty. Then a header reports its new size, as the game's does
   -- after showing or hiding bars.
   local function LayOut(columns, resized)
@@ -1045,6 +1069,7 @@ describe("logging in", function()
       pets:GetAttribute("child1"):SetShown(column ~= nil and column.pets ~= nil)
       if column then
         players.right, players.top, players.bottom = column.right, column.top, column.players
+        players.left = name == "MyGroup" and 40 or column.right - 66
         pets.bottom = column.pets
       end
     end
@@ -1150,6 +1175,53 @@ describe("logging in", function()
     assert.same({ 66, 34 }, { short.width, short.height })   -- its label and one bar, the rightmost
     assert.same({ 138, 174 }, { ring.Columns[1].width, ring.Columns[1].height })   -- and the gap to its right
     assert.is_false(empty:IsShown())
+  end)
+
+  -- FULL_RAID mirrored: the compact columns left of my column, which stays put
+  local LEFT_RAID = {
+    MyGroup = FULL_RAID.MyGroup,
+    Compact1 = { right = 32, top = 588, players = 480, pets = 468 },
+    Compact4 = { right = -175, top = 588, players = 480 },
+    Compact5 = { right = 32, top = 448, players = 340 },
+  }
+
+  it("mirrors the raid groups left of my group, the first nearest it, keeping my column", function()
+    LogIn(nil, 3)
+    local myAnchor = _G.HealWallMyGroup.anchor
+    _G.HealWall.SetRaidSide("left")
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -74, -12 }, _G.HealWallCompact1.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -281, -12 }, _G.HealWallCompact4.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallCompact1Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact5.anchor)
+    assert.same(myAnchor, _G.HealWallMyGroup.anchor)
+
+    LayOut(LEFT_RAID)
+    local ring = _G.HealWallDragRing
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -285, 4 }, ring.anchor)
+    assert.same({ 419, 268 }, RingSize())
+    -- Each column's drag area takes the gap on its left, but the leftmost's stops inside the ring
+    assert.same({ "TOPLEFT", _G.HealWallMyGroup, "TOPLEFT", -8, 14 }, ring.Columns[1].anchor)
+    assert.equal(138, ring.Columns[1].width)
+    assert.same({ "TOPLEFT", _G.HealWallCompact1, "TOPLEFT", -3, 12 }, ring.Columns[2].anchor)
+    assert.equal(69, ring.Columns[2].width)
+    assert.same({ "TOPLEFT", _G.HealWallCompact4, "TOPLEFT", 0, 12 }, ring.Columns[5].anchor)
+    assert.equal(66, ring.Columns[5].width)
+
+    _G.HealWall.SetRaidSide("right")
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
+    LayOut(FULL_RAID)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, ring.anchor)
+  end)
+
+  it("moves the raid groups to the chosen side only once combat ends", function()
+    LogIn(nil, 3)
+    addon.inCombat = true
+    assert.has_no.errors(function() _G.HealWall.SetRaidSide("left") end)
+    assert.equal("left", _G.HealWallDB.raidSide)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
+
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -74, -12 }, _G.HealWallCompact1.anchor)
   end)
 
   it("shows the ring only while the pointer is over the display, lighter on the ring", function()

@@ -114,6 +114,14 @@ function ns.CompactSlot(index)
   return math.floor((index - 1) / ns.COMPACT_COLUMNS), (index - 1) % ns.COMPACT_COLUMNS
 end
 
+-- Where a first-row compact column starts, from my column's left edge: right of my column,
+-- or mirrored to its left on the "left" side. Place 0 is nearest my column either way.
+function ns.CompactColumnX(place, side)
+  local fromMyColumn = ns.PANEL_GAP + place * (ns.COMPACT_WIDTH + ns.COMPACT_COLUMN_GAP)
+  if side == "left" then return -(fromMyColumn + ns.COMPACT_WIDTH) end
+  return ns.BAR_WIDTH + fromMyColumn
+end
+
 -- The label above my group: its number in a raid, none in a party or alone
 function ns.MyGroupLabel(group, inRaid)
   return inRaid and string.format("Group %d (you)", group) or ""

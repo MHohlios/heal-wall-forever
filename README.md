@@ -4,12 +4,12 @@ A small click-healing addon for World of Warcraft: Forever. It aims to need almo
 and to ask for attention only when the healer can do something.
 
 **Status:** Milestone 4, 40-player raids. One bar per group member, tanks first, then
-healers. Your own group is one column of big bars; in a raid the other groups sit beside it
-on compact bars, four groups across and two rows down. Hover a bar and click, plain or with Shift,
+healers. Your own group is one column of big bars; in a raid the other groups sit beside it,
+on its right or its left as you choose, on compact bars, four groups across and two rows down. Hover a bar and click, plain or with Shift,
 Ctrl or Alt, to cast the bound spell on that player. While you hover, a tooltip beside the
 frame lists what each click casts, highlighting the modifier you hold. `/healwall`, or the
-"HW" button on the minimap, opens its settings (lock, the click tooltip, scale and the click
-bindings), which also live in Esc > Options > AddOns > HealWall. Drag the button to move it
+"HW" button on the minimap, opens its settings (lock, the click tooltip, the raid groups' side,
+scale and the click bindings), which also live in Esc > Options > AddOns > HealWall. Drag the button to move it
 around the minimap, and right-click it to lock or unlock the frame. Drag the thin ring that
 shows around the frame while you point at it to move HealWall. Your
 clicks are saved per character and work in both talent specs, unless you tick "Use different

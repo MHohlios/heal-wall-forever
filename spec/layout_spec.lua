@@ -88,6 +88,16 @@ describe("group display layout", function()
       assert.same({ 1, 0 }, { ns.CompactSlot(5) })
       assert.same({ 1, 2 }, { ns.CompactSlot(7) })
     end)
+
+    it("start right of my 130-pixel column, 8 pixels out, then every 66 plus 3", function()
+      assert.equal(138, ns.CompactColumnX(0, "right"))
+      assert.equal(345, ns.CompactColumnX(3, "right"))
+    end)
+
+    it("mirror to the left of my column, the first place nearest it", function()
+      assert.equal(-74, ns.CompactColumnX(0, "left"))
+      assert.equal(-281, ns.CompactColumnX(3, "left"))
+    end)
   end)
 
   it("labels my group with its number only in a raid", function()
