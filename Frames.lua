@@ -371,6 +371,17 @@ function ns.SetRaidSide(side)
   end)
 end
 
+-- Resizes the buff button now, or when combat ends, keeping the room above the display for
+-- it on screen
+function ns.SetBuffButtonSize(size)
+  HealWallDB.buffButtonSize = size
+  ns.WhenOutOfCombat("buffButtonSize", function()
+    if not root then return end   -- not built yet: CreateBuffButton reads the saved size
+    buttonRoom = ns.SizeBuffButton() or buttonRoom
+    ClampToScreen(IsInRaid())
+  end)
+end
+
 -- Changes the scale now, or when combat ends, keeping the top-left corner in place
 function ns.SetScale(scale)
   ns.WhenOutOfCombat("scale", function()

@@ -20,7 +20,7 @@ describe("loading the addon", function()
     assert.same(
       {
         version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
-        raidSide = "right",
+        raidSide = "right", buffButtonSize = "large",
       },
       _G.HealWallDB)
     assert.same({ version = 1 }, _G.HealWallCharDB)
@@ -36,7 +36,9 @@ describe("loading the addon", function()
     assert.same(
       {
         version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
-        raidSide = "right",   -- saved before the choice existed, so the raid groups stay on the right
+        -- saved before these choices existed, so the raid groups stay on the right and the
+        -- buff button stays large
+        raidSide = "right", buffButtonSize = "large",
       },
       _G.HealWallDB)
     assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)

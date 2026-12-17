@@ -64,35 +64,36 @@ local function CreateClickTooltipCheckbox(panel, anchor)
   return checkbox
 end
 
--- "Raid groups:" and a radio button for each side, on one line, so the panel still fits.
-local function CreateRaidSideChoice(panel, anchor)
+-- A label and a radio button for each option, on one line, so the panel still fits. Each
+-- option is a value and its text; choosing one calls choose with its value.
+local function CreateRadioChoice(panel, anchor, text, options, choose)
   local choice = CreateFrame("Frame", nil, panel)
   choice:SetSize(SECTION_WIDTH, CHECKBOX_SIZE)
   choice:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
 
   local label = choice:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
   label:SetPoint("LEFT", 4, 0)
-  label:SetText("Raid groups:")
+  label:SetText(text)
 
   local radios = {}
-  function choice.ShowSide(side)
-    for radioSide, radio in pairs(radios) do radio:SetChecked(radioSide == side) end
+  function choice.ShowChosen(value)
+    for radioValue, radio in pairs(radios) do radio:SetChecked(radioValue == value) end
   end
-  local function AddRadio(side, text, after, gap)
+  local after, gap = label, 10
+  for _, option in ipairs(options) do
+    local value = option[1]
     local radio = CreateFrame("CheckButton", nil, choice, "UIRadioButtonTemplate")
     radio:SetPoint("LEFT", after, "RIGHT", gap, 0)
     radio:SetScript("OnClick", function()
-      choice.ShowSide(side)
-      ns.SetRaidSide(side)
+      choice.ShowChosen(value)
+      choose(value)
     end)
     local radioLabel = radio:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     radioLabel:SetPoint("LEFT", radio, "RIGHT", 4, 0)
-    radioLabel:SetText(text)
-    radios[side] = radio
-    return radioLabel
+    radioLabel:SetText(option[2])
+    radios[value] = radio
+    after, gap = radioLabel, 16
   end
-  local rightLabel = AddRadio("right", "Right of my group", label, 10)
-  AddRadio("left", "Left of my group", rightLabel, 16)
   return choice
 end
 
@@ -140,14 +141,18 @@ local function ShowBuffCheckboxes(checkboxes, section, buffs, isChecked)
   return y
 end
 
--- The Buffs page: a checkbox for each buff the character knows when it opens, and again for
--- each battle buff, kept up in combat too
+-- The Buffs page: the buttons' size, shared by every character, then a checkbox for each buff
+-- the character knows when it opens, and again for each battle buff, kept up in combat too
 local function CreateBuffsPage(buffs)
   local panel = CreateFrame("Frame")
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText("HealWall: Buffs")
-  local section = CreateSection(panel, title, 12, "Out of combat", "Only for " .. UnitName("player"))
+  local buttonSection = CreateSection(panel, title, 12, "Button", "Shared by all your characters")
+  local size = CreateRadioChoice(panel, buttonSection, "Buff button size:",
+    { { "large", "Large" }, { "small", "Small" } }, ns.SetBuffButtonSize)
+  size:SetPoint("TOPLEFT", buttonSection, "BOTTOMLEFT", -4, -4)
+  local section = CreateSection(panel, size, 12, "Out of combat", "Only for " .. UnitName("player"))
   -- Placed under the first section's checkboxes, however many show, and hidden while the
   -- character knows no battle buff. The anchor is sized, so one point places it fully.
   local battleAnchor = CreateFrame("Frame", nil, panel)
@@ -170,6 +175,7 @@ local function CreateBuffsPage(buffs)
   local battleNoteText = " In combat the button and its key cast the buff ticked under In combat too."
 
   panel:SetScript("OnShow", function()
+    size.ShowChosen(HealWallDB.buffButtonSize)
     for _, checkbox in pairs(checkboxes) do checkbox:Hide() end
     for _, checkbox in pairs(battleCheckboxes) do checkbox:Hide() end
     local known = ns.KnownBuffs()
@@ -275,7 +281,8 @@ function ns.CreateSettingsPanel()
   local frameSection = CreateSection(panel, title, 12, "Frame", "Shared by all your characters")
   local lock = CreateLockCheckbox(panel, frameSection)
   local clickTooltip = CreateClickTooltipCheckbox(panel, lock)
-  local raidSide = CreateRaidSideChoice(panel, clickTooltip)
+  local raidSide = CreateRadioChoice(panel, clickTooltip, "Raid groups:",
+    { { "right", "Right of my group" }, { "left", "Left of my group" } }, ns.SetRaidSide)
   local scale = CreateScaleSlider(panel, raidSide)
   local clicksSection = CreateSection(panel, scale, 30, "Clicks", "Only for " .. UnitName("player"))
   ns.CreateBindingsScreen(panel, clicksSection)
@@ -283,7 +290,7 @@ function ns.CreateSettingsPanel()
   panel:SetScript("OnShow", function()
     lock:SetChecked(HealWallDB.locked)
     clickTooltip:SetChecked(HealWallDB.clickTooltip)
-    raidSide.ShowSide(HealWallDB.raidSide)
+    raidSide.ShowChosen(HealWallDB.raidSide)
     scale:SetValue(HealWallDB.scale)
     ns.RefreshBindingsScreen()
   end)
