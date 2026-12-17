@@ -1193,6 +1193,8 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -281, -12 }, _G.HealWallCompact4.anchor)
     assert.same({ "TOPLEFT", _G.HealWallCompact1Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact5.anchor)
     assert.same(myAnchor, _G.HealWallMyGroup.anchor)
+    -- The screen keeps room for the raid groups' first row, and for the buff button above
+    assert.same({ -281, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
 
     LayOut(LEFT_RAID)
     local ring = _G.HealWallDragRing
@@ -1208,8 +1210,19 @@ describe("logging in", function()
 
     _G.HealWall.SetRaidSide("right")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
+    assert.same({ 0, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
     LayOut(FULL_RAID)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, ring.anchor)
+  end)
+
+  it("keeps no room on screen for raid groups on the left outside a raid", function()
+    LogIn()
+    _G.HealWall.SetRaidSide("left")
+    assert.same({ 0, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+
+    addon.raidGroup = 3
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ -281, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("moves the raid groups to the chosen side only once combat ends", function()

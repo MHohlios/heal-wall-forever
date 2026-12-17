@@ -24,6 +24,7 @@ local root, ring
 local columns = {}
 local appliedGroup   -- the group my column was last set to show
 local raidSide       -- the side the compact columns were last placed on, "right" or "left"
+local buttonRoom = 0 -- the missing-buff button's room above the display
 
 local function PlaceRoot()
   root:ClearAllPoints()
@@ -260,11 +261,19 @@ local function ShowGroup(column, group)
   column.pets:SetAttribute("groupFilter", tostring(group))
 end
 
+-- Keeps my column and the buff button's room above it on screen and, in a raid on the left
+-- side, the raid groups' first row too. Out of combat only.
+local function ClampToScreen(inRaid)
+  local left = inRaid and raidSide == "left" and ns.CompactColumnX(ns.COMPACT_COLUMNS - 1, "left") or 0
+  root:SetClampRectInsets(left, 0, buttonRoom, 0)
+end
+
 -- My column starts at the root's top, or under its label in a raid
 local function PlaceMyColumn(inRaid)
   local column = columns[1]
   column.labelSpace = inRaid and ns.LABEL_HEIGHT + ns.ROW_GAP or 0
   column.players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -column.labelSpace)
+  ClampToScreen(inRaid)
   FitRing()
 end
 
@@ -326,7 +335,8 @@ function ns.CreateDisplay()
     column.pets:HookScript("OnSizeChanged", FitRing)
   end
 
-  ns.CreateBuffButton(root)
+  buttonRoom = ns.CreateBuffButton(root) or 0
+  ClampToScreen(IsInRaid())
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
   root:SetScript("OnEvent", OnRosterUpdate)
@@ -352,6 +362,7 @@ function ns.SetRaidSide(side)
   ns.WhenOutOfCombat("raidSide", function()
     if not root then return end   -- not built yet: CreateDisplay reads the saved side
     PlaceCompactColumns()
+    ClampToScreen(IsInRaid())
     FitRing()
   end)
 end

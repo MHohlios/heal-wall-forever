@@ -215,7 +215,8 @@ local function OnCastEvent(event, castGUID, spellID)
   end
 end
 
--- Called once, out of combat, when the display is built
+-- Called once, out of combat, when the display is built. Returns the room the button takes
+-- above the display, to keep on screen, or nothing for a class without buffs.
 function ns.CreateBuffButton(root)
   if not ns.ClassBuffs() then return end
   local room = RING_CLEARANCE + TILE_HEIGHT + GAP
@@ -224,8 +225,6 @@ function ns.CreateBuffButton(root)
   holder:SetSize(ns.BAR_WIDTH, BUTTON_HEIGHT)
   holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, room)
   RegisterStateDriver(holder, "visibility", "[combat] hide; show")
-  -- Keeps room for the button on screen above the display
-  root:SetClampRectInsets(0, 0, room + BUTTON_HEIGHT, 0)
 
   button = CreateFrame("Button", "HealWallNextBuff", holder, "SecureActionButtonTemplate")
   button:SetAllPoints()
@@ -261,6 +260,7 @@ function ns.CreateBuffButton(root)
   updater:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
   updater:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
   ReadKnownBuffs()
+  return room + BUTTON_HEIGHT
 end
 
 local function ShowTiles(buffs, castBuff)
