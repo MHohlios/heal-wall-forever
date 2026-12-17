@@ -3,9 +3,9 @@
 -- combat, when addons can't read aura details. No WoW API here, so specs can check them.
 local _, ns = ...
 
--- Curable debuffs longer than this, or permanent, are never shown: rest, campfire and
--- similar effects (PRD "Keeping out the campfire", rule 2)
-ns.LONG_DEBUFF_SECONDS = 600
+-- Curable debuffs longer than 1 hour, or permanent, are never shown. World diseases such as
+-- Maggot Slime last 30 minutes (PRD "Keeping out the campfire", rule 2)
+ns.LONG_DEBUFF_SECONDS = 3600
 
 local function Set(...)
   local set = {}
