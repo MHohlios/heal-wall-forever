@@ -542,12 +542,14 @@ describe("missing buffs", function()
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
-      -- The "In combat too" heading, the page's only plain frame
-      local heading
+      -- The "In combat too" heading, the page's last plain frame, and the note under the page
+      local heading, note
       for _, frame in ipairs(addon.frames) do
         if frame.parent == addon.subpages.Buffs and rawget(frame, "template") == nil then heading = frame end
+        if (rawget(frame, "text") or ""):find("^Untick") then note = frame end
       end
       assert.is_false(heading:IsShown())
+      assert.is_nil(note.text:find("In combat too"))
 
       addon.spells[#addon.spells + 1] = { "Inner Fire", "Rank 1", 588 }
       fire("SPELLS_CHANGED")
@@ -555,6 +557,7 @@ describe("missing buffs", function()
       assert.same({ "icon1243", "icon588" }, Icons(Bar(1)))
       assert.is_not_nil(OpenPage()["Inner Fire"])
       assert.is_not_nil(select(2, OpenPage())["Inner Fire"])
+      assert.is_not_nil(note.text:find("In combat too"))
       assert.is_true(heading:IsShown())
     end)
 

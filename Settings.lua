@@ -149,8 +149,9 @@ local function CreateBuffsPage(buffs)
   title:SetText("HealWall: Buffs")
   local section = CreateSection(panel, title, 12, "Out of combat", "Only for " .. UnitName("player"))
   -- Placed under the first section's checkboxes, however many show, and hidden while the
-  -- character knows no battle buff
-  local battleAnchor = panel:CreateTexture()
+  -- character knows no battle buff. The anchor is sized, so one point places it fully.
+  local battleAnchor = CreateFrame("Frame", nil, panel)
+  battleAnchor:SetSize(SECTION_WIDTH, 1)
   local battleHeading = CreateFrame("Frame", nil, panel)
   battleHeading:SetAllPoints()
   local battleSection = CreateSection(battleHeading, battleAnchor, 12, "In combat too", "Buffs on you")
@@ -164,9 +165,9 @@ local function CreateBuffsPage(buffs)
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   note:SetWidth(SECTION_WIDTH)
   note:SetJustifyH("LEFT")
-  note:SetText("Untick a buff to stop watching it. In combat the button casts the buff ticked under In combat "
-    .. "too. To use a key or the mouse wheel for the button, set \"Cast next missing buff\" in Options > "
-    .. "Keybindings.")
+  local noteText = "Untick a buff to stop watching it. To use a key or the mouse wheel for the button, set "
+    .. "\"Cast next missing buff\" in Options > Keybindings."
+  local battleNoteText = " In combat the button and its key cast the buff ticked under In combat too."
 
   panel:SetScript("OnShow", function()
     for _, checkbox in pairs(checkboxes) do checkbox:Hide() end
@@ -182,6 +183,7 @@ local function CreateBuffsPage(buffs)
       y = ShowBuffCheckboxes(battleCheckboxes, battleSection, battleBuffs, ns.IsBattleBuffChosen)
     end
     note:SetPoint("TOPLEFT", lastSection, "BOTTOMLEFT", 0, y - 8)
+    note:SetText(noteText .. (#battleBuffs > 0 and battleNoteText or ""))
   end)
 
   panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run
