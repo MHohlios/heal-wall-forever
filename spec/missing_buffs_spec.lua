@@ -463,11 +463,12 @@ describe("missing buffs", function()
     assert.equal("Cast next missing buff", _G["BINDING_NAME_" .. command])
   end)
 
-  it("sits above the display, which keeps room for it on screen", function()
+  it("sits above the consumables over the display, which keeps room for both on screen", function()
     Join()
-    assert.same({ "BOTTOMLEFT", _G.HealWallFrame, "TOPLEFT", 0, 25 }, Button().parent.anchor)
+    -- The tiles hang 2 under the button, and sit 2 over the consumables, 28 up
+    assert.same({ "BOTTOMLEFT", _G.HealWallFrame, "TOPLEFT", 0, 49 }, Button().parent.anchor)
     assert.equal(130, Button().parent.width)
-    assert.same({ 0, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("keeps the icons inside the lit edge, clear of the debuff icons and the bar's other spots", function()

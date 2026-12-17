@@ -14,7 +14,6 @@ local TILE_WIDTH = 31   -- four fit the button's width
 local TILE_HEIGHT = 17
 local TILE_ICON = 11
 local GAP = 2
-local RING_CLEARANCE = 6   -- between the tiles and the display, clear of the drag ring
 local NAME_SIZE = 10
 local DETAIL_SIZE = 9
 local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
@@ -324,11 +323,12 @@ function ns.SetBattleBuffChosen(buff, isChosen)
   ArmBattleButton()
 end
 
--- Called once, out of combat, when the display is built. Returns the room the button takes
--- above the display, to keep on screen, or nothing for a class without buffs.
-function ns.CreateBuffButton(root)
+-- Called once, out of combat, when the display is built, with the room the consumable row
+-- takes above the display, for the tiles to sit on. Returns the room the button takes above
+-- the display, to keep on screen, or nothing for a class without buffs.
+function ns.CreateBuffButton(root, rowRoom)
   if not ns.ClassBuffs() then return end
-  local room = RING_CLEARANCE + TILE_HEIGHT + GAP
+  local room = rowRoom + GAP + TILE_HEIGHT + GAP
   -- The game hides what this holds as combat starts, and shows it again after
   local holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
   holder:SetSize(ns.BAR_WIDTH, BUTTON_HEIGHT)

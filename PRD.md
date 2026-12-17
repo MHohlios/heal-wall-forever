@@ -109,6 +109,65 @@ See the next section for the design.
 It works in a party, a raid or alone, in town too. The list is fixed for Priests; other
 classes see nothing.
 
+### Consumables
+
+| ID | Requirement |
+|---|---|
+| K1 | Out of combat, a row of small icons under the missing-buff button and its tiles shows each consumable I want where I am and lack. Solo is not in a group, Group is a party and Raid is a raid. |
+| K2 | A buff on me shows in red when it's missing or has under 2 minutes left. Clicking it uses one from my bags; Brilliant Mana Oil goes on my main hand. With none in my bags it's grey with a "0" and does nothing. |
+| K3 | Well Fed counts any buff food, and a click eats the best buff food I carry and am high enough level to eat. |
+| K4 | A potion to carry shows in orange with "have/want", such as "3/5", when I carry fewer than I want. A click does nothing. |
+| K5 | Hovering an icon names it, says where it's missing and how many I carry. |
+| K6 | A Consumables page in the settings ticks each consumable for Solo, Group and Raid, for this character. |
+
+The list is fixed; adding my own items is left for later. Every class sees it.
+
+| Consumable | Cost | Defaults | Wanted |
+|---|---|---|---|
+| Well Fed (any buff food) | $ | Solo, Group, Raid | |
+| Rumsey Rum Black Label (+15 Stamina) | $ | Raid | |
+| Elixir of Greater Intellect | $$ | Raid | |
+| Greater Mageblood Elixir (mana per 5) | $$ | Raid | |
+| Flask of Distilled Wisdom | $$$ | none | |
+| Brilliant Mana Oil | $$ | Raid | |
+| Major Mana Potion | $$ | Group, Raid | 5, or 10 in raids |
+| Major Healing Potion | $ | none | 3 |
+
+Every item, buff spell and enchant ID comes from the Forever client's own data for build
+1.60.1.71427, read from wago.tools' DB2 tables (`ItemSparse`, `Item`, `ItemXItemEffect`,
+`ItemEffect`, `SpellEffect`, `SpellName`, `SpellItemEnchantment`). Each item's use spell is the
+buff it leaves, except Brilliant Mana Oil, whose spell 25123 puts enchant 2629 on the weapon:
+
+| Item | Item ID | Buff checked |
+|---|---|---|
+| Rumsey Rum Black Label | 21151 | aura 25804 |
+| Elixir of Greater Intellect | 9179 | aura 11396 |
+| Greater Mageblood Elixir | 250341 | aura 1250948 |
+| Flask of Distilled Wisdom | 13511 | aura 17627 |
+| Brilliant Mana Oil | 20748 | main-hand enchant 2629 |
+| Major Mana Potion | 13444 | carried count |
+| Major Healing Potion | 13446 | carried count |
+
+The Greater Mageblood Elixir row replaces the mockup's "Elixir of Major Mageblood", which
+doesn't exist in Forever. Of Forever's Mageblood elixirs it is the strongest, at 20 mana per
+5; the weaker Mageblood Elixir (item 20007, 12 mana per 5) is left out.
+
+**Well Fed.** Forever reworked buff food: eating a "Nutritious Food" spell triggers one of a
+few shared "Well Fed" spells after a while, which then scale with level. HealWall keeps a
+known list: the 121 foods whose use spell triggers a buff (item class 0, subclass 5, with a
+periodic trigger aura 23 or 227), plus five the game files under subclass 8: Prowler Steak
+(238637, buff 1225778), Sunrise Omelette (238639, buff 1225780), Smoked Redgill (232438, buff
+470367), Darkclaw Bisque (232436, buff 470361) and Pine Nut Butter (206177, buff 19705). With
+the 22 buff spells they lead to, all are taken from the same build. Matching those spell IDs
+is sturdier than matching the name "Well Fed": the name changes with the game's language, a
+list of IDs can't catch an unrelated aura of the same name (the Shadow Protection Potion
+problem), and some foods give buffs with other names. Dirge's Kickin' Chimaerok Chops gives
+"Increased Stamina", Smoked Redgill "Increased Healing Power" and Darkclaw Bisque "Increased
+Spell Damage", and each counts as Well Fed. The food list is grouped by the level each food needs,
+also from that build, highest first, so a click eats the best food I carry that I'm high
+enough level to eat, never one I can't use yet; with only those, the icon is grey. A new food
+in a later patch needs adding by hand.
+
 ## Dispel design
 
 ### The constraint
@@ -285,3 +344,4 @@ build this.
 | December 13, 2026 | Missing buffs are in scope, for Priests. Icons in a thin red outline sit where the status line goes on players' bars, big and compact, and let clicks through. They are 13 pixels on big bars, outline included, and 7 on compact ones; when a player also has a curable debuff out of combat, its name draws over the top of the big bar's icons. Above the display's top left, a gold-edged button as wide as a big bar names the next buff and its target, "Fortitude, on Yolo", over a tile for each missing buff with its count, players out of range included. It checks again twice a second while something is missing, and otherwise only when a buff is about to drop under 2 minutes. Buffs are matched by the spell IDs of every rank and prayer in the Forever client, not by name, because Shadow Protection Potions leave an aura with the same name as the spell. Buffs are secret in combat, encounters and PvP matches, so HealWall asks the game first and reads nothing then. The game hides and disarms the button as combat starts, since HealWall can't change it there. The button casts single-player spells at the highest known rank and acts as the key or mouse button goes down, since the mouse wheel has no release, so one press is one cast whatever the game's key-down setting. The display can no longer be dragged so high that the button would leave the screen. The Buffs page is under HealWall's in the settings, and unticked buffs are saved per character for both specs. |
 | December 16, 2026 | A "Raid groups" choice in the Frame section, shared by all my characters, puts the raid's other groups "Right of my group", as before and by default, or "Left of my group". On the left they mirror: G1 (or the first other group) sits nearest my column and the rest run leftward, with the second row still under the first. My column stays put when the side changes, and the raid groups grow away from it, unless near a screen edge the clamp has to move the display, my column with it, to keep every raid group on screen. The drag ring, the gaps that drag and the click tooltip's placement follow the whole layout on either side. The missing-buff button stays above my column, which is the display's top left on the right side and its top right on the left, and the screen keeps room for my column and that button. In a raid on the left side it also keeps room for the raid groups' first row, so HealWall can't be dragged, or sit, where they would leave the screen; out of a raid that room goes. Like every layout change, switching waits until combat ends. Outside a raid nothing changes. The two radio buttons sit on one line after "Raid groups:", so the settings page still fits without scrolling. |
 | December 16, 2026 | Inner Fire is kept up in combat, encounters and battlegrounds. Auras are secret there, so out of combat nothing changes, and in combat the buff button gives its place to an Inner Fire button that always casts the highest known rank on me. The game itself covers it while Inner Fire is up, with a grey face and the time left as m:ss. The mockup wanted a click on the cover to do nothing, but the game forces its aura buttons to pass clicks through (the `AlwaysPropagateInput` aspect), so a click recasts Inner Fire while it's up. I chose to keep it that way rather than make the button key-only in combat, which would have made the red "click to cast" button unclickable too. The "Cast next missing buff" key switches in combat to clicking the Inner Fire button, on me even if the button last named someone who has left, so it casts Inner Fire either way. Only buffs on me can work like this, since in combat HealWall can't count or choose players and the button can't change its spell; Inner Fire is the only one. The Buffs page's first section is now "Out of combat", and a second, "In combat too", has Inner Fire ticked by default, saved per character. Out of combat while the game keeps auras secret, such as a battleground before the gates open, neither button shows. |
+| December 16, 2026 | Consumable reminders, K1 to K6, for every class. The row sits 6 pixels above the display, with 22-pixel icons 3 apart, and the missing-buff button and tiles move up to sit on it, so the screen keeps 83 pixels above my column (28 for a class without buffs). A full row is 200 pixels wide, badge included, so the screen also keeps 70 pixels right of my column, and no reminder can be dragged off the right edge. Icons are secure buttons in a holder the game hides in combat; each acts as the click is released whatever the game's "cast on key down" setting, which would otherwise make an addon's button act only on the press. HealWall sets their items only out of combat, deferring any change until it ends, and hides and disarms them while auras are secret. A buff is read with `C_UnitAuras.GetPlayerAuraBySpellID` and the oil with `C_Item.GetWeaponEnchantInfo` on the main hand. A click uses the item with the secure "item" action, or for the oil a macro, `/use item:20748` then `/use 16`, since the item action can't pick a slot. It checks again on bag, aura, inventory and roster changes, and on a timer when a buff is about to drop under 2 minutes. Choices are saved per character in `HealWallCharDB.consumables`, by name and context; a character saved before has the defaults. |

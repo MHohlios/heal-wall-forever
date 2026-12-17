@@ -2,7 +2,7 @@
 -- minimap button.
 -- A canvas panel in two sections, each headed with whose settings it changes: the frame's,
 -- shared by every character, and this character's clicks, the bindings screen. A class with
--- buffs to keep up gets a second page under it, Buffs.
+-- buffs to keep up gets a second page under it, Buffs. Every class gets a Consumables page.
 -- The game's Settings canvas is about 601 pixels tall and doesn't scroll; with every line
 -- showing, the panel takes about 591.
 local _, ns = ...
@@ -190,6 +190,81 @@ local function CreateBuffsPage(buffs)
   Settings.RegisterCanvasLayoutSubcategory(category, panel, "Buffs")
 end
 
+-- The Consumables page's columns, by the x of their centres in the section
+local CONSUMABLE_COLUMNS = { cost = 390, solo = 460, group = 530, raid = 600 }
+local CONSUMABLE_COLUMN_NAMES = { cost = "Cost", solo = "Solo", group = "Group", raid = "Raid" }
+
+local function AddCentredText(panel, section, column, y, text, font)
+  local label = panel:CreateFontString(nil, "ARTWORK", font)
+  label:SetPoint("TOP", section, "BOTTOMLEFT", CONSUMABLE_COLUMNS[column], y)
+  label:SetText(text)
+end
+
+-- A heading over a group of consumables, with a line under it
+local function AddConsumableGroup(panel, section, y, text)
+  local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  heading:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 10)
+  heading:SetText(text)
+  local line = panel:CreateTexture(nil, "ARTWORK")
+  line:SetColorTexture(0.2, 0.2, 0.2)
+  line:SetSize(SECTION_WIDTH, 1)
+  line:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -3)
+  return y - 30
+end
+
+-- A consumable's icon, name, note and cost, and a checkbox for each context, added to boxes
+local function AddConsumable(panel, section, y, consumable, boxes)
+  local name = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  name:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 6)
+  name:SetText(string.format("|T%s:18|t %s", C_Item.GetItemIconByID(ns.PictureItem(consumable)), consumable.name))
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetPoint("LEFT", name, "RIGHT", 8, 0)
+  note:SetText(consumable.note or "")
+  AddCentredText(panel, section, "cost", y - 6, consumable.cost, "GameFontNormal")
+  for _, where in ipairs(ns.CONTEXTS) do
+    local checkbox = ns.CreateCheckbox(panel, "", function(checked)
+      ns.SetConsumableWanted(consumable, where, checked)
+    end)
+    checkbox:SetPoint("TOP", section, "BOTTOMLEFT", CONSUMABLE_COLUMNS[where], y)
+    boxes[#boxes + 1] = { checkbox = checkbox, consumable = consumable, where = where }
+  end
+  return y - CHECKBOX_SIZE
+end
+
+-- The Consumables page: which consumables to be reminded of alone, in a party and in a raid
+local function CreateConsumablesPage()
+  local panel = CreateFrame("Frame")
+  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+  title:SetPoint("TOPLEFT", 16, -16)
+  title:SetText("HealWall: Consumables")
+  local section = CreateSection(panel, title, 12, "Remind me", "Only for " .. UnitName("player"))
+
+  for column, text in pairs(CONSUMABLE_COLUMN_NAMES) do
+    AddCentredText(panel, section, column, -8, text, "GameFontNormal")
+  end
+  local boxes = {}
+  local y = AddConsumableGroup(panel, section, -16, "Buffs on you")
+  for _, consumable in ipairs(ns.BUFF_CONSUMABLES) do y = AddConsumable(panel, section, y, consumable, boxes) end
+  y = AddConsumableGroup(panel, section, y, "Carry in bags")
+  for _, consumable in ipairs(ns.CARRIED_CONSUMABLES) do y = AddConsumable(panel, section, y, consumable, boxes) end
+
+  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  note:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 12)
+  note:SetWidth(SECTION_WIDTH)
+  note:SetJustifyH("LEFT")
+  note:SetText("Solo is when you are alone, Group in a party, Raid in a raid. Untick a box to stop the reminder "
+    .. "there. Defaults keep the pricey ones to raids.")
+
+  panel:SetScript("OnShow", function()
+    for _, box in ipairs(boxes) do
+      box.checkbox:SetChecked(ns.IsConsumableWanted(box.consumable, box.where, HealWallCharDB.consumables))
+    end
+  end)
+
+  panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run
+  Settings.RegisterCanvasLayoutSubcategory(category, panel, "Consumables")
+end
+
 function ns.CreateSettingsPanel()
   local panel = CreateFrame("Frame")
 
@@ -217,6 +292,7 @@ function ns.CreateSettingsPanel()
   Settings.RegisterAddOnCategory(category)
   local buffs = ns.ClassBuffs()
   if buffs then CreateBuffsPage(buffs) end
+  CreateConsumablesPage()
 end
 
 function ns.OpenSettings()
