@@ -3,7 +3,8 @@
 --
 -- Auras are secret in combat, encounters and PvP matches, so they are read only while the
 -- game says they aren't, and everything here hides the rest of the time. The button is
--- secure: the game itself hides and disarms it in combat, when HealWall can't.
+-- secure: the game itself hides it in combat, when HealWall can't. In combat a button for a
+-- buff on me, Inner Fire, takes its place, and the button's key clicks that one instead.
 local _, ns = ...
 
 local BORDER = 2
@@ -31,6 +32,7 @@ local FILL = { 0.08, 0.07, 0.06 }
 local RED = { 1, 0.23, 0.19 }
 local WHITE = { 1, 1, 1 }
 local DETAIL_COLOR = { 0.8, 0.75, 0.6 }
+local MISSING_TEXT = { 1, 0.54, 0.5 }
 local TOO_FAR_ALPHA = 0.75
 
 local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
@@ -169,6 +171,20 @@ local function AddText(frame, size)
   return text
 end
 
+-- A button's box, icon, and two lines of text beside the icon
+local function AddFace(frame)
+  AddBox(frame, BORDER)
+  frame.Icon:SetSize(ICON_SIZE, ICON_SIZE)
+  frame.Icon:SetPoint("LEFT", BORDER + 2, 0)
+  frame.Name = AddText(frame, NAME_SIZE)
+  frame.Name:SetPoint("TOPLEFT", frame.Icon, "TOPRIGHT", 5, -2)
+  frame.Name:SetPoint("RIGHT", -BORDER, 0)
+  frame.Detail = AddText(frame, DETAIL_SIZE)
+  frame.Detail:SetPoint("BOTTOMLEFT", frame.Icon, "BOTTOMRIGHT", 5, 2)
+  frame.Detail:SetPoint("RIGHT", -BORDER, 0)
+  frame.Detail:SetTextColor(unpack(DETAIL_COLOR))
+end
+
 local function AddTiles()
   button.Tiles = {}
   for index in ipairs(ns.ClassBuffs()) do
@@ -215,6 +231,99 @@ local function OnCastEvent(event, castGUID, spellID)
   end
 end
 
+-- In combat: the battle buff
+--
+-- Auras are secret in combat, so HealWall can't know whether the battle buff is up. In
+-- combat a second button takes the next-buff button's place and always casts the buff on
+-- me. The game covers it while the buff is up, with its time left. The game always passes
+-- clicks through its aura buttons, so a click on the cover still casts the buff, as does
+-- the key for "Cast next missing buff", which clicks this button in combat.
+
+local battleHolder, battleButton
+local battleBuff   -- the class's battle buff; Inner Fire is the only one
+
+-- Saved per character, and only when unticked, like the buffs to keep up out of combat
+function ns.IsBattleBuffChosen(buff)
+  return not (HealWallCharDB.ignoredBattleBuffs and HealWallCharDB.ignoredBattleBuffs[buff.name])
+end
+
+-- The time left as "up · m:ss". The time is secret, so the game formats it.
+local function TimeLeftFormatter()
+  local formatter = C_StringUtil.CreateNumericRuleFormatter()
+  local down = Enum.NumericRuleFormatRounding.Down
+  formatter:SetBreakpoints({ {
+    threshold = 0,
+    format = "up · %d:%02d",
+    components = { { div = 60, step = 1, rounding = down }, { mod = 60, step = 1, rounding = down } },
+  } })
+  return formatter
+end
+
+-- The grey face the game shows over the battle button while the buff is up
+local function BuildCover(cover)
+  AddFace(cover)
+  cover.Border:SetColorTexture(unpack(GREY))
+  cover.Icon:SetTexture(C_Spell.GetSpellTexture(battleBuff.ranks[1]))
+  cover.Icon:SetDesaturated(true)
+  cover.Name:SetText(battleBuff.short)
+  cover:SetDurationText(cover.Detail, { textFormatter = TimeLeftFormatter() })
+end
+
+local function CreateBattleButton(root, holder)
+  battleBuff = ns.BattleBuffs(ns.ClassBuffs())[1]
+  if not battleBuff then return end
+  battleHolder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
+  battleHolder:SetAllPoints(holder)
+  battleButton = CreateFrame("Button", "HealWallBattleBuff", battleHolder, "SecureActionButtonTemplate")
+  battleButton:SetAllPoints()
+  -- Casts on the release: a secure mouse click always does, and the next-buff button's key
+  -- clicks it with a release alone
+  battleButton:RegisterForClicks("AnyUp")
+  battleButton:SetAttribute("useOnKeyDown", false)
+  battleButton:SetAttribute("type", "spell")
+  battleButton:SetAttribute("unit", "player")
+  AddFace(battleButton)
+  battleButton.Border:SetColorTexture(unpack(RED))
+  battleButton.Icon:SetTexture(C_Spell.GetSpellTexture(battleBuff.ranks[1]))
+  battleButton.Name:SetText(battleBuff.short)
+  battleButton.Detail:SetText("missing: click to cast")
+  battleButton.Detail:SetTextColor(unpack(MISSING_TEXT))
+  button:SetAttribute("clickbutton", battleButton)
+  -- The game drops a click whose unit no longer exists, and the next-buff button may still
+  -- name someone who left. In combat its key's left click looks up "*unit1" before "unit".
+  RegisterAttributeDriver(button, "*unit1", "[combat] player; nil")
+
+  -- The cover, built now: building an aura container in combat is an error
+  local auras = CreateFrame("AuraContainer", nil, battleHolder, "CustomAuraContainerTemplate")
+  auras:SetAllPoints(battleButton)
+  auras:SetUnit("player")
+  auras:SetFrameLevel(battleButton:GetFrameLevel() + 1)
+  local rule = ns.BattleBuffRule(battleBuff)
+  local cover = auras:AddAuraSlot("battleBuff", rule.filter, {
+    candidateFilters = rule.candidates, initializeFrame = BuildCover,
+  })
+  cover:SetAllPoints(battleButton)
+  auras:SetEnabled(true)
+end
+
+-- Sets the battle button's rank, and whether it shows and the key clicks it in combat.
+-- Only out of combat: the game switches them as combat starts and ends.
+local function ArmBattleButton()
+  if not battleButton then return end
+  ns.WhenOutOfCombat("battleBuff", function()
+    local spellID = ns.IsBattleBuffChosen(battleBuff) and castID[battleBuff] or nil
+    battleButton:SetAttribute("spell", spellID)
+    RegisterStateDriver(battleHolder, "visibility", spellID and "[combat] show; hide" or "hide")
+    RegisterAttributeDriver(button, "type", spellID and "[combat] click; spell" or "[combat] nil; spell")
+  end)
+end
+
+function ns.SetBattleBuffChosen(buff, isChosen)
+  HealWallCharDB.ignoredBattleBuffs = HealWallCharDB.ignoredBattleBuffs or {}
+  HealWallCharDB.ignoredBattleBuffs[buff.name] = not isChosen or nil
+  ArmBattleButton()
+end
+
 -- Called once, out of combat, when the display is built. Returns the room the button takes
 -- above the display, to keep on screen, or nothing for a class without buffs.
 function ns.CreateBuffButton(root)
@@ -234,21 +343,14 @@ function ns.CreateBuffButton(root)
   -- secure, so both are registered; it acts on only one of them.
   button:RegisterForClicks("AnyDown", "AnyUp")
   button:SetAttribute("useOnKeyDown", true)
-  -- A key still clicks a hidden button, so the game also disarms it in combat
+  -- A key still clicks a hidden button, so in combat the game disarms it, or, with a battle
+  -- buff armed, has it click the battle button instead (ArmBattleButton)
   RegisterAttributeDriver(button, "type", "[combat] nil; spell")
   button:SetScript("PreClick", OnPreClick)
 
-  AddBox(button, BORDER)
-  button.Icon:SetSize(ICON_SIZE, ICON_SIZE)
-  button.Icon:SetPoint("LEFT", BORDER + 2, 0)
-  button.Name = AddText(button, NAME_SIZE)
-  button.Name:SetPoint("TOPLEFT", button.Icon, "TOPRIGHT", 5, -2)
-  button.Name:SetPoint("RIGHT", -BORDER, 0)
-  button.Detail = AddText(button, DETAIL_SIZE)
-  button.Detail:SetPoint("BOTTOMLEFT", button.Icon, "BOTTOMRIGHT", 5, 2)
-  button.Detail:SetPoint("RIGHT", -BORDER, 0)
-  button.Detail:SetTextColor(unpack(DETAIL_COLOR))
+  AddFace(button)
   AddTiles()
+  CreateBattleButton(root, holder)
 
   for _, event in ipairs({
     "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -260,6 +362,7 @@ function ns.CreateBuffButton(root)
   updater:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
   updater:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
   ReadKnownBuffs()
+  ArmBattleButton()
   return room + BUTTON_HEIGHT
 end
 
@@ -396,6 +499,7 @@ updater:SetScript("OnEvent", function(_, event, _, ...)
     OnCastEvent(event, ...)
   elseif event == "SPELLS_CHANGED" then
     ReadKnownBuffs()
+    ArmBattleButton()
   else
     AllBuffsChanged()
   end

@@ -115,10 +115,10 @@ local function CreateScaleSlider(panel, anchor)
   return slider
 end
 
-local function CreateBuffCheckbox(panel, buff)
+local function CreateBuffCheckbox(panel, buff, setChecked)
   local icon = C_Spell.GetSpellTexture(buff.ranks[1])
   local checkbox = ns.CreateCheckbox(panel, string.format("|T%s:18|t %s", icon, buff.name), function(checked)
-    ns.SetBuffWatched(buff, checked)
+    setChecked(buff, checked)
   end)
   local who = checkbox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   who:SetPoint("RIGHT", checkbox, "LEFT", SECTION_WIDTH + 4, 0)
@@ -126,34 +126,64 @@ local function CreateBuffCheckbox(panel, buff)
   return checkbox
 end
 
--- The Buffs page: a checkbox for each buff the character knows when it opens
+-- Shows a section's checkboxes for these buffs, ticked as isChecked says, and returns how
+-- far below the section's divider they end
+local function ShowBuffCheckboxes(checkboxes, section, buffs, isChecked)
+  local y = -4
+  for _, buff in ipairs(buffs) do
+    local checkbox = checkboxes[buff]
+    checkbox:SetPoint("TOPLEFT", section, "BOTTOMLEFT", -4, y)
+    checkbox:SetChecked(isChecked(buff))
+    checkbox:Show()
+    y = y - CHECKBOX_SIZE
+  end
+  return y
+end
+
+-- The Buffs page: a checkbox for each buff the character knows when it opens, and again for
+-- each battle buff, kept up in combat too
 local function CreateBuffsPage(buffs)
   local panel = CreateFrame("Frame")
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText("HealWall: Buffs")
-  local section = CreateSection(panel, title, 12, "Buffs to keep up", "Only for " .. UnitName("player"))
+  local section = CreateSection(panel, title, 12, "Out of combat", "Only for " .. UnitName("player"))
+  -- Placed under the first section's checkboxes, however many show, and hidden while the
+  -- character knows no battle buff. The anchor is sized, so one point places it fully.
+  local battleAnchor = CreateFrame("Frame", nil, panel)
+  battleAnchor:SetSize(SECTION_WIDTH, 1)
+  local battleHeading = CreateFrame("Frame", nil, panel)
+  battleHeading:SetAllPoints()
+  local battleSection = CreateSection(battleHeading, battleAnchor, 12, "In combat too", "Buffs on you")
 
-  local checkboxes = {}
-  for _, buff in ipairs(buffs) do checkboxes[buff] = CreateBuffCheckbox(panel, buff) end
+  local checkboxes, battleCheckboxes = {}, {}
+  for _, buff in ipairs(buffs) do checkboxes[buff] = CreateBuffCheckbox(panel, buff, ns.SetBuffWatched) end
+  for _, buff in ipairs(ns.BattleBuffs(buffs)) do
+    battleCheckboxes[buff] = CreateBuffCheckbox(panel, buff, ns.SetBattleBuffChosen)
+  end
 
   local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
   note:SetWidth(SECTION_WIDTH)
   note:SetJustifyH("LEFT")
-  note:SetText("Untick a buff to stop watching it. To use a key or the mouse wheel for the button, set "
-    .. "\"Cast next missing buff\" in Options > Keybindings.")
+  local noteText = "Untick a buff to stop watching it. To use a key or the mouse wheel for the button, set "
+    .. "\"Cast next missing buff\" in Options > Keybindings."
+  local battleNoteText = " In combat the button and its key cast the buff ticked under In combat too."
 
   panel:SetScript("OnShow", function()
     for _, checkbox in pairs(checkboxes) do checkbox:Hide() end
-    local y = -4
-    for _, buff in ipairs(ns.KnownBuffs()) do
-      local checkbox = checkboxes[buff]
-      checkbox:SetPoint("TOPLEFT", section, "BOTTOMLEFT", -4, y)
-      checkbox:SetChecked(ns.IsBuffWatched(buff))
-      checkbox:Show()
-      y = y - CHECKBOX_SIZE
+    for _, checkbox in pairs(battleCheckboxes) do checkbox:Hide() end
+    local known = ns.KnownBuffs()
+    local y = ShowBuffCheckboxes(checkboxes, section, known, ns.IsBuffWatched)
+    local battleBuffs = ns.BattleBuffs(known)
+    local lastSection = section
+    battleHeading:SetShown(#battleBuffs > 0)
+    if #battleBuffs > 0 then
+      battleAnchor:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y)
+      lastSection = battleSection
+      y = ShowBuffCheckboxes(battleCheckboxes, battleSection, battleBuffs, ns.IsBattleBuffChosen)
     end
-    note:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 8)
+    note:SetPoint("TOPLEFT", lastSection, "BOTTOMLEFT", 0, y - 8)
+    note:SetText(noteText .. (#battleBuffs > 0 and battleNoteText or ""))
   end)
 
   panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run

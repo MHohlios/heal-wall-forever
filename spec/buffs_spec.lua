@@ -87,6 +87,14 @@ describe("the rank to cast", function()
   end)
 end)
 
+describe("battle buffs", function()
+  it("are only buffs on me, so a Priest's is Inner Fire alone", function()
+    assert.same({ INNER_FIRE }, ns.BattleBuffs(ns.BUFFS.PRIEST))
+    assert.same({}, ns.BattleBuffs({ FORTITUDE, SPIRIT }))
+    for _, buff in ipairs(ns.BattleBuffs(ns.BUFFS.PRIEST)) do assert.is_true(buff.onlyMe) end
+  end)
+end)
+
 describe("the next buff", function()
   local tooFar, failed
   before_each(function() tooFar, failed = {}, {} end)

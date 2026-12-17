@@ -56,3 +56,9 @@ ns.AURA_RULES = {
     candidates = { includeSpellIDs = PRAYER_OF_MENDING },
   },
 }
+
+-- A battle buff (Buffs.lua) of mine on me, any rank. The game filters a buff on the player
+-- by spell ID in combat too, as it does Renew.
+function ns.BattleBuffRule(buff)
+  return { filter = "HELPFUL|PLAYER", candidates = { includeSpellIDs = Set(unpack(buff.ranks)) } }
+end

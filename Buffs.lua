@@ -7,7 +7,8 @@ ns.BUFF_RENEW_SECONDS = 120
 
 -- Each class's buffs, in casting order. ranks are the spells to cast, lowest first, and
 -- prayers the group versions. An aura is matched by these IDs, not its name: the Shadow
--- Protection Potions' auras are also called "Shadow Protection".
+-- Protection Potions' auras are also called "Shadow Protection". inCombat marks a battle
+-- buff, one on me that a button keeps up in combat too.
 ns.BUFFS = {
   PRIEST = {
     {
@@ -24,7 +25,7 @@ ns.BUFFS = {
     },
     {
       name = "Inner Fire", short = "Inner Fire", who = "Only you", onlyMe = true,
-      ranks = { 588, 7128, 602, 1006, 10951, 10952 }, prayers = {},
+      ranks = { 588, 7128, 602, 1006, 10951, 10952 }, prayers = {}, inCombat = true,
     },
   },
 }
@@ -35,6 +36,15 @@ function ns.HighestKnownRank(buff, isKnown)
     if isKnown(buff.ranks[index]) then return buff.ranks[index] end
   end
   return nil
+end
+
+-- The battle buffs among these, in casting order
+function ns.BattleBuffs(buffs)
+  local battleBuffs = {}
+  for _, buff in ipairs(buffs) do
+    if buff.inCombat then battleBuffs[#battleBuffs + 1] = buff end
+  end
+  return battleBuffs
 end
 
 -- When the buff runs out: 0 for a permanent one, nil when the player lacks it or has too

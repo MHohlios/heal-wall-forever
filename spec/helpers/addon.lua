@@ -54,6 +54,8 @@ local function NewFrame(frames, name)
   end
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
   function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
+  function frame:SetDurationText(text, options) self.durationText = { text = text, options = options } end
+  function frame:SetUnit(unit) self.unit = unit end
   function frame:SetChecked(checked) self.checked = checked end
   function frame:GetChecked() return rawget(self, "checked") or false end
   function frame:SetEnabled(enabled) self.enabled = enabled end
@@ -185,7 +187,8 @@ local function SpellbookStub()
 end
 
 -- A numeric rule formatter: the breakpoint with the highest threshold at or below the
--- number formats it
+-- number formats it, or its components, each the number divided, then its remainder taken,
+-- then rounded down to whole steps (the only rounding HealWall uses)
 local function NumericRuleFormatter()
   local formatter = { breakpoints = {} }
   function formatter:SetBreakpoints(breakpoints) self.breakpoints = breakpoints end
@@ -196,7 +199,16 @@ local function NumericRuleFormatter()
         rule = breakpoint
       end
     end
-    return rule and rule.format:format(number) or ""
+    if not rule then return "" end
+    if not rule.components then return rule.format:format(number) end
+    local values = {}
+    for index, component in ipairs(rule.components) do
+      assert(component.rounding == _G.Enum.NumericRuleFormatRounding.Down)
+      local value = number / (component.div or 1)
+      if component.mod then value = value % component.mod end
+      values[index] = math.floor(value / component.step) * component.step
+    end
+    return rule.format:format(unpack(values))
   end
   return formatter
 end
@@ -275,6 +287,7 @@ function M.Load()
   _G.Enum = {
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
+    NumericRuleFormatRounding = { Nearest = 0, Up = 1, Down = 2 },
   }
   _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
   M.incomingHeals = {}

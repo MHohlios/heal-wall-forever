@@ -103,4 +103,15 @@ describe("Renew and Prayer of Mending (A1, A3)", function()
     assert.is_false(game.Shows(rules.prayerOfMending, Buff(41635, false)))
     assert.is_false(game.Shows(rules.prayerOfMending, Buff(6077, true)))
   end)
+
+  it("shows my own battle buff at any rank, and nothing else", function()
+    assert(loadfile("Buffs.lua"))("HealWall", ns)
+    local innerFire = ns.BUFFS.PRIEST[4]
+    local rule = ns.BattleBuffRule(innerFire)
+    for _, spellId in ipairs({ 588, 7128, 602, 1006, 10951, 10952 }) do
+      assert.is_true(game.Shows(rule, Buff(spellId, true)))
+    end
+    assert.is_false(game.Shows(rule, Buff(10952, false)))
+    assert.is_false(game.Shows(rule, Buff(6077, true)))
+  end)
 end)
