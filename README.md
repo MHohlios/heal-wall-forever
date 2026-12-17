@@ -53,6 +53,12 @@ the key still recasts it. That is a deliberate choice: the game passes clicks th
 icons, and the only way to stop a click while Inner Fire is up would also stop the red button
 taking clicks. Untick Inner Fire under "In combat too" on the Buffs page to turn this off.
 
+"Buff button size" at the top of the Buffs page makes both buttons Large, as wide as a bar and
+the default, or Small, a single icon with a short label beside it: whom it casts on out of
+combat, such as "Yolo" or "Yolo: too far", with the buff's name in its tooltip, and in combat
+the time Inner Fire has left. A Small Inner Fire button glows red while Inner Fire is missing.
+The choice is shared by all your characters, and a change made in combat applies when it ends.
+
 Every class also gets consumable reminders, out of combat, in a row of small icons just above
 the frame, under the buff button. HealWall checks whether you're alone, in a party or in a raid
 and shows the consumables you want there and lack. A red icon is a buff on you that's missing

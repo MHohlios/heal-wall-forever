@@ -599,6 +599,29 @@ describe("missing buffs", function()
       fire("PLAYER_REGEN_ENABLED")
       assert.equal("hide", addon.drivers[BattleButton().parent].visibility)
     end)
+    it("chooses the button's size for all characters, Large until changed", function()
+      Join()
+      local page = addon.subpages.Buffs
+      local radios = {}
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "template") == "UIRadioButtonTemplate" and frame.parent.parent == page then
+          radios[#radios + 1] = frame
+        end
+      end
+      local large, small = radios[1], radios[2]
+      page.scripts.OnShow(page)
+      assert.same({ true, false }, { large:GetChecked(), small:GetChecked() })
+      local texts = {}
+      for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
+      for _, text in ipairs({ "Button", "Shared by all your characters", "Buff button size:", "Large", "Small" }) do
+        assert.is_true(texts[text], text)
+      end
+
+      small.scripts.OnClick(small)
+      assert.equal("small", _G.HealWallDB.buffButtonSize)
+      assert.same({ false, true }, { large:GetChecked(), small:GetChecked() })
+      assert.equal(26, Button().parent.width)
+    end)
   end)
 
   describe("in combat", function()
@@ -670,6 +693,121 @@ describe("missing buffs", function()
       fire("SPELLS_CHANGED")
       assert.equal("[combat] show; hide", addon.drivers[Holder()].visibility)
       assert.equal(588, BattleButton():GetAttribute("spell"))
+    end)
+  end)
+
+  describe("the button's size", function()
+    local function Holder() return Button().parent end
+    local function Cover()
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "slots") and frame.slots.battleBuff then return frame.slots.battleBuff.button end
+      end
+    end
+    local function Hover()
+      _G.GameTooltip.lines = nil
+      Button().scripts.OnEnter(Button())
+      return _G.GameTooltip.lines
+    end
+
+    it("comes Large, as wide as a bar with its text inside, as before", function()
+      Join()
+      assert.equal("large", _G.HealWallDB.buffButtonSize)
+      assert.same({ 130, 34 }, { Holder().width, Holder().height })
+      for _, face in ipairs({ Button(), BattleButton(), Cover() }) do
+        assert.same({ 26, 26 }, { face.Icon.width, face.Icon.height })
+        assert.same({ "LEFT", 4, 0 }, face.Icon.anchor)
+        assert.same({ face.Icon, "TOPRIGHT", 5, -2 }, face.Name.points.TOPLEFT)
+        assert.same({ face.Icon, "BOTTOMRIGHT", 5, 2 }, face.Detail.points.BOTTOMLEFT)
+        assert.same({ -2, 0 }, face.Detail.points.RIGHT)
+        assert.is_true(face.Name:IsShown())
+      end
+      assert.equal("Fortitude, on you", (Shown()))
+      assert.is_nil(Hover())
+      assert.is_true(BattleButton().Detail:IsShown())
+      assert.is_false(BattleButton().Glow:IsShown())
+      assert.equal("up · 7:42", Cover().durationText.options.textFormatter:FormatNumber(462.9))
+      assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    end)
+
+    it("shrinks Small to one icon named for its target, keeping its bottom and tiles in place", function()
+      Join({ { name = "Yolo", class = "WARRIOR" } })
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      AurasChanged(Bar(1))
+      _G.HealWall.SetBuffButtonSize("small")
+      NextFrame()
+      assert.same({ 26, 26 }, { Holder().width, Holder().height })
+      assert.same({ "BOTTOMLEFT", _G.HealWallFrame, "TOPLEFT", 0, 49 }, Holder().anchor)
+      assert.same({ "TOPLEFT", Button(), "BOTTOMLEFT", 0, -2 }, Button().Tiles[1].anchor)
+      assert.same({ 0, 70, 75, 0 }, _G.HealWallFrame.clampInsets)
+      assert.same({ 2, -2 }, Button().Icon.points.TOPLEFT)
+      assert.same({ -2, 2 }, Button().Icon.points.BOTTOMRIGHT)
+      assert.same({ "LEFT", Button(), "RIGHT", 4, 0 }, Button().Detail.anchor)
+      assert.is_false(Button().Name:IsShown())
+      assert.equal("Yolo", Button().Detail.text)
+      assert.same({ "Power Word: Fortitude" }, Hover())
+
+      addon.outOfRange.party1 = true
+      Wait(0.5)
+      assert.equal("Yolo: too far", Button().Detail.text)
+
+      _G.HealWall.SetBuffButtonSize("large")
+      NextFrame()
+      assert.same({ 130, 34 }, { Holder().width, Holder().height })
+      assert.same({ "LEFT", 4, 0 }, Button().Icon.anchor)
+      assert.is_true(Button().Name:IsShown())
+      assert.equal("Fortitude, Yolo: too far", (Shown()))
+      assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    end)
+
+    it("makes the Inner Fire button and its cover Small too, glowing red or with the time left", function()
+      Join()
+      _G.HealWall.SetBuffButtonSize("small")
+      local button, cover = BattleButton(), Cover()
+      for _, face in ipairs({ button, cover }) do
+        assert.same({ 2, -2 }, face.Icon.points.TOPLEFT)
+        assert.same({ "LEFT", face, "RIGHT", 4, 0 }, face.Detail.anchor)
+        assert.is_false(face.Name:IsShown())
+      end
+      assert.is_false(button.Detail:IsShown())
+      assert.is_true(button.Glow:IsShown())
+      assert.equal(BattleButton(), cover.allPoints)   -- so it takes the button's new size
+      assert.equal(cover.Detail, cover.durationText.text)
+      assert.equal("7:42", cover.durationText.options.textFormatter:FormatNumber(462.9))
+      -- Clicks and the key work as before
+      assert.equal("[combat] click; spell", addon.drivers[Button()].type)
+      assert.same({ "spell", 588, "player" },
+        { button:GetAttribute("type"), button:GetAttribute("spell"), button:GetAttribute("unit") })
+    end)
+
+    it("waits for combat to end to change size", function()
+      Join()
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      _G.HealWall.SetBuffButtonSize("small")   -- an error here means a blocked action
+      NextFrame()
+      assert.equal("small", _G.HealWallDB.buffButtonSize)
+      assert.same({ 130, 34 }, { Holder().width, Holder().height })
+      assert.is_true(BattleButton().Name:IsShown())
+
+      addon.inCombat, addon.secretAuras = false, false
+      fire("PLAYER_REGEN_ENABLED")
+      NextFrame()
+      assert.same({ 26, 26 }, { Holder().width, Holder().height })
+      assert.equal("Fikus", Button().Detail.text)
+      assert.same({ 0, 70, 75, 0 }, _G.HealWallFrame.clampInsets)
+    end)
+
+    it("starts Small when saved so", function()
+      local _
+      _, fire = addon.Load()
+      addon.class, addon.spells = "PRIEST", PRIEST_SPELLS
+      units = { player = { name = "Fikus", class = "PRIEST" } }
+      StubUnits()
+      _G.HealWallDB = { buffButtonSize = "small" }
+      fire("ADDON_LOADED", addon.ADDON)
+      fire("PLAYER_LOGIN")
+      assert.same({ 26, 26 }, { Holder().width, Holder().height })
+      assert.same({ 0, 70, 75, 0 }, _G.HealWallFrame.clampInsets)
     end)
   end)
 

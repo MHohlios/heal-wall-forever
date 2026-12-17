@@ -5,11 +5,15 @@
 -- game says they aren't, and everything here hides the rest of the time. The button is
 -- secure: the game itself hides it in combat, when HealWall can't. In combat a button for a
 -- buff on me, Inner Fire, takes its place, and the button's key clicks that one instead.
+-- Both buttons come Large, as wide as a bar, or Small, a single icon with a short label.
 local _, ns = ...
 
 local BORDER = 2
 local BUTTON_HEIGHT = 34
 local ICON_SIZE = 26
+local SMALL_SIZE = 26      -- a Small button is a square this big
+local SMALL_TEXT_GAP = 4   -- between a Small button and its label
+local GLOW = 3             -- how far a Small missing Inner Fire button's glow reaches out
 local TILE_WIDTH = 31   -- four fit the button's width
 local TILE_HEIGHT = 17
 local TILE_ICON = 11
@@ -33,6 +37,7 @@ local WHITE = { 1, 1, 1 }
 local DETAIL_COLOR = { 0.8, 0.75, 0.6 }
 local MISSING_TEXT = { 1, 0.54, 0.5 }
 local TOO_FAR_ALPHA = 0.75
+local GLOW_ALPHA = 0.4
 
 local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
 local FAILED_SECONDS = 5      -- how long a failed cast puts its player behind the others
@@ -40,7 +45,9 @@ local UNSENT_SECONDS = 0.5    -- how long a click can wait to be sent or to fail
 
 _G["BINDING_NAME_CLICK HealWallNextBuff:LeftButton"] = "Cast next missing buff"
 
-local button
+local holder, button
+local holderRoom     -- how far above the display the button's bottom sits
+local isSmall = false   -- the size last applied to the buttons
 local bars = {}      -- players' bars in display order: my group's, then the other groups'
 local changed = {}   -- the bars to read again
 local known = {}     -- the buffs the character knows
@@ -170,17 +177,32 @@ local function AddText(frame, size)
   return text
 end
 
--- A button's box, icon, and two lines of text beside the icon
+-- Large: the icon on the left, with the name and detail on two lines beside it, inside the
+-- box. Small: the icon fills the box, and the detail alone sits outside it, on the right.
+local function LayOutFace(frame)
+  frame.Icon:ClearAllPoints()
+  frame.Name:ClearAllPoints()
+  frame.Detail:ClearAllPoints()
+  frame.Name:SetShown(not isSmall)
+  if isSmall then
+    frame.Icon:SetPoint("TOPLEFT", BORDER, -BORDER)
+    frame.Icon:SetPoint("BOTTOMRIGHT", -BORDER, BORDER)
+    frame.Detail:SetPoint("LEFT", frame, "RIGHT", SMALL_TEXT_GAP, 0)
+  else
+    frame.Icon:SetSize(ICON_SIZE, ICON_SIZE)
+    frame.Icon:SetPoint("LEFT", BORDER + 2, 0)
+    frame.Name:SetPoint("TOPLEFT", frame.Icon, "TOPRIGHT", 5, -2)
+    frame.Name:SetPoint("RIGHT", -BORDER, 0)
+    frame.Detail:SetPoint("BOTTOMLEFT", frame.Icon, "BOTTOMRIGHT", 5, 2)
+    frame.Detail:SetPoint("RIGHT", -BORDER, 0)
+  end
+end
+
+-- A button's box, icon, and two lines of text
 local function AddFace(frame)
   AddBox(frame, BORDER)
-  frame.Icon:SetSize(ICON_SIZE, ICON_SIZE)
-  frame.Icon:SetPoint("LEFT", BORDER + 2, 0)
   frame.Name = AddText(frame, NAME_SIZE)
-  frame.Name:SetPoint("TOPLEFT", frame.Icon, "TOPRIGHT", 5, -2)
-  frame.Name:SetPoint("RIGHT", -BORDER, 0)
   frame.Detail = AddText(frame, DETAIL_SIZE)
-  frame.Detail:SetPoint("BOTTOMLEFT", frame.Icon, "BOTTOMRIGHT", 5, 2)
-  frame.Detail:SetPoint("RIGHT", -BORDER, 0)
   frame.Detail:SetTextColor(unpack(DETAIL_COLOR))
 end
 
@@ -238,7 +260,7 @@ end
 -- clicks through its aura buttons, so a click on the cover still casts the buff, as does
 -- the key for "Cast next missing buff", which clicks this button in combat.
 
-local battleHolder, battleButton
+local battleHolder, battleButton, cover
 local battleBuff   -- the class's battle buff; Inner Fire is the only one
 
 -- Saved per character, and only when unticked, like the buffs to keep up out of combat
@@ -246,29 +268,30 @@ function ns.IsBattleBuffChosen(buff)
   return not (HealWallCharDB.ignoredBattleBuffs and HealWallCharDB.ignoredBattleBuffs[buff.name])
 end
 
--- The time left as "up · m:ss". The time is secret, so the game formats it.
+-- The time left as "up · m:ss", or "m:ss" beside a Small cover. The time is secret, so the
+-- game formats it.
 local function TimeLeftFormatter()
   local formatter = C_StringUtil.CreateNumericRuleFormatter()
   local down = Enum.NumericRuleFormatRounding.Down
   formatter:SetBreakpoints({ {
     threshold = 0,
-    format = "up · %d:%02d",
+    format = isSmall and "%d:%02d" or "up · %d:%02d",
     components = { { div = 60, step = 1, rounding = down }, { mod = 60, step = 1, rounding = down } },
   } })
   return formatter
 end
 
--- The grey face the game shows over the battle button while the buff is up
-local function BuildCover(cover)
-  AddFace(cover)
-  cover.Border:SetColorTexture(unpack(GREY))
-  cover.Icon:SetTexture(C_Spell.GetSpellTexture(battleBuff.ranks[1]))
-  cover.Icon:SetDesaturated(true)
-  cover.Name:SetText(battleBuff.short)
-  cover:SetDurationText(cover.Detail, { textFormatter = TimeLeftFormatter() })
+-- The grey face the game shows over the battle button while the buff is up. Its time left
+-- is bound when the buttons are sized.
+local function BuildCover(frame)
+  AddFace(frame)
+  frame.Border:SetColorTexture(unpack(GREY))
+  frame.Icon:SetTexture(C_Spell.GetSpellTexture(battleBuff.ranks[1]))
+  frame.Icon:SetDesaturated(true)
+  frame.Name:SetText(battleBuff.short)
 end
 
-local function CreateBattleButton(root, holder)
+local function CreateBattleButton(root)
   battleBuff = ns.BattleBuffs(ns.ClassBuffs())[1]
   if not battleBuff then return end
   battleHolder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
@@ -287,6 +310,11 @@ local function CreateBattleButton(root, holder)
   battleButton.Name:SetText(battleBuff.short)
   battleButton.Detail:SetText("missing: click to cast")
   battleButton.Detail:SetTextColor(unpack(MISSING_TEXT))
+  -- A Small button glows red instead of saying it's missing
+  battleButton.Glow = battleButton:CreateTexture(nil, "BACKGROUND", nil, -8)
+  battleButton.Glow:SetPoint("TOPLEFT", -GLOW, GLOW)
+  battleButton.Glow:SetPoint("BOTTOMRIGHT", GLOW, -GLOW)
+  battleButton.Glow:SetColorTexture(RED[1], RED[2], RED[3], GLOW_ALPHA)
   button:SetAttribute("clickbutton", battleButton)
   -- The game drops a click whose unit no longer exists, and the next-buff button may still
   -- name someone who left. In combat its key's left click looks up "*unit1" before "unit".
@@ -298,7 +326,7 @@ local function CreateBattleButton(root, holder)
   auras:SetUnit("player")
   auras:SetFrameLevel(battleButton:GetFrameLevel() + 1)
   local rule = ns.BattleBuffRule(battleBuff)
-  local cover = auras:AddAuraSlot("battleBuff", rule.filter, {
+  cover = auras:AddAuraSlot("battleBuff", rule.filter, {
     candidateFilters = rule.candidates, initializeFrame = BuildCover,
   })
   cover:SetAllPoints(battleButton)
@@ -323,16 +351,45 @@ function ns.SetBattleBuffChosen(buff, isChosen)
   ArmBattleButton()
 end
 
+-- Sizes both buttons, and the cover, as saved. Their bottoms stay put, so the tiles under
+-- them don't move. Out of combat only: the holder is secure. The cover follows the battle
+-- button's size, and the game lets its time left be bound again with the new format.
+-- Returns the room the button takes above the display, to keep on screen, or nothing for a
+-- class without buffs.
+function ns.SizeBuffButton()
+  if not button then return end
+  isSmall = HealWallDB.buffButtonSize == "small"
+  local height = isSmall and SMALL_SIZE or BUTTON_HEIGHT
+  holder:SetSize(isSmall and SMALL_SIZE or ns.BAR_WIDTH, height)
+  LayOutFace(button)
+  if battleButton then
+    LayOutFace(battleButton)
+    battleButton.Detail:SetShown(not isSmall)
+    battleButton.Glow:SetShown(isSmall)
+    LayOutFace(cover)
+    cover:SetDurationText(cover.Detail, { textFormatter = TimeLeftFormatter() })
+  end
+  updater:Show()   -- the button's label changes with its size
+  return holderRoom + height
+end
+
+-- On a Small button the buff's name moves to its tooltip
+local function ShowBuffName(self)
+  if not isSmall then return end
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:AddLine(self.buffName)
+  GameTooltip:Show()
+end
+
 -- Called once, out of combat, when the display is built, with the room the consumable row
 -- takes above the display, for the tiles to sit on. Returns the room the button takes above
 -- the display, to keep on screen, or nothing for a class without buffs.
 function ns.CreateBuffButton(root, rowRoom)
   if not ns.ClassBuffs() then return end
-  local room = rowRoom + GAP + TILE_HEIGHT + GAP
+  holderRoom = rowRoom + GAP + TILE_HEIGHT + GAP
   -- The game hides what this holds as combat starts, and shows it again after
-  local holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
-  holder:SetSize(ns.BAR_WIDTH, BUTTON_HEIGHT)
-  holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, room)
+  holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
+  holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, holderRoom)
   RegisterStateDriver(holder, "visibility", "[combat] hide; show")
 
   button = CreateFrame("Button", "HealWallNextBuff", holder, "SecureActionButtonTemplate")
@@ -347,10 +404,12 @@ function ns.CreateBuffButton(root, rowRoom)
   -- buff armed, has it click the battle button instead (ArmBattleButton)
   RegisterAttributeDriver(button, "type", "[combat] nil; spell")
   button:SetScript("PreClick", OnPreClick)
+  button:SetScript("OnEnter", ShowBuffName)
+  button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   AddFace(button)
   AddTiles()
-  CreateBattleButton(root, holder)
+  CreateBattleButton(root)
 
   for _, event in ipairs({
     "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -363,7 +422,7 @@ function ns.CreateBuffButton(root, rowRoom)
   updater:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
   ReadKnownBuffs()
   ArmBattleButton()
-  return room + BUTTON_HEIGHT
+  return ns.SizeBuffButton()
 end
 
 local function ShowTiles(buffs, castBuff)
@@ -392,7 +451,10 @@ local function ShowButton(buff, bar, isInRange)
   button.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
   button.Icon:SetDesaturated(not isInRange)
   button.Name:SetText(buff.short)
-  if bar.isMe then
+  button.buffName = buff.name
+  if isSmall then
+    button.Detail:SetFormattedText(isInRange and "%s" or "%s: too far", (UnitName(bar.unit)))
+  elseif bar.isMe then
     button.Detail:SetText("on you")
   else
     button.Detail:SetFormattedText(isInRange and "on %s" or "%s: too far", (UnitName(bar.unit)))

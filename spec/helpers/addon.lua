@@ -68,6 +68,7 @@ local function NewFrame(frames, name)
     self.points[point] = { ... }
   end
   function frame:SetAllPoints(target) self.allPoints = target end
+  function frame:ClearAllPoints() self.anchor, self.points = nil, nil end
   function frame:SetMouseClickEnabled(enabled) self.clicksEnabled = enabled end
   function frame:SetTextColor(...) self.textColor = { ... } end
   function frame:SetTexture(texture) self.texture = texture end
