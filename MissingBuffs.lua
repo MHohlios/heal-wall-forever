@@ -13,7 +13,7 @@ local BUTTON_HEIGHT = 34
 local ICON_SIZE = 26
 local SMALL_SIZE = 26      -- a Small button is a square this big
 local SMALL_TEXT_GAP = 4   -- between a Small button and its label
-local GLOW = 3             -- how far a Small missing Inner Fire button's glow reaches out
+local GLOW = 3             -- how wide a Small missing Inner Fire button's glow is, inside its edge
 local TILE_WIDTH = 31   -- four fit the button's width
 local TILE_HEIGHT = 17
 local TILE_ICON = 11
@@ -161,10 +161,10 @@ end
 local function AddBox(frame, border)
   frame.Border = frame:CreateTexture(nil, "BACKGROUND")
   frame.Border:SetAllPoints()
-  local fill = frame:CreateTexture(nil, "BORDER")
-  fill:SetPoint("TOPLEFT", border, -border)
-  fill:SetPoint("BOTTOMRIGHT", -border, border)
-  fill:SetColorTexture(unpack(FILL))
+  frame.Fill = frame:CreateTexture(nil, "BORDER")
+  frame.Fill:SetPoint("TOPLEFT", border, -border)
+  frame.Fill:SetPoint("BOTTOMRIGHT", -border, border)
+  frame.Fill:SetColorTexture(unpack(FILL))
   frame.Icon = frame:CreateTexture(nil, "ARTWORK")
   frame.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 end
@@ -177,16 +177,29 @@ local function AddText(frame, size)
   return text
 end
 
+-- Places a face's box inset from its edges, leaving room for a glow around it
+local function InsetBox(frame, inset)
+  frame.Border:ClearAllPoints()
+  frame.Border:SetPoint("TOPLEFT", inset, -inset)
+  frame.Border:SetPoint("BOTTOMRIGHT", -inset, inset)
+  frame.Fill:ClearAllPoints()
+  frame.Fill:SetPoint("TOPLEFT", inset + BORDER, -inset - BORDER)
+  frame.Fill:SetPoint("BOTTOMRIGHT", -inset - BORDER, inset + BORDER)
+end
+
 -- Large: the icon on the left, with the name and detail on two lines beside it, inside the
--- box. Small: the icon fills the box, and the detail alone sits outside it, on the right.
-local function LayOutFace(frame)
+-- box. Small: the icon fills the box, inset by any glow, and the detail alone sits outside
+-- it, on the right.
+local function LayOutFace(frame, inset)
+  inset = inset or 0
+  InsetBox(frame, inset)
   frame.Icon:ClearAllPoints()
   frame.Name:ClearAllPoints()
   frame.Detail:ClearAllPoints()
   frame.Name:SetShown(not isSmall)
   if isSmall then
-    frame.Icon:SetPoint("TOPLEFT", BORDER, -BORDER)
-    frame.Icon:SetPoint("BOTTOMRIGHT", -BORDER, BORDER)
+    frame.Icon:SetPoint("TOPLEFT", inset + BORDER, -inset - BORDER)
+    frame.Icon:SetPoint("BOTTOMRIGHT", -inset - BORDER, inset + BORDER)
     frame.Detail:SetPoint("LEFT", frame, "RIGHT", SMALL_TEXT_GAP, 0)
   else
     frame.Icon:SetSize(ICON_SIZE, ICON_SIZE)
@@ -310,10 +323,10 @@ local function CreateBattleButton(root)
   battleButton.Name:SetText(battleBuff.short)
   battleButton.Detail:SetText("missing: click to cast")
   battleButton.Detail:SetTextColor(unpack(MISSING_TEXT))
-  -- A Small button glows red instead of saying it's missing
+  -- A Small button glows red instead of saying it's missing. The glow stays inside the
+  -- button, so the cover hides it while the buff is up and it never leaves the screen.
   battleButton.Glow = battleButton:CreateTexture(nil, "BACKGROUND", nil, -8)
-  battleButton.Glow:SetPoint("TOPLEFT", -GLOW, GLOW)
-  battleButton.Glow:SetPoint("BOTTOMRIGHT", GLOW, -GLOW)
+  battleButton.Glow:SetAllPoints()
   battleButton.Glow:SetColorTexture(RED[1], RED[2], RED[3], GLOW_ALPHA)
   button:SetAttribute("clickbutton", battleButton)
   -- The game drops a click whose unit no longer exists, and the next-buff button may still
@@ -351,9 +364,20 @@ function ns.SetBattleBuffChosen(buff, isChosen)
   ArmBattleButton()
 end
 
+-- Lays out the cover for the size last applied. It takes the battle button's size by itself,
+-- and the game lets its time left be bound again with the new format. While auras are
+-- secret the game denies HealWall the cover, so this waits for ADDON_RESTRICTION_STATE_CHANGED.
+-- Out of combat only.
+local coverIsSmall   -- the size the cover was last laid out for
+local function SizeCover()
+  if coverIsSmall == isSmall or not cover:CanBeAccessedInContext() then return end
+  coverIsSmall = isSmall
+  LayOutFace(cover)
+  cover:SetDurationText(cover.Detail, { textFormatter = TimeLeftFormatter() })
+end
+
 -- Sizes both buttons, and the cover, as saved. Their bottoms stay put, so the tiles under
--- them don't move. Out of combat only: the holder is secure. The cover follows the battle
--- button's size, and the game lets its time left be bound again with the new format.
+-- them don't move. Out of combat only: the holder is secure.
 -- Returns the room the button takes above the display, to keep on screen, or nothing for a
 -- class without buffs.
 function ns.SizeBuffButton()
@@ -363,11 +387,10 @@ function ns.SizeBuffButton()
   holder:SetSize(isSmall and SMALL_SIZE or ns.BAR_WIDTH, height)
   LayOutFace(button)
   if battleButton then
-    LayOutFace(battleButton)
+    LayOutFace(battleButton, isSmall and GLOW or 0)
     battleButton.Detail:SetShown(not isSmall)
     battleButton.Glow:SetShown(isSmall)
-    LayOutFace(cover)
-    cover:SetDurationText(cover.Detail, { textFormatter = TimeLeftFormatter() })
+    SizeCover()
   end
   updater:Show()   -- the button's label changes with its size
   return holderRoom + height
@@ -563,6 +586,7 @@ updater:SetScript("OnEvent", function(_, event, _, ...)
     ReadKnownBuffs()
     ArmBattleButton()
   else
+    if event == "ADDON_RESTRICTION_STATE_CHANGED" and cover then ns.WhenOutOfCombat("cover", SizeCover) end
     AllBuffsChanged()
   end
 end)

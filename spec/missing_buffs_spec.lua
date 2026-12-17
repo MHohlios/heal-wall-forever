@@ -764,13 +764,20 @@ describe("missing buffs", function()
       _G.HealWall.SetBuffButtonSize("small")
       local button, cover = BattleButton(), Cover()
       for _, face in ipairs({ button, cover }) do
-        assert.same({ 2, -2 }, face.Icon.points.TOPLEFT)
         assert.same({ "LEFT", face, "RIGHT", 4, 0 }, face.Detail.anchor)
         assert.is_false(face.Name:IsShown())
       end
+      assert.same({ 2, -2 }, cover.Icon.points.TOPLEFT)
+      assert.same({ 0, 0 }, cover.Border.points.TOPLEFT)
       assert.is_false(button.Detail:IsShown())
+      -- The glow fills the button's edge, inside its box, so the cover, the button's size,
+      -- hides it while Inner Fire is up and the screen's clamp keeps it on screen
       assert.is_true(button.Glow:IsShown())
-      assert.equal(BattleButton(), cover.allPoints)   -- so it takes the button's new size
+      assert.is_nil(rawget(button.Glow, "anchor"))   -- only SetAllPoints, to the button
+      assert.same({ 3, -3 }, button.Border.points.TOPLEFT)
+      assert.same({ 5, -5 }, button.Icon.points.TOPLEFT)
+      assert.equal(button, cover.allPoints)
+      assert.same({ 0, 70, 75, 0 }, _G.HealWallFrame.clampInsets)
       assert.equal(cover.Detail, cover.durationText.text)
       assert.equal("7:42", cover.durationText.options.textFormatter:FormatNumber(462.9))
       -- Clicks and the key work as before
@@ -795,6 +802,27 @@ describe("missing buffs", function()
       assert.same({ 26, 26 }, { Holder().width, Holder().height })
       assert.equal("Fikus", Button().Detail.text)
       assert.same({ 0, 70, 75, 0 }, _G.HealWallFrame.clampInsets)
+    end)
+
+    it("lays out the cover once the game lets HealWall at it, after auras stop being secret", function()
+      Join()
+      addon.secretAuras = true
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 1)
+      _G.HealWall.SetBuffButtonSize("small")   -- an error here means a denied cover
+      NextFrame()
+      assert.same({ 26, 26 }, { Holder().width, Holder().height })
+      assert.same({ 0, 70, 75, 0 }, _G.HealWallFrame.clampInsets)
+      assert.equal("up · 7:42", Cover().durationText.options.textFormatter:FormatNumber(462.9))
+
+      addon.inCombat = true
+      fire("PLAYER_REGEN_DISABLED")
+      addon.secretAuras = false
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)   -- in combat: waits for it to end
+      assert.equal("up · 7:42", Cover().durationText.options.textFormatter:FormatNumber(462.9))
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      assert.equal("7:42", Cover().durationText.options.textFormatter:FormatNumber(462.9))
+      assert.is_false(Cover().Name:IsShown())
     end)
 
     it("starts Small when saved so", function()

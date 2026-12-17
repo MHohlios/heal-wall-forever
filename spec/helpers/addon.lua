@@ -30,6 +30,12 @@ local function NewFrame(frames, name)
   local function AuraButton(container, options)
     local button = NewFrame(frames)
     button.frameLevel = container:GetFrameLevel() + 1   -- a new child sits above its parent
+    -- Like the game, which denies HealWall an aura button while auras are secret
+    function button.CanBeAccessedInContext() return not M.secretAuras end
+    function button:SetDurationText(text, textOptions)
+      assert(not M.secretAuras, "SetDurationText on an aura button while auras are secret")
+      self.durationText = { text = text, options = textOptions }
+    end
     if options.initializeFrame then options.initializeFrame(button) end
     return button
   end
@@ -54,7 +60,6 @@ local function NewFrame(frames, name)
   end
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
   function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
-  function frame:SetDurationText(text, options) self.durationText = { text = text, options = options } end
   function frame:SetUnit(unit) self.unit = unit end
   function frame:SetChecked(checked) self.checked = checked end
   function frame:GetChecked() return rawget(self, "checked") or false end
