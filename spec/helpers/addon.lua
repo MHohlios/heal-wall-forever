@@ -148,6 +148,9 @@ local function BuffStubs()
       return expiration and { expirationTime = expiration }
     end,
   }
+  _G.C_UnitAuras.GetPlayerAuraBySpellID = function(spellID)
+    return _G.C_UnitAuras.GetUnitAuraBySpellID("player", spellID)
+  end
   M.drivers = {}   -- what the game sets by itself: each frame's drivers, by state or attribute
   local function RegisterDriver(frame, key, values)
     M.drivers[frame] = M.drivers[frame] or {}
@@ -163,6 +166,23 @@ local function BuffStubs()
       function timer:Cancel() M.timers[self] = nil end
       M.timers[timer] = true
       return timer
+    end,
+  }
+end
+
+-- Bags and the main hand for the consumables. M.bags maps an item ID to the number carried,
+-- and M.mainHandEnchant is the main hand's temporary enchant, { enchantID, timeLeftMs }.
+local function ItemStubs()
+  M.bags = {}
+  M.mainHandEnchant = nil
+  _G.C_Item = {
+    GetItemCount = function(itemID) return M.bags[itemID] or 0 end,
+    GetItemIconByID = function(itemID) return "item" .. itemID end,
+    GetWeaponEnchantInfo = function(slot)
+      assert(slot == _G.Enum.WeaponSlot.MainHand)
+      local enchant = M.mainHandEnchant
+      if not enchant then return { { hasEnchant = false, enchantID = 0, timeLeft = 0 } } end
+      return { { hasEnchant = true, enchantID = enchant[1], timeLeft = enchant[2] } }
     end,
   }
 end
@@ -288,6 +308,7 @@ function M.Load()
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
     NumericRuleFormatRounding = { Nearest = 0, Up = 1, Down = 2 },
+    WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 },
   }
   _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
   M.incomingHeals = {}
@@ -300,6 +321,11 @@ function M.Load()
   _G.GameFontHighlightSmall = NewFrame(frames)
   M.class = "PRIEST"   -- the player's class file
   _G.UnitName = function() return "Fikus", nil end
+  M.level = 60   -- the player's level
+  _G.UnitLevel = function(unit)
+    assert(unit == "player")
+    return M.level
+  end
   _G.UnitClass = function() return "Priest", M.class, 5 end
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
@@ -312,6 +338,7 @@ function M.Load()
   M.outOfRange = {}   -- the units no spell reaches
   M.onCooldown = false
   BuffStubs()
+  ItemStubs()
   M.keys = {}   -- the modifier keys held, such as { shift = true }
   _G.IsShiftKeyDown = function() return M.keys.shift end
   _G.IsControlKeyDown = function() return M.keys.ctrl end
@@ -345,6 +372,8 @@ function M.Load()
   M.raidGroup = nil
   M.raidIndex = 3
   _G.IsInRaid = function() return M.raidGroup ~= nil end
+  M.inParty = false   -- a spec sets this to be in a party; a raid is a group too
+  _G.IsInGroup = function() return M.inParty or M.raidGroup ~= nil end
   _G.UnitInRaid = function(unit)
     assert(unit == "player")
     return M.raidGroup and M.raidIndex

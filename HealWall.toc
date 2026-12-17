@@ -12,8 +12,10 @@ Layout.lua
 Bindings.lua
 Auras.lua
 Buffs.lua
+Consumables.lua
 BarAuras.lua
 MissingBuffs.lua
+ConsumableRow.lua
 Bar.lua
 Frames.lua
 Clicks.lua

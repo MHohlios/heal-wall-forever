@@ -728,8 +728,10 @@ describe("logging in", function()
       addon.points = { HOLY, DISCIPLINE }
       markers = {}
       for _, frame in ipairs(addon.frames) do
-        -- The last one made, the Buffs page's aside
-        if rawget(frame, "template") == "UICheckButtonTemplate" and frame.parent ~= addon.subpages.Buffs then
+        -- The last one made, the Buffs and Consumables pages' aside
+        local parent = frame.parent
+        if rawget(frame, "template") == "UICheckButtonTemplate" and parent ~= addon.subpages.Buffs
+          and parent ~= addon.subpages.Consumables then
           perSpec = frame
         end
         if rawget(frame, "fill") and rawget(frame, "line") then markers[#markers + 1] = frame end
@@ -1194,7 +1196,7 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallCompact1Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact5.anchor)
     assert.same(myAnchor, _G.HealWallMyGroup.anchor)
     -- The screen keeps room for the raid groups' first row, and for the buff button above
-    assert.same({ -281, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -281, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     LayOut(LEFT_RAID)
     local ring = _G.HealWallDragRing
@@ -1210,7 +1212,7 @@ describe("logging in", function()
 
     _G.HealWall.SetRaidSide("right")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
-    assert.same({ 0, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
     LayOut(FULL_RAID)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, ring.anchor)
   end)
@@ -1218,11 +1220,11 @@ describe("logging in", function()
   it("keeps no room on screen for raid groups on the left outside a raid", function()
     LogIn()
     _G.HealWall.SetRaidSide("left")
-    assert.same({ 0, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     addon.raidGroup = 3
     fire("GROUP_ROSTER_UPDATE")
-    assert.same({ -281, 0, 59, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -281, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("moves the raid groups to the chosen side only once combat ends", function()

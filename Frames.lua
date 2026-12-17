@@ -24,7 +24,8 @@ local root, ring
 local columns = {}
 local appliedGroup   -- the group my column was last set to show
 local raidSide       -- the side the compact columns were last placed on, "right" or "left"
-local buttonRoom = 0 -- the missing-buff button's room above the display
+local buttonRoom = 0 -- the room the buff button and consumable row take above the display
+local rowOverhang = 0 -- how far a full consumable row reaches right of my column
 
 local function PlaceRoot()
   root:ClearAllPoints()
@@ -261,11 +262,12 @@ local function ShowGroup(column, group)
   column.pets:SetAttribute("groupFilter", tostring(group))
 end
 
--- Keeps my column and the buff button's room above it on screen and, in a raid on the left
--- side, the raid groups' first row too. Out of combat only.
+-- Keeps my column and the room above it for the buff button and consumables on screen,
+-- including a full consumable row's overhang on the right and, in a raid on the left side,
+-- the raid groups' first row too. Out of combat only.
 local function ClampToScreen(inRaid)
   local left = inRaid and raidSide == "left" and ns.CompactColumnX(ns.COMPACT_COLUMNS - 1, "left") or 0
-  root:SetClampRectInsets(left, 0, buttonRoom, 0)
+  root:SetClampRectInsets(left, rowOverhang, buttonRoom, 0)
 end
 
 -- My column starts at the root's top, or under its label in a raid
@@ -335,7 +337,9 @@ function ns.CreateDisplay()
     column.pets:HookScript("OnSizeChanged", FitRing)
   end
 
-  buttonRoom = ns.CreateBuffButton(root) or 0
+  local rowRoom, rowWidth = ns.CreateConsumableRow(root)
+  rowOverhang = math.max(rowWidth - ns.BAR_WIDTH, 0)
+  buttonRoom = ns.CreateBuffButton(root, rowRoom) or rowRoom
   ClampToScreen(IsInRaid())
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
