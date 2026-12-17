@@ -220,12 +220,15 @@ local function HealPredictionStub()
 end
 
 -- Settings categories, identified by name. M.openedCategory is the one last opened, and
--- M.subpages holds the pages under HealWall's.
+-- M.panel is HealWall's page and M.subpages holds the pages under it.
 local function SettingsStub()
   M.subpages = {}
   M.openedCategory = nil
   return {
-    RegisterCanvasLayoutCategory = function(_, name) return { GetID = function() return name end } end,
+    RegisterCanvasLayoutCategory = function(panel, name)
+      M.panel = panel
+      return { GetID = function() return name end }
+    end,
     RegisterAddOnCategory = function() end,
     RegisterCanvasLayoutSubcategory = function(_, panel, name) M.subpages[name] = panel end,
     OpenToCategory = function(id) M.openedCategory = id end,

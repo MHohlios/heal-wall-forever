@@ -1,7 +1,8 @@
 -- HealWall: the group display, inside a root frame that is dragged and scaled. My group is
--- one column of big bars on the left. In a raid the other seven groups sit beside it as
--- compact columns, four across and two rows down in group-number order. Each column is a
--- secure group header with a pet header under it.
+-- one column of big bars, and the root is its size and place. In a raid the other seven
+-- groups sit beside it as compact columns, right of it or, mirrored, left of it, four across
+-- and two rows down in group-number order. Each column is a secure group header with a pet
+-- header under it.
 --
 -- Headers can only be refiltered or moved out of combat, so each column keeps its place
 -- and only its group filter changes: when I move to another group, my column takes the
@@ -18,10 +19,12 @@ local COMPACT_LABEL_COLOR = { 0.91, 0.91, 0.91 }
 
 local root, ring
 -- My group's column first, then the compact columns in slot order. Each has its players'
--- and pets' headers, the label above its first bar, its width, the gap to its right and
--- the room its label takes above the players.
+-- and pets' headers, the label above its first bar, its width, the gap beside it on the
+-- raid groups' side and the room its label takes above the players.
 local columns = {}
 local appliedGroup   -- the group my column was last set to show
+local raidSide       -- the side the compact columns were last placed on, "right" or "left"
+local buttonRoom = 0 -- the missing-buff button's room above the display
 
 local function PlaceRoot()
   root:ClearAllPoints()
@@ -43,18 +46,19 @@ local function ColumnBottom(column)
   return (IsFilled(column.pets) and column.pets or column.players):GetBottom()
 end
 
--- The display's edges in its own units: the root's left and top, the right edge of the
--- last column with anyone in it and the bottom of the tallest column, pets included.
--- Empty columns and pet rows take no room. A header fits its height to its shown bars.
--- Returns nothing while a rect is unresolved, as a header's is mid-layout.
+-- The display's edges in its own units: the root's top, the outer edges of the columns
+-- with anyone in them and the bottom of the tallest column, pets included. Empty columns and
+-- pet rows take no room. A header fits its height to its shown bars. Returns nothing while
+-- a rect is unresolved, as a header's is mid-layout.
 local function DisplayBounds()
   local left, right, top, bottom = root:GetLeft(), root:GetRight(), root:GetTop(), root:GetBottom()
   if not (left and right and top and bottom) then return end
   for _, column in ipairs(columns) do
     if IsFilled(column.players) then
-      local columnRight, columnTop = column.players:GetRight(), column.players:GetTop()
-      local columnBottom = ColumnBottom(column)
-      if not (columnRight and columnTop and columnBottom) then return end
+      local columnLeft, columnRight = column.players:GetLeft(), column.players:GetRight()
+      local columnTop, columnBottom = column.players:GetTop(), ColumnBottom(column)
+      if not (columnLeft and columnRight and columnTop and columnBottom) then return end
+      left = math.min(left, columnLeft)
       right = math.max(right, columnRight)
       bottom = math.min(bottom, columnBottom)
     end
@@ -111,8 +115,9 @@ local function AddRingEdges()
   ring.Edges[4]:SetWidth(RING_WIDTH)
 end
 
--- An invisible drag area behind each column's label and bars, and the column gap to its
--- right, so the thin gaps between bars drag too. The bars sit above it and keep their clicks.
+-- An invisible drag area behind each column's label and bars, and the column gap beside it
+-- on the raid groups' side, so the thin gaps between bars drag too. The bars sit above it
+-- and keep their clicks.
 local function AddColumnAreas()
   ring.Columns = {}
   for index in ipairs(columns) do
@@ -121,21 +126,25 @@ local function AddColumnAreas()
 end
 
 -- The ring sits RING_WIDTH outside the display on every side, and each filled column's
--- drag area reaches from its label down to its last bar. The rightmost column has no gap
--- after it, so its area stops inside the ring. An unresolved rect leaves the ring as it
--- is; the next resize or roster refresh fits it.
+-- drag area reaches from its label down to its last bar. The outermost column on the raid
+-- groups' side has no gap past it, so its area stops inside the ring. An unresolved rect
+-- leaves the ring as it is; the next resize or roster refresh fits it.
 local function FitRing()
   local left, right, top, bottom = DisplayBounds()
   if not left then return end
+  ring:SetPoint("TOPLEFT", root, "TOPLEFT", left - root:GetLeft() - RING_WIDTH, RING_WIDTH)
   ring:SetSize(right - left + 2 * RING_WIDTH, top - bottom + 2 * RING_WIDTH)
+  local isLeft = raidSide == "left"
   for index, area in ipairs(ring.Columns) do
     local column = columns[index]
     local filled = IsFilled(column.players)
     area:SetShown(filled)
     if filled then
-      local gap = column.players:GetRight() < right and column.gap or 0
-      area:SetPoint("TOPLEFT", column.players, "TOPLEFT", 0, column.labelSpace)
-      area:SetSize(column.width + gap, column.players:GetTop() + column.labelSpace - ColumnBottom(column))
+      local players = column.players
+      local isOutermost = isLeft and players:GetLeft() <= left or not isLeft and players:GetRight() >= right
+      local gap = isOutermost and 0 or column.gap
+      area:SetPoint("TOPLEFT", players, "TOPLEFT", isLeft and -gap or 0, column.labelSpace)
+      area:SetSize(column.width + gap, players:GetTop() + column.labelSpace - ColumnBottom(column))
     end
   end
 end
@@ -217,19 +226,24 @@ local function NewColumn(name, group, isCompact)
   return column
 end
 
--- A compact column in the first row hangs from the root, right of my column. One in the
--- second row hangs under the column above it, so it moves down as that column's pets come
--- out, in combat too. An empty column above takes no height.
+-- A compact column in the first row hangs from the root, on the raid groups' side of my
+-- column. One in the second row hangs under the column above it, so it moves down as that
+-- column's pets come out, in combat too. An empty column above takes no height.
 local function PlaceCompactColumn(index)
   local column = columns[index + 1]
   local row, place = ns.CompactSlot(index)
   if row == 0 then
-    local x = ns.BAR_WIDTH + ns.PANEL_GAP + place * (ns.COMPACT_WIDTH + ns.COMPACT_COLUMN_GAP)
-    column.players:SetPoint("TOPLEFT", root, "TOPLEFT", x, -column.labelSpace)
+    column.players:SetPoint("TOPLEFT", root, "TOPLEFT", ns.CompactColumnX(place, raidSide), -column.labelSpace)
   else
     local above = columns[index + 1 - ns.COMPACT_COLUMNS]
     column.players:SetPoint("TOPLEFT", above.pets, "BOTTOMLEFT", 0, -(ns.COMPACT_ROW_GAP + column.labelSpace))
   end
+end
+
+-- Out of combat only
+local function PlaceCompactColumns()
+  raidSide = HealWallDB.raidSide
+  for index = 1, #columns - 1 do PlaceCompactColumn(index) end
 end
 
 -- My group in a raid, from the roster; group 1, the whole party, otherwise. Nil when the
@@ -247,11 +261,19 @@ local function ShowGroup(column, group)
   column.pets:SetAttribute("groupFilter", tostring(group))
 end
 
+-- Keeps my column and the buff button's room above it on screen and, in a raid on the left
+-- side, the raid groups' first row too. Out of combat only.
+local function ClampToScreen(inRaid)
+  local left = inRaid and raidSide == "left" and ns.CompactColumnX(ns.COMPACT_COLUMNS - 1, "left") or 0
+  root:SetClampRectInsets(left, 0, buttonRoom, 0)
+end
+
 -- My column starts at the root's top, or under its label in a raid
 local function PlaceMyColumn(inRaid)
   local column = columns[1]
   column.labelSpace = inRaid and ns.LABEL_HEIGHT + ns.ROW_GAP or 0
   column.players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -column.labelSpace)
+  ClampToScreen(inRaid)
   FitRing()
 end
 
@@ -303,8 +325,8 @@ function ns.CreateDisplay()
   columns[1] = NewColumn("MyGroup", myGroup, false)
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
     columns[index + 1] = NewColumn("Compact" .. index, group, true)
-    PlaceCompactColumn(index)
   end
+  PlaceCompactColumns()
   AddColumnAreas()
   ApplyMyGroup()   -- places my column and fits the ring
   -- A header resizes after showing or hiding its bars, in combat too
@@ -313,7 +335,8 @@ function ns.CreateDisplay()
     column.pets:HookScript("OnSizeChanged", FitRing)
   end
 
-  ns.CreateBuffButton(root)
+  buttonRoom = ns.CreateBuffButton(root) or 0
+  ClampToScreen(IsInRaid())
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
   root:SetScript("OnEvent", OnRosterUpdate)
@@ -330,6 +353,18 @@ end
 -- The ring is a plain frame, so it shows and hides in combat too
 function ns.ApplyLock()
   if ring then ring:SetShown(not HealWallDB.locked) end
+end
+
+-- Moves the raid groups to the other side of my column now, or when combat ends. My column
+-- stays where it is.
+function ns.SetRaidSide(side)
+  HealWallDB.raidSide = side
+  ns.WhenOutOfCombat("raidSide", function()
+    if not root then return end   -- not built yet: CreateDisplay reads the saved side
+    PlaceCompactColumns()
+    ClampToScreen(IsInRaid())
+    FitRing()
+  end)
 end
 
 -- Changes the scale now, or when combat ends, keeping the top-left corner in place

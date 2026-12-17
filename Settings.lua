@@ -4,7 +4,7 @@
 -- shared by every character, and this character's clicks, the bindings screen. A class with
 -- buffs to keep up gets a second page under it, Buffs.
 -- The game's Settings canvas is about 601 pixels tall and doesn't scroll; with every line
--- showing, the panel takes about 565.
+-- showing, the panel takes about 591.
 local _, ns = ...
 
 local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.5, 2, 0.05
@@ -62,6 +62,38 @@ local function CreateClickTooltipCheckbox(panel, anchor)
   end)
   checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
   return checkbox
+end
+
+-- "Raid groups:" and a radio button for each side, on one line, so the panel still fits.
+local function CreateRaidSideChoice(panel, anchor)
+  local choice = CreateFrame("Frame", nil, panel)
+  choice:SetSize(SECTION_WIDTH, CHECKBOX_SIZE)
+  choice:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
+
+  local label = choice:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  label:SetPoint("LEFT", 4, 0)
+  label:SetText("Raid groups:")
+
+  local radios = {}
+  function choice.ShowSide(side)
+    for radioSide, radio in pairs(radios) do radio:SetChecked(radioSide == side) end
+  end
+  local function AddRadio(side, text, after, gap)
+    local radio = CreateFrame("CheckButton", nil, choice, "UIRadioButtonTemplate")
+    radio:SetPoint("LEFT", after, "RIGHT", gap, 0)
+    radio:SetScript("OnClick", function()
+      choice.ShowSide(side)
+      ns.SetRaidSide(side)
+    end)
+    local radioLabel = radio:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    radioLabel:SetPoint("LEFT", radio, "RIGHT", 4, 0)
+    radioLabel:SetText(text)
+    radios[side] = radio
+    return radioLabel
+  end
+  local rightLabel = AddRadio("right", "Right of my group", label, 10)
+  AddRadio("left", "Left of my group", rightLabel, 16)
+  return choice
 end
 
 local function CreateScaleSlider(panel, anchor)
@@ -138,13 +170,15 @@ function ns.CreateSettingsPanel()
   local frameSection = CreateSection(panel, title, 12, "Frame", "Shared by all your characters")
   local lock = CreateLockCheckbox(panel, frameSection)
   local clickTooltip = CreateClickTooltipCheckbox(panel, lock)
-  local scale = CreateScaleSlider(panel, clickTooltip)
+  local raidSide = CreateRaidSideChoice(panel, clickTooltip)
+  local scale = CreateScaleSlider(panel, raidSide)
   local clicksSection = CreateSection(panel, scale, 30, "Clicks", "Only for " .. UnitName("player"))
   ns.CreateBindingsScreen(panel, clicksSection)
 
   panel:SetScript("OnShow", function()
     lock:SetChecked(HealWallDB.locked)
     clickTooltip:SetChecked(HealWallDB.clickTooltip)
+    raidSide.ShowSide(HealWallDB.raidSide)
     scale:SetValue(HealWallDB.scale)
     ns.RefreshBindingsScreen()
   end)
