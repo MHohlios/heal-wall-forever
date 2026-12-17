@@ -143,7 +143,8 @@ Quiet is the important half of the HealBot fix: a minor debuff never hides the h
 
 1. Uncurable debuffs are never shown. If the campfire debuff has no dispel type, this
    alone fixes it.
-2. Permanent and very long debuffs are hidden. The starting limit is 10 minutes.
+2. Permanent and very long debuffs are hidden. The limit is 1 hour, so that 30-minute world
+   diseases such as Maggot Slime still show.
 3. Spell IDs the game does allow filtering on go in a short built-in ignore list.
 
 I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
