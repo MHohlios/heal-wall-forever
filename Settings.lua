@@ -65,7 +65,6 @@ local function CreateClickTooltipCheckbox(panel, anchor)
 end
 
 -- "Raid groups:" and a radio button for each side, on one line, so the panel still fits.
--- Its ShowSide checks the button for a side.
 local function CreateRaidSideChoice(panel, anchor)
   local choice = CreateFrame("Frame", nil, panel)
   choice:SetSize(SECTION_WIDTH, CHECKBOX_SIZE)
