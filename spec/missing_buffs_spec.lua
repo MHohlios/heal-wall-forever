@@ -37,6 +37,7 @@ describe("missing buffs", function()
   end
 
   local function Button() return _G.HealWallNextBuff end
+  local function BattleButton() return _G.HealWallBattleBuff end
 
   local function StubUnits()
     _G.UnitName = function(unit) return units[unit] and units[unit].name or "Fikus" end
@@ -387,7 +388,7 @@ describe("missing buffs", function()
       Join({ { name = "Yolo", class = "WARRIOR" } })
       local drivers = addon.drivers[Button().parent]
       assert.equal("[combat] hide; show", drivers.visibility)   -- the game hides it, and
-      assert.equal("[combat] nil; spell", addon.drivers[Button()].type)   -- a key casts nothing
+      assert.equal("[combat] click; spell", addon.drivers[Button()].type)   -- a key casts only Inner Fire
 
       addon.inCombat, addon.secretAuras = true, true
       fire("PLAYER_REGEN_DISABLED")
@@ -490,18 +491,19 @@ describe("missing buffs", function()
   end)
 
   describe("the Buffs page", function()
-    -- The page's checkboxes that show, by the buff each is for
+    -- The page's checkboxes that show, by the buff each is for: those out of combat, then
+    -- those in combat too, which are made after them
     local function OpenPage()
       local page = addon.subpages.Buffs
       page.scripts.OnShow(page)
-      local checkboxes = {}
+      local checkboxes, inCombat = {}, {}
       for index, frame in ipairs(addon.frames) do
         if rawget(frame, "template") == "UICheckButtonTemplate" and frame.parent == page and frame:IsShown() then
-          local label = addon.frames[index + 1].text   -- made right after its checkbox
-          checkboxes[label:match("|t (.*)")] = frame
+          local name = addon.frames[index + 1].text:match("|t (.*)")   -- made right after its checkbox
+          if checkboxes[name] then inCombat[name] = frame else checkboxes[name] = frame end
         end
       end
-      return checkboxes
+      return checkboxes, inCombat
     end
 
     local function Click(checkbox)
@@ -540,22 +542,141 @@ describe("missing buffs", function()
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
+      -- The "In combat too" heading, the page's only plain frame
+      local heading
+      for _, frame in ipairs(addon.frames) do
+        if frame.parent == addon.subpages.Buffs and rawget(frame, "template") == nil then heading = frame end
+      end
+      assert.is_false(heading:IsShown())
 
       addon.spells[#addon.spells + 1] = { "Inner Fire", "Rank 1", 588 }
       fire("SPELLS_CHANGED")
       NextFrame()
       assert.same({ "icon1243", "icon588" }, Icons(Bar(1)))
       assert.is_not_nil(OpenPage()["Inner Fire"])
+      assert.is_not_nil(select(2, OpenPage())["Inner Fire"])
+      assert.is_true(heading:IsShown())
+    end)
+
+    it("ticks Inner Fire in combat too by default, even in a save that unticked it out of combat", function()
+      LogIn()
+      _G.HealWallCharDB.ignoredBuffs = { ["Inner Fire"] = true }   -- saved before battle buffs
+      local checkboxes, inCombat = OpenPage()
+      assert.is_false(checkboxes["Inner Fire"]:GetChecked())
+      assert.equal("Inner Fire", next(inCombat))
+      assert.is_nil(next(inCombat, "Inner Fire"))   -- the only one
+      assert.is_true(inCombat["Inner Fire"]:GetChecked())
+      assert.equal("[combat] show; hide", addon.drivers[BattleButton().parent].visibility)
+    end)
+
+    it("turns the Inner Fire button off and on, saved for this character", function()
+      Join()
+      local _, inCombat = OpenPage()
+      Click(inCombat["Inner Fire"])
+      assert.same({ ["Inner Fire"] = true }, _G.HealWallCharDB.ignoredBattleBuffs)
+      assert.equal("hide", addon.drivers[BattleButton().parent].visibility)
+      assert.equal("[combat] nil; spell", addon.drivers[Button()].type)
+      assert.is_nil(BattleButton():GetAttribute("spell"))
+      assert.equal("Fortitude, on you", (Shown()))   -- out of combat nothing changes
+
+      Click(inCombat["Inner Fire"])
+      assert.same({}, _G.HealWallCharDB.ignoredBattleBuffs)
+      assert.equal("[combat] show; hide", addon.drivers[BattleButton().parent].visibility)
+      assert.equal("[combat] click; spell", addon.drivers[Button()].type)
+    end)
+
+    it("waits for combat to end to turn the Inner Fire button off", function()
+      Join()
+      local _, inCombat = OpenPage()
+      addon.inCombat = true
+      Click(inCombat["Inner Fire"])   -- an error here means a blocked action
+      assert.equal("[combat] show; hide", addon.drivers[BattleButton().parent].visibility)
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      assert.equal("hide", addon.drivers[BattleButton().parent].visibility)
+    end)
+  end)
+
+  describe("in combat", function()
+    local function Holder() return BattleButton().parent end
+
+    it("puts an Inner Fire button in the button's place, red and casting the highest rank on me", function()
+      LogIn("PRIEST", { { "Inner Fire", "Rank 1", 588 }, { "Inner Fire", "Rank 2", 7128 } })
+      assert.equal("[combat] show; hide", addon.drivers[Holder()].visibility)
+      assert.equal(Button().parent, Holder().allPoints)
+      local button = BattleButton()
+      assert.same({ "spell", 7128, "player" },
+        { button:GetAttribute("type"), button:GetAttribute("spell"), button:GetAttribute("unit") })
+      assert.same({ "Inner Fire", "missing: click to cast", "icon588" },
+        { button.Name.text, button.Detail.text, button.Icon.texture })
+      assert.same({ 1, 0.23, 0.19 }, button.Border.color)
+    end)
+
+    it("covers the button with the time left while Inner Fire is up", function()
+      Join()
+      local container
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "slots") and frame.slots.battleBuff then container = frame end
+      end
+      local slot = container.slots.battleBuff
+      assert.equal("HELPFUL|PLAYER", slot.filter)
+      assert.is_true(slot.options.candidateFilters.includeSpellIDs[10952])
+      assert.equal("player", container.unit)
+      assert.equal(Holder(), container.parent)
+      local cover = slot.button
+      assert.equal(BattleButton(), cover.allPoints)
+      assert.is_true(cover:GetFrameLevel() > BattleButton():GetFrameLevel())
+      assert.equal("Inner Fire", cover.Name.text)
+      assert.equal(cover.Detail, cover.durationText.text)
+      assert.equal("up · 7:42", cover.durationText.options.textFormatter:FormatNumber(462.9))
+      assert.equal("up · 0:05", cover.durationText.options.textFormatter:FormatNumber(5))
+      assert.same({ 0.33, 0.33, 0.33 }, cover.Border.color)
+      assert.is_true(container.enabled)
+    end)
+
+    it("lets the key click the Inner Fire button, which casts on that click's release", function()
+      Join()
+      assert.equal("[combat] click; spell", addon.drivers[Button()].type)
+      assert.equal(BattleButton(), Button():GetAttribute("clickbutton"))
+      -- The game's click type sends a release alone, which casts once
+      assert.is_false(BattleButton():GetAttribute("useOnKeyDown"))
+      assert.same({ "AnyUp" }, BattleButton().clicks)
+      -- on me, even if the next-buff button last named someone who has since left
+      assert.equal("[combat] player; nil", addon.drivers[Button()]["*unit1"])
+    end)
+
+    it("changes nothing as combat starts and ends", function()
+      Join()
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      fire("SPELLS_CHANGED")   -- an error here means a blocked action
+      NextFrame()
+      addon.inCombat, addon.secretAuras = false, false
+      fire("PLAYER_REGEN_ENABLED")
+      NextFrame()
+      assert.equal(588, BattleButton():GetAttribute("spell"))
+    end)
+
+    it("stays off until Inner Fire is learned", function()
+      LogIn("PRIEST", { { "Power Word: Fortitude", "Rank 1", 1243 } })
+      assert.equal("hide", addon.drivers[Holder()].visibility)
+      assert.equal("[combat] nil; spell", addon.drivers[Button()].type)
+
+      addon.spells[#addon.spells + 1] = { "Inner Fire", "Rank 1", 588 }
+      fire("SPELLS_CHANGED")
+      assert.equal("[combat] show; hide", addon.drivers[Holder()].visibility)
+      assert.equal(588, BattleButton():GetAttribute("spell"))
     end)
   end)
 
   it("gives other classes no button, icons or page", function()
-    _G.HealWallNextBuff = nil
+    _G.HealWallNextBuff, _G.HealWallBattleBuff = nil, nil
     LogIn("MAGE", {})
     Seat(Bar(1), "player")
     fire("SPELLS_CHANGED")
     NextFrame()
     assert.is_nil(_G.HealWallNextBuff)
+    assert.is_nil(_G.HealWallBattleBuff)
     assert.is_nil(Bar(1).missingIcons)
     assert.is_nil(addon.subpages.Buffs)
   end)

@@ -46,6 +46,13 @@ The Buffs page under HealWall in the settings turns off the buffs you don't want
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
 shows there.
 
+In combat, the button becomes an Inner Fire button instead. While Inner Fire is missing it is
+red and says "missing: click to cast"; a click or the "Cast next missing buff" key casts your
+highest rank on you. While it is up the button turns grey with the time left, and a click or
+the key still recasts it. That is a deliberate choice: the game passes clicks through its buff
+icons, and the only way to stop a click while Inner Fire is up would also stop the red button
+taking clicks. Untick Inner Fire under "In combat too" on the Buffs page to turn this off.
+
 ## Install
 
 Link this repo into the game's AddOns folder so edits here load in game:
