@@ -6,6 +6,8 @@ HealWall = ns
 -- minimapAngle places the minimap button, in degrees anticlockwise from the right.
 -- raidSide puts the raid's other groups "right" or "left" of my group.
 -- buffButtonSize makes the buff buttons "large", as wide as a bar, or "small", one icon.
+-- settingsLeft and settingsTop place the settings window once it's dragged; until then it
+-- opens in the middle of the screen.
 ns.ACCOUNT_DEFAULTS = {
   version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
   raidSide = "right", buffButtonSize = "large",
@@ -53,7 +55,7 @@ frame:SetScript("OnEvent", function(self, event, name)
   elseif event == "PLAYER_LOGIN" then
     ns.SetUpClicks()
     ns.WhenOutOfCombat("build", ns.CreateDisplay)
-    ns.CreateSettingsPanel()
+    ns.CreateSettings()
     ns.CreateMinimapButton()
   else
     RunWaiting()

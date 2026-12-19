@@ -1,310 +1,265 @@
--- HealWall: the Esc > Options > AddOns > HealWall panel, also opened by /healwall and the
--- minimap button.
--- A canvas panel in two sections, each headed with whose settings it changes: the frame's,
--- shared by every character, and this character's clicks, the bindings screen. A class with
--- buffs to keep up gets a second page under it, Buffs. Every class gets a Consumables page.
--- The game's Settings canvas is about 601 pixels tall and doesn't scroll; with every line
--- showing, the panel takes about 591.
+-- HealWall: the settings window's pages, and the short page under Esc > Options > AddOns >
+-- HealWall that opens it. The pages are Frame, Clicks (BindingsScreen.lua), Buffs for a
+-- class with buffs to keep up, and Consumables. Each card says whose settings it changes:
+-- the frame's and the buff button's size are shared by every character; the rest are only
+-- this character's.
 local _, ns = ...
+local UI = ns.UI
+local C = UI.COLORS
 
 local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.5, 2, 0.05
-local SECTION_WIDTH = 632
-local CHECKBOX_SIZE = 26
+local ROW_HEIGHT = 30
+local CONTROL_X = 162   -- where a row's control starts, after its label
+local CHECK_WIDTH = 320
 
-local category
-
-local function ScaleText(scale)
-  return string.format("Scale: %d%%", math.floor(scale * 100 + 0.5))
+local function Percent(scale)
+  return string.format("%d%%", math.floor(scale * 100 + 0.5))
 end
 
--- A section's heading, gap pixels below anchor, with its scope on the right and a divider
--- line under both. Returns the divider, for the section's first control to sit below.
-local function CreateSection(panel, anchor, gap, text, scopeText)
-  local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalMed2")
-  heading:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -gap)
-  heading:SetText(text)
-
-  local divider = panel:CreateTexture(nil, "ARTWORK")
-  divider:SetColorTexture(0.35, 0.29, 0.16)
-  divider:SetSize(SECTION_WIDTH, 1)
-  divider:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -4)
-
-  local scope = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  scope:SetPoint("BOTTOMRIGHT", divider, "TOPRIGHT", 0, 4)
-  scope:SetText(scopeText)
-  return divider
+local function RowY(index)
+  return UI.CARD_CONTENT_TOP - (index - 0.5) * ROW_HEIGHT
 end
 
--- A labelled checkbox that calls onClick with its new checked state, for the caller to place
-function ns.CreateCheckbox(panel, text, onClick)
-  local checkbox = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-  checkbox:SetSize(CHECKBOX_SIZE, CHECKBOX_SIZE)
-  checkbox:SetScript("OnClick", function(self) onClick(self:GetChecked()) end)
+local function CardHeight(rows)
+  return -UI.CARD_CONTENT_TOP + rows * ROW_HEIGHT + 6
+end
 
-  local label = checkbox:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  label:SetPoint("LEFT", checkbox, "RIGHT", 2, 0)
+-- A row in card: a label, then the control, and a hint on the right
+local function AddRow(card, index, text, control, hint)
+  local y = RowY(index)
+  local label = UI.Text(card, 12, C.dim)
+  label:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
   label:SetText(text)
-  return checkbox
-end
-
-local function CreateLockCheckbox(panel, anchor)
-  local checkbox = ns.CreateCheckbox(panel, "Lock the frame in place", function(checked)
-    HealWallDB.locked = checked
-    ns.ApplyLock()
-  end)
-  checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -4, -4)
-  return checkbox
-end
-
-local function CreateClickTooltipCheckbox(panel, anchor)
-  local checkbox = ns.CreateCheckbox(panel, "Show click tooltip when hovering a bar", function(checked)
-    HealWallDB.clickTooltip = checked
-  end)
-  checkbox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
-  return checkbox
-end
-
--- A label and a radio button for each option, on one line, so the panel still fits. Each
--- option is a value and its text; choosing one calls choose with its value.
-local function CreateRadioChoice(panel, anchor, text, options, choose)
-  local choice = CreateFrame("Frame", nil, panel)
-  choice:SetSize(SECTION_WIDTH, CHECKBOX_SIZE)
-  choice:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
-
-  local label = choice:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  label:SetPoint("LEFT", 4, 0)
-  label:SetText(text)
-
-  local radios = {}
-  function choice.ShowChosen(value)
-    for radioValue, radio in pairs(radios) do radio:SetChecked(radioValue == value) end
+  control:SetPoint("LEFT", card, "TOPLEFT", CONTROL_X, y)
+  if hint then
+    local hintText = UI.Text(card, 11, C.faint)
+    hintText:SetPoint("RIGHT", card, "TOPRIGHT", -UI.CARD_PADDING, y)
+    hintText:SetText(hint)
   end
-  local after, gap = label, 10
-  for _, option in ipairs(options) do
-    local value = option[1]
-    local radio = CreateFrame("CheckButton", nil, choice, "UIRadioButtonTemplate")
-    radio:SetPoint("LEFT", after, "RIGHT", gap, 0)
-    radio:SetScript("OnClick", function()
-      choice.ShowChosen(value)
-      choose(value)
-    end)
-    local radioLabel = radio:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    radioLabel:SetPoint("LEFT", radio, "RIGHT", 4, 0)
-    radioLabel:SetText(option[2])
-    radios[value] = radio
-    after, gap = radioLabel, 16
-  end
-  return choice
 end
 
-local function CreateScaleSlider(panel, anchor)
-  local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 4, -8)
+local function AddCheckRow(card, index, text, onClick)
+  local check = UI.Check(card, text, CHECK_WIDTH, onClick)
+  check:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, RowY(index))
+  return check
+end
 
-  local slider = CreateFrame("Slider", nil, panel, "MinimalSliderTemplate")
-  slider:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -6)
-  slider:SetMinMaxValues(MIN_SCALE, MAX_SCALE)
-  slider:SetValueStep(SCALE_STEP)
-  slider:SetScript("OnValueChanged", function(_, value)
-    label:SetText(ScaleText(value))
+local function CreateFramePage(page)
+  local layout = UI.Card(page, "Layout", false)
+  UI.Stack(layout)
+  layout:SetHeight(CardHeight(2))
+  local raidSide = UI.Segmented(layout, { { "left", "Left" }, { "right", "Right" } }, 60, ns.SetRaidSide)
+  AddRow(layout, 1, "Raid groups", raidSide, "of your own group")
+
+  local scale = UI.Slider(layout, 170)
+  AddRow(layout, 2, "Scale", scale)
+  local percent = UI.Text(layout, 12)
+  percent:SetPoint("LEFT", scale, "RIGHT", 10, 0)
+  scale:SetMinMaxValues(MIN_SCALE, MAX_SCALE)
+  scale:SetValueStep(SCALE_STEP)
+  scale:SetScript("OnValueChanged", function(_, value)
+    percent:SetText(Percent(value))
     ns.SetScale(value)   -- even an unchanged value, to replace a change waiting for combat to end
   end)
 
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetPoint("TOPLEFT", slider, "BOTTOMLEFT", 0, -4)
-  note:SetText("Moving and scaling wait until combat ends.")
-  return slider
+  local behaviour = UI.Card(page, "Behaviour", false)
+  UI.Stack(behaviour, layout)
+  behaviour:SetHeight(CardHeight(2))
+  local lock = AddCheckRow(behaviour, 1, "Lock the frame in place", function(checked)
+    HealWallDB.locked = checked
+    ns.ApplyLock()
+  end)
+  local clickTooltip = AddCheckRow(behaviour, 2, "Show click tooltip when hovering a bar", function(checked)
+    HealWallDB.clickTooltip = checked
+  end)
+
+  UI.Note(page, behaviour):SetText("Moving and scaling wait until combat ends.")
+
+  return function()
+    raidSide.ShowChosen(HealWallDB.raidSide)
+    scale:SetValue(HealWallDB.scale)
+    lock:SetChecked(HealWallDB.locked)
+    clickTooltip:SetChecked(HealWallDB.clickTooltip)
+  end
 end
 
-local function CreateBuffCheckbox(panel, buff, setChecked)
+local BUFF_COLUMN_WIDTH, BUFF_COLUMN_GAP, BUFF_ROW_HEIGHT = 250, 12, 24
+
+-- A buff's checkbox, a column wide, with who it's for on the right
+local function CreateBuffCheck(card, buff, who, setChecked)
   local icon = C_Spell.GetSpellTexture(buff.ranks[1])
-  local checkbox = ns.CreateCheckbox(panel, string.format("|T%s:18|t %s", icon, buff.name), function(checked)
+  local check = UI.Check(card, string.format("|T%s:16|t %s", icon, buff.name), BUFF_COLUMN_WIDTH, function(checked)
     setChecked(buff, checked)
   end)
-  local who = checkbox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  who:SetPoint("RIGHT", checkbox, "LEFT", SECTION_WIDTH + 4, 0)
-  who:SetText(buff.who)
-  return checkbox
+  local whoText = UI.Text(check, 11, C.faint)
+  whoText:SetPoint("RIGHT")
+  whoText:SetText(who)
+  return check
 end
 
--- Shows a section's checkboxes for these buffs, ticked as isChecked says, and returns how
--- far below the section's divider they end
-local function ShowBuffCheckboxes(checkboxes, section, buffs, isChecked)
-  local y = -4
-  for _, buff in ipairs(buffs) do
-    local checkbox = checkboxes[buff]
-    checkbox:SetPoint("TOPLEFT", section, "BOTTOMLEFT", -4, y)
-    checkbox:SetChecked(isChecked(buff))
-    checkbox:Show()
-    y = y - CHECKBOX_SIZE
+-- Shows the checkboxes for these buffs in two columns, ticked as isChecked says, and fits
+-- the card to them
+local function ShowBuffChecks(card, checks, buffs, isChecked)
+  for _, check in pairs(checks) do check:Hide() end
+  for index, buff in ipairs(buffs) do
+    local check = checks[buff]
+    local column, row = (index - 1) % 2, math.floor((index - 1) / 2)
+    check:SetPoint("TOPLEFT", card, "TOPLEFT", UI.CARD_PADDING + column * (BUFF_COLUMN_WIDTH + BUFF_COLUMN_GAP),
+      UI.CARD_CONTENT_TOP - row * BUFF_ROW_HEIGHT)
+    check:SetChecked(isChecked(buff))
+    check:Show()
   end
-  return y
+  card:SetHeight(-UI.CARD_CONTENT_TOP + math.ceil(#buffs / 2) * BUFF_ROW_HEIGHT + 6)
 end
 
--- The Buffs page: the buttons' size, shared by every character, then a checkbox for each buff
--- the character knows when it opens, and again for each battle buff, kept up in combat too
-local function CreateBuffsPage(buffs)
-  local panel = CreateFrame("Frame")
-  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText("HealWall: Buffs")
-  local buttonSection = CreateSection(panel, title, 12, "Button", "Shared by all your characters")
-  local size = CreateRadioChoice(panel, buttonSection, "Buff button size:",
-    { { "large", "Large" }, { "small", "Small" } }, ns.SetBuffButtonSize)
-  size:SetPoint("TOPLEFT", buttonSection, "BOTTOMLEFT", -4, -4)
-  local section = CreateSection(panel, size, 12, "Out of combat", "Only for " .. UnitName("player"))
-  -- Placed under the first section's checkboxes, however many show, and hidden while the
-  -- character knows no battle buff. The anchor is sized, so one point places it fully.
-  local battleAnchor = CreateFrame("Frame", nil, panel)
-  battleAnchor:SetSize(SECTION_WIDTH, 1)
-  local battleHeading = CreateFrame("Frame", nil, panel)
-  battleHeading:SetAllPoints()
-  local battleSection = CreateSection(battleHeading, battleAnchor, 12, "In combat too", "Buffs on you")
+-- The Buffs page: the button's size, shared by every character, then a checkbox for each buff
+-- the character knows, and again for each battle buff, kept up in combat too
+local function CreateBuffsPage(page, buffs)
+  local button = UI.Card(page, "Button", false)
+  UI.Stack(button)
+  button:SetHeight(CardHeight(1))
+  local size = UI.Segmented(button, { { "large", "Large" }, { "small", "Small" } }, 60, ns.SetBuffButtonSize)
+  AddRow(button, 1, "Buff button size", size, "Small is an icon only")
 
-  local checkboxes, battleCheckboxes = {}, {}
-  for _, buff in ipairs(buffs) do checkboxes[buff] = CreateBuffCheckbox(panel, buff, ns.SetBuffWatched) end
+  local outOfCombat = UI.Card(page, "Out of combat", true)
+  UI.Stack(outOfCombat, button)
+  local inCombat = UI.Card(page, "In combat too", true)   -- hidden while the character knows no battle buff
+  UI.Stack(inCombat, outOfCombat)
+
+  local checks, battleChecks = {}, {}
+  for _, buff in ipairs(buffs) do checks[buff] = CreateBuffCheck(outOfCombat, buff, buff.who, ns.SetBuffWatched) end
   for _, buff in ipairs(ns.BattleBuffs(buffs)) do
-    battleCheckboxes[buff] = CreateBuffCheckbox(panel, buff, ns.SetBattleBuffChosen)
+    battleChecks[buff] = CreateBuffCheck(inCombat, buff, "Buffs on you", ns.SetBattleBuffChosen)
   end
 
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetWidth(SECTION_WIDTH)
-  note:SetJustifyH("LEFT")
   local noteText = "Untick a buff to stop watching it. To use a key or the mouse wheel for the button, set "
     .. "\"Cast next missing buff\" in Options > Keybindings."
   local battleNoteText = " In combat the button and its key cast the buff ticked under In combat too."
+  local note = UI.Note(page, inCombat)
 
-  panel:SetScript("OnShow", function()
+  return function()
     size.ShowChosen(HealWallDB.buffButtonSize)
-    for _, checkbox in pairs(checkboxes) do checkbox:Hide() end
-    for _, checkbox in pairs(battleCheckboxes) do checkbox:Hide() end
     local known = ns.KnownBuffs()
-    local y = ShowBuffCheckboxes(checkboxes, section, known, ns.IsBuffWatched)
+    ShowBuffChecks(outOfCombat, checks, known, ns.IsBuffWatched)
     local battleBuffs = ns.BattleBuffs(known)
-    local lastSection = section
-    battleHeading:SetShown(#battleBuffs > 0)
-    if #battleBuffs > 0 then
-      battleAnchor:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y)
-      lastSection = battleSection
-      y = ShowBuffCheckboxes(battleCheckboxes, battleSection, battleBuffs, ns.IsBattleBuffChosen)
-    end
-    note:SetPoint("TOPLEFT", lastSection, "BOTTOMLEFT", 0, y - 8)
-    note:SetText(noteText .. (#battleBuffs > 0 and battleNoteText or ""))
-  end)
-
-  panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run
-  Settings.RegisterCanvasLayoutSubcategory(category, panel, "Buffs")
-end
-
--- The Consumables page's columns, by the x of their centres in the section
-local CONSUMABLE_COLUMNS = { cost = 390, solo = 460, group = 530, raid = 600 }
-local CONSUMABLE_COLUMN_NAMES = { cost = "Cost", solo = "Solo", group = "Group", raid = "Raid" }
-
-local function AddCentredText(panel, section, column, y, text, font)
-  local label = panel:CreateFontString(nil, "ARTWORK", font)
-  label:SetPoint("TOP", section, "BOTTOMLEFT", CONSUMABLE_COLUMNS[column], y)
-  label:SetText(text)
-end
-
--- A heading over a group of consumables, with a line under it
-local function AddConsumableGroup(panel, section, y, text)
-  local heading = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  heading:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 10)
-  heading:SetText(text)
-  local line = panel:CreateTexture(nil, "ARTWORK")
-  line:SetColorTexture(0.2, 0.2, 0.2)
-  line:SetSize(SECTION_WIDTH, 1)
-  line:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -3)
-  return y - 30
-end
-
--- A consumable's icon, name, note and cost, and a checkbox for each context, added to boxes
-local function AddConsumable(panel, section, y, consumable, boxes)
-  local name = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  name:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 6)
-  name:SetText(string.format("|T%s:18|t %s", C_Item.GetItemIconByID(ns.PictureItem(consumable)), consumable.name))
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetPoint("LEFT", name, "RIGHT", 8, 0)
-  note:SetText(consumable.note or "")
-  AddCentredText(panel, section, "cost", y - 6, consumable.cost, "GameFontNormal")
-  for _, where in ipairs(ns.CONTEXTS) do
-    local checkbox = ns.CreateCheckbox(panel, "", function(checked)
-      ns.SetConsumableWanted(consumable, where, checked)
-    end)
-    checkbox:SetPoint("TOP", section, "BOTTOMLEFT", CONSUMABLE_COLUMNS[where], y)
-    boxes[#boxes + 1] = { checkbox = checkbox, consumable = consumable, where = where }
+    local hasBattleBuffs = #battleBuffs > 0
+    inCombat:SetShown(hasBattleBuffs)
+    if hasBattleBuffs then ShowBuffChecks(inCombat, battleChecks, battleBuffs, ns.IsBattleBuffChosen) end
+    UI.PlaceNote(note, hasBattleBuffs and inCombat or outOfCombat)
+    note:SetText(noteText .. (hasBattleBuffs and battleNoteText or ""))
   end
-  return y - CHECKBOX_SIZE
+end
+
+-- The Remind me table's columns: where the cost's dots start, and the centre of each context's
+local COST_X = 320
+local CONTEXT_X = { solo = 395, group = 448, raid = 501 }
+local CONSUMABLE_ROW_HEIGHT, CONSUMABLE_TOP = 26, -50
+-- A consumable's cost, "$" to "$$$", as that many dots, the pricier the more golden
+local COST_COLORS = { { 0.78, 0.78, 0.81 }, { 0.91, 0.76, 0.35 }, { 0.94, 0.82, 0.38 } }
+
+local function AddCostDots(card, cost, y)
+  for index = 1, #cost do
+    local dot = UI.Dot(card, 7, COST_COLORS[#cost])
+    dot:SetPoint("LEFT", card, "TOPLEFT", COST_X + (index - 1) * 10, y)
+  end
+end
+
+-- A consumable's row: a line above it, its icon, name, note and cost, and a checkbox for
+-- each context, added to boxes
+local function AddConsumable(card, index, consumable, boxes)
+  local top = CONSUMABLE_TOP - (index - 1) * CONSUMABLE_ROW_HEIGHT
+  local y = top - CONSUMABLE_ROW_HEIGHT / 2
+  local line = UI.Fill(card, "ARTWORK", C.line)
+  line:SetHeight(1)
+  line:SetPoint("TOPLEFT", UI.CARD_PADDING, top)
+  line:SetPoint("TOPRIGHT", -UI.CARD_PADDING, top)
+
+  local icon = card:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(C_Item.GetItemIconByID(ns.PictureItem(consumable)))
+  icon:SetSize(18, 18)
+  icon:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
+  local name = UI.Text(card, 12)
+  name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+  name:SetText(consumable.name)
+  local note = UI.Text(card, 11, C.faint)
+  note:SetPoint("LEFT", name, "RIGHT", 6, 0)
+  note:SetText(consumable.note or "")
+  AddCostDots(card, consumable.cost, y)
+
+  for _, where in ipairs(ns.CONTEXTS) do
+    local box = UI.Check(card, "", 14, function(checked) ns.SetConsumableWanted(consumable, where, checked) end)
+    box:SetPoint("CENTER", card, "TOPLEFT", CONTEXT_X[where], y)
+    boxes[#boxes + 1] = { check = box, consumable = consumable, where = where }
+  end
 end
 
 -- The Consumables page: which consumables to be reminded of alone, in a party and in a raid
-local function CreateConsumablesPage()
-  local panel = CreateFrame("Frame")
-  local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-  title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText("HealWall: Consumables")
-  local section = CreateSection(panel, title, 12, "Remind me", "Only for " .. UnitName("player"))
-
-  for column, text in pairs(CONSUMABLE_COLUMN_NAMES) do
-    AddCentredText(panel, section, column, -8, text, "GameFontNormal")
+local function CreateConsumablesPage(page)
+  local card = UI.Card(page, "Remind me", true)
+  UI.Stack(card)
+  UI.Heading(card, "Consumable"):SetPoint("TOPLEFT", UI.CARD_PADDING, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "Cost"):SetPoint("TOPLEFT", COST_X, UI.CARD_CONTENT_TOP)
+  for where, x in pairs(CONTEXT_X) do
+    UI.Heading(card, where):SetPoint("TOP", card, "TOPLEFT", x, UI.CARD_CONTENT_TOP)
   end
-  local boxes = {}
-  local y = AddConsumableGroup(panel, section, -16, "Buffs on you")
-  for _, consumable in ipairs(ns.BUFF_CONSUMABLES) do y = AddConsumable(panel, section, y, consumable, boxes) end
-  y = AddConsumableGroup(panel, section, y, "Carry in bags")
-  for _, consumable in ipairs(ns.CARRIED_CONSUMABLES) do y = AddConsumable(panel, section, y, consumable, boxes) end
 
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetPoint("TOPLEFT", section, "BOTTOMLEFT", 0, y - 12)
-  note:SetWidth(SECTION_WIDTH)
-  note:SetJustifyH("LEFT")
-  note:SetText("Solo is when you are alone, Group in a party, Raid in a raid. Untick a box to stop the reminder "
-    .. "there. Defaults keep the pricey ones to raids.")
-
-  panel:SetScript("OnShow", function()
-    for _, box in ipairs(boxes) do
-      box.checkbox:SetChecked(ns.IsConsumableWanted(box.consumable, box.where, HealWallCharDB.consumables))
+  local boxes, count = {}, 0
+  for _, list in ipairs({ ns.BUFF_CONSUMABLES, ns.CARRIED_CONSUMABLES }) do
+    for _, consumable in ipairs(list) do
+      count = count + 1
+      AddConsumable(card, count, consumable, boxes)
     end
-  end)
+  end
+  card:SetHeight(-CONSUMABLE_TOP + count * CONSUMABLE_ROW_HEIGHT + 6)
 
-  panel:Hide()   -- or the game's first Show changes nothing, and OnShow doesn't run
-  Settings.RegisterCanvasLayoutSubcategory(category, panel, "Consumables")
+  UI.Note(page, card):SetText("Solo is when you are alone, Group in a party, Raid in a raid. Untick a box to stop "
+    .. "the reminder there. Defaults keep the pricey ones to raids.")
+
+  return function()
+    for _, box in ipairs(boxes) do
+      box.check:SetChecked(ns.IsConsumableWanted(box.consumable, box.where, HealWallCharDB.consumables))
+    end
+  end
 end
 
-function ns.CreateSettingsPanel()
+-- Esc > Options > AddOns > HealWall: a pointer to the window, and a button that opens it
+local function CreateOptionsPage()
   local panel = CreateFrame("Frame")
-
   local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -16)
   title:SetText("HealWall")
 
-  local frameSection = CreateSection(panel, title, 12, "Frame", "Shared by all your characters")
-  local lock = CreateLockCheckbox(panel, frameSection)
-  local clickTooltip = CreateClickTooltipCheckbox(panel, lock)
-  local raidSide = CreateRadioChoice(panel, clickTooltip, "Raid groups:",
-    { { "right", "Right of my group" }, { "left", "Left of my group" } }, ns.SetRaidSide)
-  local scale = CreateScaleSlider(panel, raidSide)
-  local clicksSection = CreateSection(panel, scale, 30, "Clicks", "Only for " .. UnitName("player"))
-  ns.CreateBindingsScreen(panel, clicksSection)
+  local text = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -12)
+  text:SetWidth(600)
+  text:SetJustifyH("LEFT")
+  text:SetText("HealWall's settings live in their own window. Open it from the HW minimap button, type /healwall, "
+    .. "or click below.")
 
-  panel:SetScript("OnShow", function()
-    lock:SetChecked(HealWallDB.locked)
-    clickTooltip:SetChecked(HealWallDB.clickTooltip)
-    raidSide.ShowChosen(HealWallDB.raidSide)
-    scale:SetValue(HealWallDB.scale)
-    ns.RefreshBindingsScreen()
+  local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+  open:SetSize(200, 24)
+  open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -16)
+  open:SetText("Open HealWall settings")
+  open:SetScript("OnClick", function()
+    HideUIPanel(SettingsPanel)
+    ns.ShowSettings()
   end)
 
-  category = Settings.RegisterCanvasLayoutCategory(panel, "HealWall")
-  Settings.RegisterAddOnCategory(category)
+  Settings.RegisterAddOnCategory(Settings.RegisterCanvasLayoutCategory(panel, "HealWall"))
+end
+
+function ns.CreateSettings()
+  local pages = {
+    { name = "Frame", color = { 0.227, 0.373, 0.541 }, Create = CreateFramePage },
+    { name = "Clicks", color = { 0.541, 0.416, 0.165 }, Create = ns.CreateClicksPage },
+  }
   local buffs = ns.ClassBuffs()
-  if buffs then CreateBuffsPage(buffs) end
-  CreateConsumablesPage()
+  if buffs then
+    pages[#pages + 1] = {
+      name = "Buffs", color = { 0.416, 0.290, 0.604 }, Create = function(page) return CreateBuffsPage(page, buffs) end,
+    }
+  end
+  pages[#pages + 1] = { name = "Consumables", color = { 0.604, 0.290, 0.227 }, Create = CreateConsumablesPage }
+  ns.CreateSettingsWindow(pages)
+  CreateOptionsPage()
 end
-
-function ns.OpenSettings()
-  Settings.OpenToCategory(category:GetID())
-end
-
-SLASH_HEALWALL1 = "/healwall"
-SlashCmdList.HEALWALL = ns.OpenSettings

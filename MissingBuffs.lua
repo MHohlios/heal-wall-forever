@@ -90,6 +90,7 @@ local function ReadKnownBuffs()
     if castID[buff] then known[#known + 1] = buff end
   end
   AllBuffsChanged()
+  ns.RefreshSettings()   -- the Buffs page lists the known buffs
 end
 
 -- Saved per character, and only when unticked, so a buff learned later is watched

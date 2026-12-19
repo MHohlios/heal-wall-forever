@@ -493,19 +493,19 @@ describe("missing buffs", function()
 
   describe("the Buffs page", function()
     -- The page's checkboxes that show, by the buff each is for: those out of combat, then
-    -- those in combat too, which are made after them
-    local function OpenPage()
-      local page = addon.subpages.Buffs
-      page.scripts.OnShow(page)
+    -- those in combat too, which are made after them. OpenPage opens the page first.
+    local function ShownChecks(page)
       local checkboxes, inCombat = {}, {}
-      for index, frame in ipairs(addon.frames) do
-        if rawget(frame, "template") == "UICheckButtonTemplate" and frame.parent == page and frame:IsShown() then
-          local name = addon.frames[index + 1].text:match("|t (.*)")   -- made right after its checkbox
-          if checkboxes[name] then inCombat[name] = frame else checkboxes[name] = frame end
+      for _, check in ipairs(addon.FramesOn(page, "CheckButton")) do
+        if check:IsShown() and check.parent:IsShown() then
+          local name = check.label.text:match("|t (.*)")
+          if checkboxes[name] then inCombat[name] = check else checkboxes[name] = check end
         end
       end
       return checkboxes, inCombat
     end
+
+    local function OpenPage() return ShownChecks(addon.OpenSettingsPage("Buffs")) end
 
     local function Click(checkbox)
       checkbox:SetChecked(not checkbox:GetChecked())
@@ -532,21 +532,21 @@ describe("missing buffs", function()
         _G.HealWallCharDB.ignoredBuffs)
     end)
 
-    it("waits hidden, so the game's first Show runs its OnShow", function()
-      Join()
-      assert.is_false(addon.subpages.Buffs:IsShown())
-    end)
-
-    it("lists only known buffs, adding one as it's learned", function()
+    it("lists only known buffs, adding one as it's learned while the page is open", function()
       LogIn("PRIEST", { { "Power Word: Fortitude", "Rank 1", 1243 } })
       Seat(Bar(1), "player")
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
-      -- The "In combat too" heading, the page's last plain frame, and the note under the page
-      local heading, note
+      -- The "In combat too" card, the page's third, and the note under the page
+      local page = _G.HealWallSettings.pages.Buffs
+      local cards = {}
+      for _, frame in ipairs(addon.FramesOn(page, "Frame")) do
+        if frame.chip then cards[#cards + 1] = frame end
+      end
+      local heading = cards[3]
+      local note
       for _, frame in ipairs(addon.frames) do
-        if frame.parent == addon.subpages.Buffs and rawget(frame, "template") == nil then heading = frame end
         if (rawget(frame, "text") or ""):find("^Untick") then note = frame end
       end
       assert.is_false(heading:IsShown())
@@ -556,8 +556,9 @@ describe("missing buffs", function()
       fire("SPELLS_CHANGED")
       NextFrame()
       assert.same({ "icon1243", "icon588" }, Icons(Bar(1)))
-      assert.is_not_nil(OpenPage()["Inner Fire"])
-      assert.is_not_nil(select(2, OpenPage())["Inner Fire"])
+      local checkboxes, inCombat = ShownChecks(page)
+      assert.is_not_nil(checkboxes["Inner Fire"])
+      assert.is_not_nil(inCombat["Inner Fire"])
       assert.is_not_nil(note.text:find("In combat too"))
       assert.is_true(heading:IsShown())
     end)
@@ -601,25 +602,20 @@ describe("missing buffs", function()
     end)
     it("chooses the button's size for all characters, Large until changed", function()
       Join()
-      local page = addon.subpages.Buffs
-      local radios = {}
-      for _, frame in ipairs(addon.frames) do
-        if rawget(frame, "template") == "UIRadioButtonTemplate" and frame.parent.parent == page then
-          radios[#radios + 1] = frame
-        end
-      end
-      local large, small = radios[1], radios[2]
-      page.scripts.OnShow(page)
-      assert.same({ true, false }, { large:GetChecked(), small:GetChecked() })
+      local page = addon.OpenSettingsPage("Buffs")
+      local segments = {}
+      for _, frame in ipairs(addon.FramesOn(page, "Button")) do segments[frame.text] = frame end
+      local large, small = segments.Large, segments.Small
+      assert.same({ true, false }, { large.fill:IsShown(), small.fill:IsShown() })
       local texts = {}
       for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
-      for _, text in ipairs({ "Button", "Shared by all your characters", "Buff button size:", "Large", "Small" }) do
+      for _, text in ipairs({ "BUTTON", "All characters", "Buff button size", "Small is an icon only" }) do
         assert.is_true(texts[text], text)
       end
 
       small.scripts.OnClick(small)
       assert.equal("small", _G.HealWallDB.buffButtonSize)
-      assert.same({ false, true }, { large:GetChecked(), small:GetChecked() })
+      assert.same({ false, true }, { large.fill:IsShown(), small.fill:IsShown() })
       assert.equal(26, Button().parent.width)
     end)
   end)
@@ -848,6 +844,7 @@ describe("missing buffs", function()
     assert.is_nil(_G.HealWallNextBuff)
     assert.is_nil(_G.HealWallBattleBuff)
     assert.is_nil(Bar(1).missingIcons)
-    assert.is_nil(addon.subpages.Buffs)
+    assert.is_nil(_G.HealWallSettings.pages.Buffs)
+    assert.is_nil(_G.HealWallSettings.rail.Buffs)
   end)
 end)

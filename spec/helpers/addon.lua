@@ -103,6 +103,7 @@ local function NewFrame(frames, name)
   function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
   function frame:SetAlpha(alpha) self.alpha = alpha end
   function frame:SetColorTexture(...) self.color = { ... } end
+  function frame:SetVertexColor(...) self.vertexColor = { ... } end
   -- The pointer is over a frame when a spec sets its mouseOver
   function frame:IsMouseOver() return rawget(self, "mouseOver") or false end
   function frame:EnableMouse(enabled) self.mouseEnabled = enabled end
@@ -257,20 +258,36 @@ local function HealPredictionStub()
   end
 end
 
--- Settings categories, identified by name. M.openedCategory is the one last opened, and
--- M.panel is HealWall's page and M.subpages holds the pages under it.
+-- Settings categories, identified by name. M.panel is HealWall's page.
 local function SettingsStub()
-  M.subpages = {}
-  M.openedCategory = nil
   return {
     RegisterCanvasLayoutCategory = function(panel, name)
       M.panel = panel
       return { GetID = function() return name end }
     end,
     RegisterAddOnCategory = function() end,
-    RegisterCanvasLayoutSubcategory = function(_, panel, name) M.subpages[name] = panel end,
-    OpenToCategory = function(id) M.openedCategory = id end,
   }
+end
+
+-- Opens the settings window, if it isn't open, on a page, as clicking the page's name does,
+-- and returns the page
+function M.OpenSettingsPage(name)
+  local window = _G.HealWallSettings
+  if not window:IsShown() then _G.SlashCmdList.HEALWALL("") end
+  local item = window.rail[name]
+  item.scripts.OnClick(item)
+  return window.pages[name]
+end
+
+-- The frames of a type, such as "CheckButton", made anywhere inside a page, in the order made
+function M.FramesOn(page, frameType)
+  local found = {}
+  for _, frame in ipairs(M.frames) do
+    local ancestor = rawget(frame, "parent")
+    while ancestor and ancestor ~= page do ancestor = rawget(ancestor, "parent") end
+    if ancestor and rawget(frame, "frameType") == frameType then found[#found + 1] = frame end
+  end
+  return found
 end
 
 -- Files listed in the TOC, in load order
@@ -288,8 +305,9 @@ end
 function M.Load()
   local frames = {}
   M.frames = frames
-  _G.CreateFrame = function(_, name, parent, template)
+  _G.CreateFrame = function(frameType, name, parent, template)
     local frame = NewFrame(frames, name)
+    frame.frameType = frameType
     frame.parent = parent
     frame.template = template
     if template and template:find("^Secure") then Protect(frame) end
@@ -304,6 +322,10 @@ function M.Load()
   _G.StaticPopup_Hide = function(name) M.popups[name] = nil end
   _G.UIParent = NewFrame(frames)
   _G.Settings = SettingsStub()
+  _G.SettingsPanel = NewFrame(frames)
+  _G.HideUIPanel = function(frame) frame:Hide() end
+  _G.UISpecialFrames = {}   -- the frames Escape closes, by name
+  _G.STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
   _G.Minimap = NewFrame(frames)
   _G.Minimap.width = 198
   _G.GameTooltip = NewFrame(frames)
