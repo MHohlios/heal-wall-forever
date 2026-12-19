@@ -116,7 +116,12 @@ local function NewFrame(frames, name)
   function frame:SetStatusBarTexture(texture) self.texture = texture end
   function frame:SetStatusBarColor(...) self.color = { ... } end
   function frame:SetMinMaxValues(min, max) self.range = { min, max } end
-  function frame:SetValue(value) self.value = value end
+  -- A slider, like the game's, runs its OnValueChanged when the value changes
+  function frame:SetValue(value)
+    local changed = rawget(self, "value") ~= value
+    self.value = value
+    if changed and self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
+  end
   function frame:GetStatusBarTexture()
     self.fill = rawget(self, "fill") or NewFrame(frames)
     return self.fill

@@ -133,6 +133,6 @@ function ns.SetUpClicks()
     local previousGroup = specGroup
     LoadBindings()
     if specGroup ~= previousGroup then ns.HideBindingsPopups() end
-    ns.RefreshSettings()
+    ns.RefreshSettings("Clicks")
   end)
 end

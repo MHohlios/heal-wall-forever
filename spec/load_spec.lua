@@ -837,12 +837,18 @@ describe("logging in", function()
       assert.is_true(Window():IsShown())
     end)
 
-    it("ticks Lock as the minimap button locks the frame while it's open", function()
+    it("keeps a scale change made in combat through spell, spec and lock changes until combat ends", function()
       LogIn()
-      local lock = addon.FramesOn(addon.OpenSettingsPage("Frame"), "CheckButton")[1]
-      assert.is_false(lock:GetChecked())
+      local scale = addon.FramesOn(addon.OpenSettingsPage("Frame"), "Slider")[1]
+      addon.inCombat = true
+      scale:SetValue(1.5)
+      fire("SPELLS_CHANGED")
+      fire("SPELL_TEXT_UPDATE")
       _G.HealWallMinimapButton.scripts.OnClick(_G.HealWallMinimapButton, "RightButton")
-      assert.is_true(lock:GetChecked())
+      assert.equal(1.5, scale.value)
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      assert.equal(1.5, _G.HealWallDB.scale)
     end)
 
     -- The game flips a checkbox before its OnClick

@@ -52,11 +52,13 @@ end
 SLASH_HEALWALL1 = "/healwall"
 SlashCmdList.HEALWALL = ns.OpenSettings
 
--- Shows a change made outside the window, such as a new spec or spell, while it's open
-function ns.RefreshSettings()
+-- Shows a new spec or spell while the window is open: in the header, and on the named page
+-- if it's showing. Only that page, since refreshing the Frame page in combat would undo a
+-- scale change waiting for combat to end.
+function ns.RefreshSettings(pageName)
   if not (window and window:IsShown()) then return end
   RefreshHeader()
-  shown.Refresh()
+  if shown.name == pageName then shown.Refresh() end
 end
 
 local function Place()

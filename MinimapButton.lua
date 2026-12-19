@@ -58,10 +58,10 @@ local function ShowTooltip(button)
   GameTooltip:Show()
 end
 
+-- The settings checkbox reads the saved value each time the Frame page shows
 local function ToggleLock()
   HealWallDB.locked = not HealWallDB.locked
   ns.ApplyLock()
-  ns.RefreshSettings()   -- the Lock checkbox, if the window is open
   print(HealWallDB.locked and "HealWall locked" or "HealWall unlocked")
 end
 
