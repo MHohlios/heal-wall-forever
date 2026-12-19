@@ -48,7 +48,7 @@ end)
 describe("logging in", function()
   local fire
 
-  -- A first login: builds the display, settings panel and bindings screen. With a raid
+  -- A first login: builds the display and the settings window, Clicks page included. With a raid
   -- group, I log in to a raid in that group.
   local function LogIn(class, raidGroup)
     local _
