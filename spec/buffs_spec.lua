@@ -165,3 +165,95 @@ describe("the next buff", function()
     assert.equal(0, ns.CountMissing(SHADOW, members))
   end)
 end)
+
+describe("a Prayer or the single buff", function()
+  local SACRED, HOLY = ns.SACRED_CANDLE.itemID, ns.HOLY_CANDLE.itemID
+  local known, bags
+
+  before_each(function()
+    known = { [21562] = true, [21564] = true, [27681] = true, [27683] = true }
+    bags = { [SACRED] = 14, [HOLY] = 3 }
+  end)
+
+  -- The party or raid, each member missing the buffs given
+  local function Group(...)
+    local group = {}
+    for index, buffs in ipairs({ ... }) do
+      local member = Member()
+      member.missing = {}
+      for _, buff in ipairs(buffs) do member.missing[buff] = true end
+      group[index] = member
+    end
+    return group
+  end
+
+  local function Choose(buff, group, when)
+    return ns.PrayerChoice(buff, group, when or "three", function(spellID) return known[spellID] end,
+      function(itemID) return bags[itemID] or 0 end)
+  end
+
+  -- "Prayer 21564 for 3" or "single"
+  local function Cast(buff, group, when)
+    local choice = Choose(buff, group, when)
+    if not (choice and choice.hasCandle) then return "single" end
+    return string.format("Prayer %d for %d", choice.rank.spellID, choice.count)
+  end
+
+  local F = { FORTITUDE }
+
+  it("casts the Prayer at or above the threshold, and the single buff below it", function()
+    assert.equal("single", Cast(FORTITUDE, Group(F, F, {})))
+    assert.equal("Prayer 21564 for 3", Cast(FORTITUDE, Group(F, F, F, {})))
+    assert.equal("single", Cast(FORTITUDE, Group(F, F, F, {}), "four"))
+    assert.equal("Prayer 21564 for 4", Cast(FORTITUDE, Group(F, F, F, F), "four"))
+  end)
+
+  it("never counts the dead, offline or unseen, who are out of its reach", function()
+    local group = Group(F, F, F)
+    group[3].isCounted = false
+    assert.equal("single", Cast(FORTITUDE, group))
+  end)
+
+  it("never casts a Prayer when told Never", function()
+    assert.equal("single", Cast(FORTITUDE, Group(F, F, F, F, F), "never"))
+  end)
+
+  it("for Everyone, needs everyone who can have the buff to need it", function()
+    assert.equal("single", Cast(FORTITUDE, Group(F, F, F, {}), "everyone"))
+    assert.equal("Prayer 21564 for 3", Cast(FORTITUDE, Group(F, F, F), "everyone"))
+    assert.equal("single", Cast(FORTITUDE, Group(F, F), "everyone"))   -- still three at least
+    local group = Group(F, F, F, {})
+    group[4].isCounted = false   -- the dead can't have it
+    assert.equal("Prayer 21564 for 3", Cast(FORTITUDE, group, "everyone"))
+  end)
+
+  it("counts only those with mana for Divine Spirit", function()
+    local S = { SPIRIT }
+    local group = Group(S, S, {}, {})
+    group[3].usesMana, group[4].usesMana = false, false
+    assert.equal("single", Cast(SPIRIT, group))
+    group[3].usesMana, group[3].missing[SPIRIT] = true, true
+    assert.equal("Prayer 27681 for 3", Cast(SPIRIT, group))
+    group[4].usesMana = false   -- a warrior never counts against Everyone
+    assert.equal("Prayer 27681 for 3", Cast(SPIRIT, group, "everyone"))
+  end)
+
+  it("needs the Prayer known, and never casts 450086, which no priest can", function()
+    known = { [21562] = true, [450086] = true }
+    assert.equal("Prayer 21562 for 3", Cast(FORTITUDE, Group(F, F, F)))
+    known = { [450086] = true }
+    assert.is_nil(Choose(FORTITUDE, Group(F, F, F)))
+    assert.is_nil(Choose(INNER_FIRE, Group({ INNER_FIRE }, { INNER_FIRE }, { INNER_FIRE })))
+  end)
+
+  it("needs the rank's own candle: a Holy Candle for rank 1, a Sacred Candle for rank 2", function()
+    bags[SACRED] = nil
+    local choice = Choose(FORTITUDE, Group(F, F, F))
+    assert.same({ 21564, "Sacred Candle", 3, false },
+      { choice.rank.spellID, choice.rank.candle.name, choice.count, choice.hasCandle })
+    known[21564] = nil
+    assert.equal("Prayer 21562 for 3", Cast(FORTITUDE, Group(F, F, F)))
+    bags[HOLY] = nil
+    assert.equal("single", Cast(FORTITUDE, Group(F, F, F)))
+  end)
+end)
