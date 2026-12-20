@@ -334,9 +334,11 @@ function M.Load()
   _G.Minimap = NewFrame(frames)
   _G.Minimap.width = 198
   _G.GameTooltip = NewFrame(frames)
-  -- The lines added since the tooltip's owner was last set
-  function _G.GameTooltip:SetOwner() self.lines = {} end
+  -- The lines added since the tooltip's owner was last set. Hiding it drops its owner.
+  function _G.GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
   function _G.GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+  function _G.GameTooltip:IsOwned(frame) return rawget(self, "owner") == frame end
+  function _G.GameTooltip:Hide() self.owner, self.hidden = nil, true end
   _G.Enum = {
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },

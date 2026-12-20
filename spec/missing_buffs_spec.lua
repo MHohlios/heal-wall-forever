@@ -383,6 +383,96 @@ describe("missing buffs", function()
     end)
   end)
 
+  describe("a tile", function()
+    -- The shown tile for a buff, by the spell its icon shows
+    local function Tile(spellID)
+      for _, tile in ipairs(Button().Tiles) do
+        if tile:IsShown() and tile.Icon.texture == "icon" .. spellID then return tile end
+      end
+    end
+
+    -- Whom a tile's click casts on, and what
+    local function Casts(spellID)
+      local tile = Tile(spellID)
+      return tile:GetAttribute("unit"), tile:GetAttribute("spell")
+    end
+
+    local function Hover(spellID)
+      local tile = Tile(spellID)
+      tile.scripts.OnEnter(tile)
+      return GameTooltip.lines
+    end
+
+    before_each(function()
+      Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      Wait(0.5)
+    end)
+
+    it("casts its own buff on the first who misses it, on release whatever the key-down setting", function()
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      assert.same({ "party2", SPIRIT }, { Casts(SPIRIT) })
+      assert.same({ "party1", SHADOW }, { Casts(SHADOW) })
+      local tile = Tile(SPIRIT)
+      assert.same({ "AnyUp" }, tile.clicks)
+      assert.is_false(tile:GetAttribute("useOnKeyDown"))
+      assert.equal("spell", tile:GetAttribute("type"))
+    end)
+
+    it("casts on me first, then puts someone whose cast from a tile failed behind the others", function()
+      addon.auras.player = nil
+      AurasChanged(Bar(1))
+      Wait(0.5)
+      assert.same({ "player", FORTITUDE }, { Casts(FORTITUDE) })
+
+      Buff("player", FORTITUDE)
+      Wait(0.5)
+      assert.same({ "party1", FORTITUDE }, { Casts(FORTITUDE) })
+      local tile = Tile(FORTITUDE)
+      tile.scripts.PreClick(tile, "LeftButton", false)
+      fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", FORTITUDE)
+      NextFrame()
+      assert.same({ "party2", FORTITUDE }, { Casts(FORTITUDE) })
+      assert.equal("Fortitude, on Mossy", (Shown()))   -- the button waits on Yolo too
+    end)
+
+    it("fades and casts nothing with nobody in range, saying who is too far", function()
+      addon.outOfRange.party2 = true
+      Wait(0.5)
+      assert.same({ "party2" }, { Casts(SPIRIT) })
+      assert.is_true(Tile(SPIRIT).Icon.desaturated)
+      assert.same({ "Divine Spirit: Mossy is too far", "Nothing to cast in range" }, Hover(SPIRIT))
+      assert.same({ "[icon1244×2]", "icon14752×1", "icon976×2" }, Tiles())   -- Fortitude still gold
+    end)
+
+    it("names whom it casts on in its tooltip, following them while hovered", function()
+      assert.same({ "Divine Spirit on Mossy", "Click: cast it now" }, Hover(SPIRIT))
+      addon.auras.player = nil
+      AurasChanged(Bar(1))
+      Wait(0.5)
+      assert.same({ "Divine Spirit on you", "Click: cast it now" }, GameTooltip.lines)
+    end)
+
+    it("is never armed in combat or while auras are secret", function()
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      addon.outOfRange.party2 = true
+      Wait(0.5)   -- an error here means a blocked action
+      assert.same({ "party2", SPIRIT }, { Casts(SPIRIT) })
+
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      Wait(0.5)
+      assert.is_false(Button():IsShown())   -- and the tiles on it
+      assert.same({ "party2", SPIRIT }, { Casts(SPIRIT) })
+
+      addon.secretAuras = false
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+      NextFrame()
+      assert.same({ "party2" }, { Casts(SPIRIT) })
+    end)
+  end)
+
   describe("while auras are secret", function()
     it("hides everything in combat without touching the button, and shows it again after", function()
       Join({ { name = "Yolo", class = "WARRIOR" } })

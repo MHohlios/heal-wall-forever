@@ -44,6 +44,9 @@ on classes with mana), Shadow Protection and, on you, Inner Fire. The button abo
 casts the next one, on you, then your group, then the rest of the raid, moving on by itself as
 people go out of range. Under it, "×5" beside a buff's icon means five players miss it. Any
 rank counts, as do the group prayers, and a buff with under 2 minutes left counts as missing.
+Click a tile to cast that buff alone on the next player missing it, in the same order, to skip
+one you can't afford right now. Its tooltip names whom it casts on; with nobody in range it
+fades, says who is too far and does nothing.
 To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
 The Buffs page in HealWall's settings turns off the buffs you don't want to keep up.
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this

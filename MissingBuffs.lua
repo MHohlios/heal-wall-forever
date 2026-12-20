@@ -1,5 +1,6 @@
 -- HealWall: shows the buffs each player misses on their bar, and a button above the display
--- that casts the next one, with a count for each buff under it.
+-- that casts the next one, with a tile for each buff under it that counts who misses it and
+-- casts that buff alone.
 --
 -- Auras are secret in combat, encounters and PvP matches, so they are read only while the
 -- game says they aren't, and everything here hides the rest of the time. The button is
@@ -36,7 +37,10 @@ local RED = { 1, 0.23, 0.19 }
 local WHITE = { 1, 1, 1 }
 local DETAIL_COLOR = { 0.8, 0.75, 0.6 }
 local MISSING_TEXT = { 1, 0.54, 0.5 }
+local DIM_TEXT = { 0.47, 0.47, 0.47 }
 local TOO_FAR_ALPHA = 0.75
+local DIM_ICON_ALPHA = 0.4   -- a tile's icon with nobody in range
+local HOVER_ALPHA = 0.15
 local GLOW_ALPHA = 0.4
 
 local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
@@ -220,31 +224,27 @@ local function AddFace(frame)
   frame.Detail:SetTextColor(unpack(DETAIL_COLOR))
 end
 
-local function AddTiles()
-  button.Tiles = {}
-  for index in ipairs(ns.ClassBuffs()) do
-    local tile = CreateFrame("Frame", nil, button)
-    tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
-    tile:SetPoint("TOPLEFT", button, "BOTTOMLEFT", (index - 1) * (TILE_WIDTH + GAP), -GAP)
-    AddBox(tile, 1)
-    tile.Icon:SetSize(TILE_ICON, TILE_ICON)
-    tile.Icon:SetPoint("LEFT", 3, 0)
-    tile.Count = AddText(tile, DETAIL_SIZE)
-    tile.Count:SetPoint("LEFT", tile.Icon, "RIGHT", 1, 0)
-    button.Tiles[index] = tile
-  end
+-- Remembers whom a click on this button or tile casts on, in case it fails. During the
+-- global cooldown a cast fails whoever it's for, so no unit is kept to blame.
+local function RememberAttempt(clicked)
+  if attempt and attempt.castGUID and GetTime() - attempt.time < FAILED_SECONDS then return end
+  local spellID = clicked:GetAttribute("spell")
+  local onCooldown = spellID and C_Spell.GetSpellCooldown(spellID).isActive
+  attempt = { unit = not onCooldown and clicked:GetAttribute("unit") or nil, spellID = spellID, time = GetTime() }
 end
 
--- Remembers whom this click casts on, in case it fails. The press comes first, even on a
--- grey button. If that cast, its attempt has been sent or is over by the release; if not,
--- the release may cast, perhaps on someone new, and replaces it. During the global cooldown
--- a cast fails whoever it's for, so no unit is kept to blame.
-local function OnPreClick(_, _, isDown)
+-- The press comes first, even on a grey button. If that cast, its attempt has been sent or
+-- is over by the release; if not, the release may cast, perhaps on someone new, and
+-- replaces it.
+local function OnPreClick(self, _, isDown)
   if InCombatLockdown() or not (isDown or attempt) then return end
-  if attempt and attempt.castGUID and GetTime() - attempt.time < FAILED_SECONDS then return end
-  local spellID = button:GetAttribute("spell")
-  local onCooldown = spellID and C_Spell.GetSpellCooldown(spellID).isActive
-  attempt = { unit = not onCooldown and button:GetAttribute("unit") or nil, spellID = spellID, time = GetTime() }
+  RememberAttempt(self)
+end
+
+-- A tile casts on the release alone
+local function OnTilePreClick(self)
+  if InCombatLockdown() then return end
+  RememberAttempt(self)
 end
 
 -- The game says which cast failed, but not on whom. Being sent gives the button's cast its
@@ -263,6 +263,47 @@ local function OnCastEvent(event, castGUID, spellID)
     end
     attempt = nil
     updater:Show()
+  end
+end
+
+-- Whom a tile casts on, as ShowTiles last set it
+local function ShowTileTooltip(tile)
+  local target = tile.bar.isMe and "you" or UnitName(tile.bar.unit)
+  GameTooltip:SetOwner(tile, "ANCHOR_BOTTOM")
+  if tile.isInRange then
+    GameTooltip:AddLine(string.format("%s on %s", tile.buff.name, target))
+    GameTooltip:AddLine("Click: cast it now", unpack(GOLD))
+  else
+    GameTooltip:AddLine(string.format("%s: %s is too far", tile.buff.name, target))
+    GameTooltip:AddLine("Nothing to cast in range", unpack(DIM_TEXT))
+  end
+  GameTooltip:Show()
+end
+
+-- A tile for each buff: a secure button that casts its own buff, armed by ShowTiles. They
+-- sit on the next-buff button, so they hide with it, and with its holder in combat.
+local function AddTiles()
+  button.Tiles = {}
+  for index in ipairs(ns.ClassBuffs()) do
+    local tile = CreateFrame("Button", nil, button, "SecureActionButtonTemplate")
+    tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
+    tile:SetPoint("TOPLEFT", button, "BOTTOMLEFT", (index - 1) * (TILE_WIDTH + GAP), -GAP)
+    -- Casts on the release, whatever the game's "cast on key down" setting
+    tile:RegisterForClicks("AnyUp")
+    tile:SetAttribute("useOnKeyDown", false)
+    tile:SetAttribute("type", "spell")
+    tile:SetScript("PreClick", OnTilePreClick)
+    tile:SetScript("OnEnter", ShowTileTooltip)
+    tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    AddBox(tile, 1)
+    tile.Icon:SetSize(TILE_ICON, TILE_ICON)
+    tile.Icon:SetPoint("LEFT", 3, 0)
+    tile.Count = AddText(tile, DETAIL_SIZE)
+    tile.Count:SetPoint("LEFT", tile.Icon, "RIGHT", 1, 0)
+    local hover = tile:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, HOVER_ALPHA)
+    button.Tiles[index] = tile
   end
 end
 
@@ -449,23 +490,6 @@ function ns.CreateBuffButton(root, rowRoom)
   return ns.SizeBuffButton()
 end
 
-local function ShowTiles(buffs, castBuff)
-  local count = 0
-  for _, buff in ipairs(buffs) do
-    local missing = ns.CountMissing(buff, bars)
-    if missing > 0 then
-      count = count + 1
-      local tile = button.Tiles[count]
-      local isNext = buff == castBuff
-      tile.Border:SetColorTexture(unpack(isNext and GOLD or TILE_BORDER))
-      tile.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
-      tile.Count:SetText("×" .. missing)
-      tile.Count:SetTextColor(unpack(isNext and GOLD or WHITE))
-    end
-  end
-  for index, tile in ipairs(button.Tiles) do tile:SetShown(index <= count) end
-end
-
 -- Arms the button for this buff and bar. Out of range it's grey and, with no spell, dead.
 local function ShowButton(buff, bar, isInRange)
   button:SetAttribute("unit", bar.unit)
@@ -522,6 +546,39 @@ local function MeFirst()
   return ordered
 end
 
+-- Whom a buff's tile casts on, and whether they are in range: the next-buff button's
+-- choice, limited to this one buff
+local function TileTarget(buff, members)
+  local _, bar, isInRange = ns.NextBuff({ buff }, members, IsInRange, HasFailed)
+  return bar, isInRange
+end
+
+-- Arms a tile for each buff someone misses, with its count. The gold one is the buff the
+-- button casts next; with nobody in range a tile fades and, with no spell, is dead.
+local function ShowTiles(buffs, castBuff, members)
+  local count = 0
+  for _, buff in ipairs(buffs) do
+    local missing = ns.CountMissing(buff, bars)
+    if missing > 0 then
+      count = count + 1
+      local tile = button.Tiles[count]
+      local bar, isInRange = TileTarget(buff, members)
+      tile.buff, tile.bar, tile.isInRange = buff, bar, isInRange
+      tile:SetAttribute("unit", bar.unit)
+      tile:SetAttribute("spell", isInRange and castID[buff] or nil)
+      local isNext = buff == castBuff
+      tile.Border:SetColorTexture(unpack(isNext and GOLD or TILE_BORDER))
+      tile.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
+      tile.Icon:SetDesaturated(not isInRange)
+      tile.Icon:SetAlpha(isInRange and 1 or DIM_ICON_ALPHA)
+      tile.Count:SetText("×" .. missing)
+      tile.Count:SetTextColor(unpack(isNext and GOLD or isInRange and WHITE or DIM_TEXT))
+      if GameTooltip:IsOwned(tile) then ShowTileTooltip(tile) end
+    end
+  end
+  for index, tile in ipairs(button.Tiles) do tile:SetShown(index <= count) end
+end
+
 -- Reads a bar again twice a second while it misses something, since people move, and
 -- otherwise only once its next buff runs low. The time of the next poll is kept between
 -- refreshes, so other changes, however frequent, never put it off.
@@ -567,9 +624,10 @@ local function Refresh()
   end
   changed = {}
 
-  local buff, bar, isInRange = ns.NextBuff(buffs, MeFirst(), IsInRange, HasFailed)
+  local members = MeFirst()
+  local buff, bar, isInRange = ns.NextBuff(buffs, members, IsInRange, HasFailed)
   if buff then
-    ShowTiles(buffs, isInRange and buff)
+    ShowTiles(buffs, isInRange and buff, members)
     ShowButton(buff, bar, isInRange)
   else
     HideButton()
