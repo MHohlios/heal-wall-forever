@@ -542,6 +542,12 @@ describe("missing buffs", function()
       assert.same({ "Power Word: Fortitude on Yolo", "No Sacred Candles: one at a time", "Click: cast it now" },
         Hover())
 
+      addon.outOfRange.party1, addon.outOfRange.party2, addon.outOfRange.party3 = true, true, true
+      Wait(0.5)
+      assert.same({ "Power Word: Fortitude: Yolo is too far", "No Sacred Candles: one at a time",
+        "Nothing to cast in range" }, Hover())
+      addon.outOfRange = {}
+
       addon.bags[SACRED] = 1
       BagsChanged()
       assert.equal(PRAYER, (select(2, Shown())))

@@ -315,15 +315,16 @@ local function ShowTileTooltip(tile)
   GameTooltip:SetOwner(tile, "ANCHOR_BOTTOM")
   if cast.isPrayer then
     ShowPrayerTooltip(tile.buff, cast.prayer)
-  elseif not cast.isInRange then
-    GameTooltip:AddLine(string.format("%s: %s is too far", tile.buff.name, target))
-    GameTooltip:AddLine("Nothing to cast in range", unpack(DIM_TEXT))
   else
-    GameTooltip:AddLine(string.format("%s on %s", tile.buff.name, target))
+    GameTooltip:AddLine(string.format(cast.isInRange and "%s on %s" or "%s: %s is too far", tile.buff.name, target))
     if cast.prayer then
       GameTooltip:AddLine(string.format("No %ss: one at a time", cast.prayer.rank.candle.name), unpack(DIM_TEXT))
     end
-    GameTooltip:AddLine("Click: cast it now", unpack(GOLD))
+    if cast.isInRange then
+      GameTooltip:AddLine("Click: cast it now", unpack(GOLD))
+    else
+      GameTooltip:AddLine("Nothing to cast in range", unpack(DIM_TEXT))
+    end
   end
   GameTooltip:Show()
 end
