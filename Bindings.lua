@@ -227,7 +227,7 @@ function ns.MainTreeName(trees, className)
   return main.name
 end
 
--- What the settings panel calls spec groups 1 and 2, from each one's main talent tree (nil
+-- What the settings window calls spec groups 1 and 2, from each one's main talent tree (nil
 -- when there isn't one): "Holy" and "Discipline", "Spec 1" without a tree, or
 -- "Holy (spec 1)" and "Holy (spec 2)" when both have the same one
 function ns.SpecNames(firstTree, secondTree)

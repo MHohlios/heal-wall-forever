@@ -1,27 +1,28 @@
--- HealWall: the bindings screen in the HealWall settings panel. It edits the bindings the
--- active talent spec uses: one set for both specs, or the active spec's own once "Use
--- different clicks for each spec" is ticked. The other spec's can't be edited, since the
--- spellbook lists only the active spec's spells. A tab for each modifier lists the five
--- buttons, each with an action dropdown and a rank dropdown.
+-- HealWall: the Clicks page of the settings window. It edits the bindings the active talent
+-- spec uses: one set for both specs, or the active spec's own once "Use different clicks for
+-- each spec" is ticked. The other spec's can't be edited, since the spellbook lists only the
+-- active spec's spells. A switch for each modifier lists the five buttons, each with an
+-- action dropdown and a rank dropdown.
 local _, ns = ...
+local UI = ns.UI
+local C = UI.COLORS
 
 local LABEL_WIDTH = 80
 local ACTION_WIDTH = 200
 local RANK_WIDTH = 130
-local ROW_HEIGHT = 30
-local TAB_WIDTH = 90
-local RESET_WIDTH = 270   -- fits "Reset Discipline (spec 2) to starter set"
+local ROW_HEIGHT = 28
+local MODIFIER_WIDTH = 62   -- fits "Shift 5"
+local RESET_WIDTH = 270     -- fits "Reset Discipline (spec 2) to starter set"
 local MENU_MAX_HEIGHT = 400
 local LATEST_RANK = 0   -- the rank menu's value for Latest rank, saved as no rank
-local COUNT_COLOR = "|cff77ffbb"
-local IN_USE = "  |cff5fdc5fin use|r"
-local MARKER_WIDTH, MARKER_HEIGHT = 190, 26
-local ACTIVE_MARKER = { fill = { 0.2, 0.16, 0.06 }, line = { 1, 0.82, 0 }, text = { 1, 1, 1 } }
-local OTHER_MARKER = { fill = { 0.06, 0.06, 0.05 }, line = { 0.2, 0.2, 0.2 }, text = { 0.36, 0.34, 0.31 } }
+local IN_USE = " · in use"
+local MARKER_WIDTH = 130   -- fits "Discipline · in use" beside the per-spec box
+local SPECS_HEIGHT = 88
+local WARNING_TOP, TABLE_TOP = -38, -56   -- in the Mouse buttons card
 
 local current = ns.MODIFIERS[1]
-local tabs, rows = {}, {}
-local section, perSpec, markers, scopeLine, warning, reset
+local rows = {}
+local specs, mouseButtons, perSpec, markers, scopeLine, modifiers, warning, reset
 
 -- A spec group's talent tree with the most points, such as "Holy", or nil when there isn't
 -- one. GetSpecializationInfo gives each tree's name and points spent, in the
@@ -60,56 +61,47 @@ local function SpecNames()
   return names[active], names[3 - active]
 end
 
-local function RefreshMarker(marker, name, active)
-  local look = active and ACTIVE_MARKER or OTHER_MARKER
-  marker.fill:SetColorTexture(unpack(look.fill))
-  marker.line:SetColorTexture(unpack(look.line))
-  marker.label:SetTextColor(unpack(look.text))
-  marker.label:SetText(name .. (active and IN_USE or ""))
+-- The settings window's header names the spec in use
+function ns.ActiveSpecName()
+  return (SpecNames())
 end
 
 -- Says which specs these clicks are for. A character with one spec has no choice to make,
--- so nothing about specs shows.
+-- so the Specs card hides.
 local function RefreshScope()
   local separate = HealWallCharDB.clicksPerSpec
   local hasTwoSpecs = GetNumSpecGroups() > 1
-  perSpec:SetShown(hasTwoSpecs)
+  specs:SetShown(hasTwoSpecs)
+  UI.Stack(mouseButtons, hasTwoSpecs and specs or nil)
   perSpec:SetChecked(separate)
-  for _, marker in ipairs(markers) do marker:SetShown(separate) end
+  markers:SetShown(separate)
 
   if separate then
     local active, other = SpecNames()
     local activeGroup = ns.ActiveSpecGroup()
-    RefreshMarker(markers[activeGroup], active, true)
-    RefreshMarker(markers[3 - activeGroup], other, false)
-    scopeLine:SetPoint("TOPLEFT", markers[1], "BOTTOMLEFT", 0, -6)
+    markers.SetLabel(activeGroup, active .. IN_USE)
+    markers.SetLabel(3 - activeGroup, other)
+    markers.ShowChosen(activeGroup)
     scopeLine:SetText("These clicks are only for " .. active .. ". Switch to " .. other .. " to change its clicks.")
     reset:SetText("Reset " .. active .. " to starter set")
   else
-    if hasTwoSpecs then
-      scopeLine:SetPoint("TOPLEFT", perSpec, "BOTTOMLEFT", 4, -4)
-      scopeLine:SetText("These clicks work in both of your specs.")
-    else
-      scopeLine:SetPoint("TOPLEFT", section, "BOTTOMLEFT")
-      scopeLine:SetText("")
-    end
+    scopeLine:SetText("These clicks work in both of your specs.")
     reset:SetText("Reset to starter set")
   end
 end
 
 local function Refresh()
-  if not reset then return end
   local bindings = ns.ActiveBindings()
   RefreshScope()
 
   local cures = ns.UncoveredCures(ns.Spellbook(), bindings)
   warning:SetText(ns.UncoveredCuresWarning(cures))
 
-  for _, tab in ipairs(tabs) do
-    local count = ns.CountBound(bindings, tab.modifier.prefix)
-    tab:SetText(tab.modifier.label .. (count > 0 and (" " .. COUNT_COLOR .. count .. "|r") or ""))
-    if tab.modifier == current then tab:LockHighlight() else tab:UnlockHighlight() end
+  for _, modifier in ipairs(ns.MODIFIERS) do
+    local count = ns.CountBound(bindings, modifier.prefix)
+    modifiers.SetLabel(modifier, modifier.label .. (count > 0 and (" " .. count) or ""))
   end
+  modifiers.ShowChosen(current)
 
   for _, row in ipairs(rows) do
     local binding = bindings[row.click()]
@@ -123,7 +115,6 @@ local function Refresh()
     end
   end
 end
-ns.RefreshBindingsScreen = Refresh
 
 -- A popup acts on the clicks its text named, so it closes when the active spec changes
 function ns.HideBindingsPopups()
@@ -203,106 +194,82 @@ local function SetUpRankMenu(row)
   end)
 end
 
-local function CreateRow(panel, anchor, button)
+-- A row of the Mouse buttons table: a button's name, its action and its rank
+local function CreateRow(card, index, button)
   local row = {}
   function row.click() return current.prefix .. button.suffix end
 
-  local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT")
-  label:SetSize(LABEL_WIDTH, ROW_HEIGHT)
-  label:SetJustifyH("LEFT")
+  local y = TABLE_TOP - 14 - (index - 0.5) * ROW_HEIGHT
+  local line = UI.Fill(card, "ARTWORK", C.line)
+  line:SetHeight(1)
+  line:SetPoint("TOPLEFT", UI.CARD_PADDING, y + ROW_HEIGHT / 2)
+  line:SetPoint("TOPRIGHT", -UI.CARD_PADDING, y + ROW_HEIGHT / 2)
+  local label = UI.Text(card, 12)
+  label:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
   label:SetText(button.label)
 
-  row.action = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  row.action = CreateFrame("DropdownButton", nil, card, "WowStyle1DropdownTemplate")
   row.action:SetWidth(ACTION_WIDTH)
-  row.action:SetPoint("LEFT", label, "RIGHT", 8, 0)
+  row.action:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING + LABEL_WIDTH, y)
   SetUpActionMenu(row)
 
-  row.rank = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+  row.rank = CreateFrame("DropdownButton", nil, card, "WowStyle1DropdownTemplate")
   row.rank:SetWidth(RANK_WIDTH)
   row.rank:SetPoint("LEFT", row.action, "RIGHT", 8, 0)
   SetUpRankMenu(row)
-
-  row.label = label
   return row
 end
 
-local function CreateTab(panel, modifier, previous, anchor)
-  local tab = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-  tab:SetSize(TAB_WIDTH, 22)
-  if previous then
-    tab:SetPoint("LEFT", previous, "RIGHT", 4, 0)
-  else
-    tab:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
-  end
-  tab.modifier = modifier
-  tab:SetScript("OnClick", function()
-    current = modifier
-    Refresh()
-  end)
-  return tab
+local function ChooseModifier(modifier)
+  current = modifier
+  Refresh()
 end
 
--- A spec's name on a tab-like plate. It takes no clicks: you switch spec in the game.
-local function CreateMarker(panel)
-  local marker = CreateFrame("Frame", nil, panel)
-  marker:SetSize(MARKER_WIDTH, MARKER_HEIGHT)
-  marker.fill = marker:CreateTexture(nil, "BACKGROUND")
-  marker.fill:SetAllPoints(marker)
-  marker.line = marker:CreateTexture(nil, "ARTWORK")
-  marker.line:SetSize(MARKER_WIDTH, 2)
-  marker.line:SetPoint("BOTTOMLEFT")
-  marker.label = marker:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-  marker.label:SetPoint("CENTER")
-  return marker
+-- The Specs card: the per-spec box, and once it's ticked both specs, the one in use marked.
+-- The marks take no clicks: you switch spec in the game.
+local function CreateSpecsCard(page)
+  specs = UI.Card(page, "Specs", true)
+  UI.Stack(specs)
+  specs:SetHeight(SPECS_HEIGHT)
+  local y = UI.CARD_CONTENT_TOP - 14
+  perSpec = UI.Check(specs, "Use different clicks for each spec", 240, OnPerSpecClicked)
+  perSpec:SetPoint("LEFT", specs, "TOPLEFT", UI.CARD_PADDING, y)
+  markers = UI.Segmented(specs, { { 1, "" }, { 2, "" } }, MARKER_WIDTH)
+  markers:SetPoint("RIGHT", specs, "TOPRIGHT", -UI.CARD_PADDING, y)
+  scopeLine = UI.Text(specs, 11, C.faint)
+  scopeLine:SetPoint("TOPLEFT", UI.CARD_PADDING, y - 20)
 end
 
--- Builds the screen below anchor, the divider under the section's heading
-function ns.CreateBindingsScreen(panel, anchor)
-  section = anchor
-  perSpec = ns.CreateCheckbox(panel, "Use different clicks for each spec", OnPerSpecClicked)
-  perSpec:SetPoint("TOPLEFT", section, "BOTTOMLEFT", -4, -4)
+-- The Mouse buttons card: a switch for each modifier, with how many of its clicks are
+-- bound, any cure no click casts, and the table of the five buttons
+local function CreateMouseButtonsCard(page)
+  mouseButtons = UI.Card(page, "Mouse buttons", true)
+  mouseButtons:SetHeight(-TABLE_TOP + 14 + #ns.BUTTONS * ROW_HEIGHT + 6)
+  local options = {}
+  for index, modifier in ipairs(ns.MODIFIERS) do options[index] = { modifier, modifier.label } end
+  modifiers = UI.Segmented(mouseButtons, options, MODIFIER_WIDTH, ChooseModifier)
+  modifiers:SetPoint("RIGHT", mouseButtons.chip, "LEFT", -10, 0)
 
-  markers = { CreateMarker(panel), CreateMarker(panel) }
-  markers[1]:SetPoint("TOPLEFT", perSpec, "BOTTOMLEFT", 4, -4)
-  markers[2]:SetPoint("LEFT", markers[1], "RIGHT", 4, 0)
+  warning = UI.Text(mouseButtons, 11, C.warn)
+  warning:SetPoint("TOPLEFT", UI.CARD_PADDING, WARNING_TOP)
 
-  scopeLine = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-
-  warning = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  warning:SetPoint("TOPLEFT", scopeLine, "BOTTOMLEFT", 0, -6)
-  warning:SetHeight(12)
-  warning:SetTextColor(1, 0.6, 0.1)
-
-  local previous
-  for _, modifier in ipairs(ns.MODIFIERS) do
-    previous = CreateTab(panel, modifier, previous, warning)
-    tabs[#tabs + 1] = previous
+  local x = UI.CARD_PADDING
+  for _, column in ipairs({ { "Button", LABEL_WIDTH }, { "Spell", ACTION_WIDTH + 8 }, { "Rank", 0 } }) do
+    UI.Heading(mouseButtons, column[1]):SetPoint("TOPLEFT", x, TABLE_TOP)
+    x = x + column[2]
   end
+  for index, button in ipairs(ns.BUTTONS) do rows[index] = CreateRow(mouseButtons, index, button) end
+end
 
-  local columns = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  columns:SetPoint("TOPLEFT", tabs[1], "BOTTOMLEFT", 0, -10)
-  columns:SetText("Button")
-  local spellColumn = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  spellColumn:SetPoint("LEFT", columns, "LEFT", LABEL_WIDTH + 8, 0)
-  spellColumn:SetText("Spell")
-  local rankColumn = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  rankColumn:SetPoint("LEFT", spellColumn, "LEFT", ACTION_WIDTH + 8, 0)
-  rankColumn:SetText("Rank")
+-- Builds the Clicks page and returns its Refresh
+function ns.CreateClicksPage(page)
+  CreateSpecsCard(page)
+  CreateMouseButtonsCard(page)
 
-  local rowAnchor = columns
-  for _, button in ipairs(ns.BUTTONS) do
-    local row = CreateRow(panel, rowAnchor, button)
-    rows[#rows + 1] = row
-    rowAnchor = row.label
-  end
-
-  local note = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-  note:SetPoint("TOPLEFT", rowAnchor, "BOTTOMLEFT", 0, -12)
+  reset = UI.Button(page, "", RESET_WIDTH, OnResetClicked)
+  reset:SetPoint("TOPLEFT", mouseButtons, "BOTTOMLEFT", 0, -8)
+  local note = UI.Text(page, 11, C.faint)
+  note:SetPoint("RIGHT", mouseButtons, "BOTTOMRIGHT", 0, -19)
   note:SetText("Changes made in combat apply when combat ends.")
-
-  reset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-  reset:SetSize(RESET_WIDTH, 22)
-  reset:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-  reset:SetScript("OnClick", OnResetClicked)
+  return Refresh
 end

@@ -8,8 +8,11 @@ healers. Your own group is one column of big bars; in a raid the other groups si
 on its right or its left as you choose, on compact bars, four groups across and two rows down. Hover a bar and click, plain or with Shift,
 Ctrl or Alt, to cast the bound spell on that player. While you hover, a tooltip beside the
 frame lists what each click casts, highlighting the modifier you hold. `/healwall`, or the
-"HW" button on the minimap, opens its settings (lock, the click tooltip, the raid groups' side,
-scale and the click bindings), which also live in Esc > Options > AddOns > HealWall. Drag the button to move it
+"HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
+the click tooltip, the raid groups' side and scale), Clicks, Buffs and Consumables. Each card in it
+says whether it applies to all your characters or only this one, and the footer says whether
+changes apply now or once combat ends. Drag the window by its header; Escape closes it.
+Esc > Options > AddOns > HealWall has a button that opens it too. Drag the minimap button to move it
 around the minimap, and right-click it to lock or unlock the frame. Drag the thin ring that
 shows around the frame while you point at it to move HealWall. Your
 clicks are saved per character and work in both talent specs, unless you tick "Use different
@@ -42,7 +45,7 @@ casts the next one, on you, then your group, then the rest of the raid, moving o
 people go out of range. Under it, "×5" beside a buff's icon means five players miss it. Any
 rank counts, as do the group prayers, and a buff with under 2 minutes left counts as missing.
 To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
-The Buffs page under HealWall in the settings turns off the buffs you don't want to keep up.
+The Buffs page in HealWall's settings turns off the buffs you don't want to keep up.
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
 shows there.
 
@@ -66,7 +69,7 @@ or has under 2 minutes left: click it to eat, drink or apply one from your bags.
 best buff food you carry and are high enough level for, and Brilliant Mana Oil goes on your
 main hand. A grey icon with "0" means you have none. An orange icon with "3/5" is a potion
 you carry fewer of than you want; clicking it does nothing. Hover an icon for its name and
-how many you carry. The Consumables page under HealWall in the settings ticks each one for
+how many you carry. The Consumables page in HealWall's settings ticks each one for
 Solo, Group and Raid, for this character. By default you're reminded of food everywhere, mana
 potions in groups and raids, and the pricier elixirs, rum and mana oil only in raids.
 

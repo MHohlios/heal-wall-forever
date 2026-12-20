@@ -120,7 +120,7 @@ end
 -- Called once at login, before the bars are built. Learning a spell or rank fires
 -- SPELLS_CHANGED; SPELL_TEXT_UPDATE brings rank text that wasn't loaded yet. Switching
 -- spec fires ACTIVE_TALENT_GROUP_CHANGED, and spending talent points PLAYER_TALENT_UPDATE.
--- The settings panel's popups name a spec, so they close when it changes.
+-- The settings window's popups name a spec, so they close when it changes.
 function ns.SetUpClicks()
   ns.MigrateBindings(HealWallCharDB)
   LoadBindings()
@@ -133,6 +133,6 @@ function ns.SetUpClicks()
     local previousGroup = specGroup
     LoadBindings()
     if specGroup ~= previousGroup then ns.HideBindingsPopups() end
-    ns.RefreshBindingsScreen()
+    ns.RefreshSettings("Clicks")
   end)
 end

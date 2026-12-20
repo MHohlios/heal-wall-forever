@@ -48,7 +48,7 @@ end)
 describe("logging in", function()
   local fire
 
-  -- A first login: builds the display, settings panel and bindings screen. With a raid
+  -- A first login: builds the display and the settings window, Clicks page included. With a raid
   -- group, I log in to a raid in that group.
   local function LogIn(class, raidGroup)
     local _
@@ -720,26 +720,136 @@ describe("logging in", function()
     assert.equal("target", _G.HealWallCharDB.bindingsBySpec[1]["alt-3"].action)
   end)
 
-  describe("the settings panel", function()
+  describe("the settings window", function()
     local HOLY, DISCIPLINE = { 20, 31, 0 }, { 31, 20, 0 }
     local perSpec, markers
 
-    -- Logs in as a Holy Priest with Discipline as the other spec, and opens the panel
+    local function Window() return _G.HealWallSettings end
+
+    -- Logs in as a Holy Priest with Discipline as the other spec, and opens the Clicks page
     local function OpenPanel()
       LogIn()
       addon.points = { HOLY, DISCIPLINE }
+      local page = addon.OpenSettingsPage("Clicks")
+      perSpec = addon.FramesOn(page, "CheckButton")[1]
+      -- The spec marks, a switch on the Specs card
       markers = {}
-      for _, frame in ipairs(addon.frames) do
-        -- The last one made, the Buffs and Consumables pages' aside
-        local parent = frame.parent
-        if rawget(frame, "template") == "UICheckButtonTemplate" and parent ~= addon.subpages.Buffs
-          and parent ~= addon.subpages.Consumables then
-          perSpec = frame
-        end
-        if rawget(frame, "fill") and rawget(frame, "line") then markers[#markers + 1] = frame end
+      for _, button in ipairs(addon.FramesOn(page, "Button")) do
+        if button.parent.parent == perSpec.parent then markers[#markers + 1] = button end
       end
-      _G.HealWall.RefreshBindingsScreen()   -- as opening the settings panel does
     end
+
+    -- The page's buttons by their text, such as a switch's choices
+    local function ButtonsOn(page)
+      local buttons = {}
+      for _, button in ipairs(addon.FramesOn(page, "Button")) do buttons[rawget(button, "text") or ""] = button end
+      return buttons
+    end
+
+    local function Click(button) button.scripts.OnClick(button) end
+
+    local function Shows(text)
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "text") == text then return true end
+      end
+      return false
+    end
+
+    it("opens on the Frame page, closes with Escape, and changes page from the list", function()
+      LogIn()
+      assert.is_false(Window():IsShown())
+      assert.same({ "HealWallSettings" }, _G.UISpecialFrames)
+
+      _G.SlashCmdList.HEALWALL("")
+      assert.is_true(Window():IsShown())
+      assert.is_true(Window().pages.Frame:IsShown())
+      for _, name in ipairs({ "Clicks", "Buffs", "Consumables" }) do
+        assert.is_false(Window().pages[name]:IsShown(), name)
+      end
+      assert.is_true(Window().rail.Frame.marker:IsShown())
+
+      Click(Window().rail.Buffs)
+      assert.is_true(Window().pages.Buffs:IsShown())
+      assert.is_false(Window().pages.Frame:IsShown())
+      assert.is_true(Window().rail.Buffs.marker:IsShown())
+      assert.is_false(Window().rail.Frame.marker:IsShown())
+
+      _G.SlashCmdList.HEALWALL("")   -- a second time closes it
+      assert.is_false(Window():IsShown())
+      _G.SlashCmdList.HEALWALL("")
+      assert.is_true(Window().pages.Frame:IsShown())
+    end)
+
+    it("names the character and the spec in use, following spec changes", function()
+      OpenPanel()
+      assert.is_true(Shows("Fikus · Holy"))
+      SwitchSpec(2)
+      assert.is_true(Shows("Fikus · Discipline"))
+    end)
+
+    it("says in the footer whether changes apply now or once combat ends", function()
+      LogIn()
+      addon.OpenSettingsPage("Frame")
+      assert.is_true(Shows("Out of combat · changes apply now"))
+      fire("PLAYER_REGEN_DISABLED")
+      assert.is_true(Shows("In combat · changes apply when combat ends"))
+      fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(Shows("Out of combat · changes apply now"))
+    end)
+
+    it("keeps the place it's dragged to for every character, after a reload too", function()
+      LogIn()
+      local window = Window()
+      assert.same({ "CENTER" }, window.anchor)
+      local header
+      for _, frame in ipairs(addon.frames) do
+        if frame.parent == window and rawget(frame, "scripts").OnDragStart then header = frame end
+      end
+      header.scripts.OnDragStart(header)
+      assert.is_true(window.moving)
+      window.left, window.top = 300, 700
+      header.scripts.OnDragStop(header)
+      assert.is_false(window.moving)
+      assert.same({ 300, 700 }, { _G.HealWallDB.settingsLeft, _G.HealWallDB.settingsTop })
+
+      local saved = _G.HealWallDB
+      local _
+      _, fire = addon.Load()
+      _G.HealWallDB = saved
+      fire("ADDON_LOADED", addon.ADDON)
+      fire("PLAYER_LOGIN")
+      assert.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 300, 700 }, Window().anchor)
+    end)
+
+    it("opens from the button on its page in the game's AddOns options, closing the options", function()
+      LogIn()
+      local open
+      for _, frame in ipairs(addon.frames) do
+        if frame.parent == addon.panel and rawget(frame, "text") == "Open HealWall settings" then open = frame end
+      end
+      _G.SettingsPanel:Show()
+      Click(open)
+      assert.is_false(_G.SettingsPanel:IsShown())
+      assert.is_true(Window():IsShown())
+      assert.is_true(Window().pages.Frame:IsShown())
+
+      Click(open)   -- opens, never closes
+      assert.is_true(Window():IsShown())
+    end)
+
+    it("keeps a scale change made in combat through spell, spec and lock changes until combat ends", function()
+      LogIn()
+      local scale = addon.FramesOn(addon.OpenSettingsPage("Frame"), "Slider")[1]
+      addon.inCombat = true
+      scale:SetValue(1.5)
+      fire("SPELLS_CHANGED")
+      fire("SPELL_TEXT_UPDATE")
+      _G.HealWallMinimapButton.scripts.OnClick(_G.HealWallMinimapButton, "RightButton")
+      assert.equal(1.5, scale.value)
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      assert.equal(1.5, _G.HealWallDB.scale)
+    end)
 
     -- The game flips a checkbox before its OnClick
     local function ClickPerSpec()
@@ -753,13 +863,6 @@ describe("logging in", function()
       addon.popups[popup] = nil
     end
 
-    local function Shows(text)
-      for _, frame in ipairs(addon.frames) do
-        if rawget(frame, "text") == text then return true end
-      end
-      return false
-    end
-
     local function ClickReset()
       for _, frame in ipairs(addon.frames) do
         local text = rawget(frame, "text")
@@ -767,50 +870,52 @@ describe("logging in", function()
       end
     end
 
-    it("heads each section with whose settings it changes", function()
+    it("heads each card with whose settings it changes", function()
       OpenPanel()
-      for _, text in ipairs({ "Frame", "Shared by all your characters", "Clicks", "Only for Fikus" }) do
+      local cards = 0
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "chip") then cards = cards + 1 end
+      end
+      assert.equal(8, cards)
+      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "OUT OF COMBAT",
+        "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
         assert.is_true(Shows(text), text)
       end
     end)
 
-    it("chooses the raid groups' side, right of my group until changed", function()
-      OpenPanel()
-      assert.is_true(Shows("Raid groups:"))
-      local radios = {}
-      for _, frame in ipairs(addon.frames) do
-        if rawget(frame, "template") == "UIRadioButtonTemplate" then radios[#radios + 1] = frame end
-      end
-      local right, left = radios[1], radios[2]
-      addon.panel.scripts.OnShow(addon.panel)
-      assert.same({ true, false }, { right:GetChecked(), left:GetChecked() })
+    it("chooses the raid groups' side with a switch, right of my group until changed", function()
+      LogIn()
+      local page = addon.OpenSettingsPage("Frame")
+      assert.is_true(Shows("Raid groups"))
+      local buttons = ButtonsOn(page)
+      local left, right = buttons.Left, buttons.Right
+      assert.same({ false, true }, { left.fill:IsShown(), right.fill:IsShown() })
 
-      left.scripts.OnClick(left)
+      Click(left)
       assert.equal("left", _G.HealWallDB.raidSide)
-      assert.same({ false, true }, { right:GetChecked(), left:GetChecked() })
+      assert.same({ true, false }, { left.fill:IsShown(), right.fill:IsShown() })
       assert.equal(-74, _G.HealWallCompact1.anchor[4])
     end)
 
     it("shows no specs while clicks are shared", function()
       OpenPanel()
-      assert.is_true(perSpec:IsShown())
+      assert.is_true(perSpec.parent:IsShown())
       assert.is_false(perSpec:GetChecked())
       assert.is_true(Shows("These clicks work in both of your specs."))
       assert.is_true(Shows("Reset to starter set"))
       assert.equal(2, #markers)
-      for _, marker in ipairs(markers) do assert.is_false(marker:IsShown()) end
+      assert.is_false(markers[1].parent:IsShown())
     end)
 
     it("says nothing about specs to a character with one, until it gets its second", function()
       OpenPanel()
       addon.specCount = 1
-      _G.HealWall.RefreshBindingsScreen()
-      assert.is_false(perSpec:IsShown())
-      assert.is_false(Shows("These clicks work in both of your specs."))
+      fire("PLAYER_TALENT_UPDATE")
+      assert.is_false(perSpec.parent:IsShown())
 
       addon.specCount = 2
       fire("PLAYER_TALENT_UPDATE")
-      assert.is_true(perSpec:IsShown())
+      assert.is_true(perSpec.parent:IsShown())
       assert.is_true(Shows("These clicks work in both of your specs."))
     end)
 
@@ -818,24 +923,24 @@ describe("logging in", function()
       OpenPanel()
       ClickPerSpec()
       assert.is_true(perSpec:GetChecked())
-      for _, marker in ipairs(markers) do
-        assert.is_true(marker:IsShown())
-        assert.is_nil(marker.scripts.OnMouseDown)
-      end
-      assert.equal("Holy  |cff5fdc5fin use|r", markers[1].label.text)
-      assert.equal("Discipline", markers[2].label.text)
+      assert.is_true(markers[1].parent:IsShown())
+      for _, marker in ipairs(markers) do assert.is_nil(marker.scripts.OnClick) end
+      assert.equal("Holy · in use", markers[1].text)
+      assert.equal("Discipline", markers[2].text)
+      assert.same({ true, false }, { markers[1].fill:IsShown(), markers[2].fill:IsShown() })
       assert.is_true(Shows("These clicks are only for Holy. Switch to Discipline to change its clicks."))
       assert.is_true(Shows("Reset Holy to starter set"))
 
       SwitchSpec(2)
-      assert.equal("Holy", markers[1].label.text)
-      assert.equal("Discipline  |cff5fdc5fin use|r", markers[2].label.text)
+      assert.equal("Holy", markers[1].text)
+      assert.equal("Discipline · in use", markers[2].text)
+      assert.same({ false, true }, { markers[1].fill:IsShown(), markers[2].fill:IsShown() })
       assert.is_true(Shows("These clicks are only for Discipline. Switch to Holy to change its clicks."))
       assert.is_true(Shows("Reset Discipline to starter set"))
 
       addon.points[2] = HOLY
       fire("PLAYER_TALENT_UPDATE")
-      assert.equal("Holy (spec 1)", markers[1].label.text)
+      assert.equal("Holy (spec 1)", markers[1].text)
       assert.is_true(Shows("These clicks are only for Holy (spec 2). Switch to Holy (spec 1) to change its clicks."))
     end)
 
@@ -1016,13 +1121,15 @@ describe("logging in", function()
     LogIn()
     local button = _G.HealWallMinimapButton
     button.scripts.OnClick(button, "RightButton")
-    assert.is_nil(addon.openedCategory)
+    assert.is_false(_G.HealWallSettings:IsShown())
     button.scripts.OnClick(button, "LeftButton")
-    assert.equal("HealWall", addon.openedCategory)
+    assert.is_true(_G.HealWallSettings:IsShown())
+    assert.is_true(_G.HealWallSettings.pages.Frame:IsShown())
 
-    addon.openedCategory = nil
+    button.scripts.OnClick(button, "LeftButton")
+    assert.is_false(_G.HealWallSettings:IsShown())
     _G.SlashCmdList.HEALWALL("")
-    assert.equal("HealWall", addon.openedCategory)
+    assert.is_true(_G.HealWallSettings:IsShown())
   end)
 
   it("saves the angle the minimap button is dragged to", function()

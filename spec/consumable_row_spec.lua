@@ -186,22 +186,18 @@ describe("the consumables row", function()
 
   describe("the Consumables page", function()
     -- The page's checkboxes by consumable name, each a solo, group and raid box in turn, as
-    -- the game shows the page
+    -- opening the page shows them
     local function Boxes()
-      local page = addon.subpages.Consumables
-      page.scripts.OnShow(page)
+      local page = addon.OpenSettingsPage("Consumables")
       local names = {}
       for _, list in ipairs({ _G.HealWall.BUFF_CONSUMABLES, _G.HealWall.CARRIED_CONSUMABLES }) do
         for _, consumable in ipairs(list) do names[#names + 1] = consumable.name end
       end
-      local boxes, count = {}, 0
-      for _, frame in ipairs(addon.frames) do
-        if frame.parent == page and rawget(frame, "template") == "UICheckButtonTemplate" then
-          count = count + 1
-          local name = names[math.ceil(count / 3)]
-          boxes[name] = boxes[name] or {}
-          table.insert(boxes[name], frame)
-        end
+      local boxes = {}
+      for count, check in ipairs(addon.FramesOn(page, "CheckButton")) do
+        local name = names[math.ceil(count / 3)]
+        boxes[name] = boxes[name] or {}
+        table.insert(boxes[name], check)
       end
       return boxes
     end
