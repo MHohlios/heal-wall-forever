@@ -229,6 +229,7 @@ describe("missing buffs", function()
     Seat(Bar(1, "Compact1"), "raid1")
     NextFrame()
     assert.equal("Fortitude, on you", (Shown()))
+    assert.equal("player", Button().Tiles[1]:GetAttribute("unit"))   -- Fortitude's tile too
     Buff("player", FORTITUDE)
     Wait(0.5)
     assert.equal("Fortitude, on Yolo", (Shown()))
