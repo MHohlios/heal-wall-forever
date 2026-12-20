@@ -112,8 +112,45 @@ local function ShowBuffChecks(card, checks, buffs, isChecked)
   card:SetHeight(-UI.CARD_CONTENT_TOP + math.ceil(#buffs / 2) * BUFF_ROW_HEIGHT + 6)
 end
 
--- The Buffs page: the button's size, shared by every character, then a checkbox for each buff
--- the character knows, and again for each battle buff, kept up in combat too
+local PRAYER_WHEN_TEXT = { never = "Never", three = "3+ need it", four = "4+", everyone = "Everyone" }
+
+local function HasPrayers(buffs)
+  for _, buff in ipairs(buffs) do
+    if buff.prayerRanks then return true end
+  end
+  return false
+end
+
+-- When to cast a Prayer instead of single buffs, with the candles it takes. Returns the card
+-- and a function that shows its saved choice, or nothing for a class without Prayers.
+local function CreateGroupBuffsCard(page, above, buffs)
+  if not HasPrayers(buffs) then return end
+  local card = UI.Card(page, "Group buffs", true)
+  UI.Stack(card, above)
+  card:SetHeight(CardHeight(2))
+  local options = {}
+  for index, when in ipairs(ns.PRAYER_WHEN) do options[index] = { when, PRAYER_WHEN_TEXT[when] } end
+  local prayerWhen = UI.Segmented(card, options, 74, ns.SetPrayerWhen)
+  AddRow(card, 1, "Use a Prayer when", prayerWhen)
+  local candles = UI.Text(card, 11, C.faint)
+  candles:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, RowY(2))
+
+  return card, function()
+    prayerWhen.ShowChosen(HealWallCharDB.prayerWhen)
+    local used = ns.PrayerCandles()
+    local first, second = used[1], used[2]
+    if second then
+      candles:SetFormattedText("Prayers use %s and %s Candles. You have %d and %d.", first.kind, second.kind,
+        C_Item.GetItemCount(first.itemID), C_Item.GetItemCount(second.itemID))
+    else
+      candles:SetFormattedText("Prayers use a %s. You have %d.", first.name, C_Item.GetItemCount(first.itemID))
+    end
+  end
+end
+
+-- The Buffs page: the button's size, shared by every character, when to cast Prayers, then
+-- a checkbox for each buff the character knows, and again for each battle buff, kept up in
+-- combat too
 local function CreateBuffsPage(page, buffs)
   local button = UI.Card(page, "Button", false)
   UI.Stack(button)
@@ -121,8 +158,9 @@ local function CreateBuffsPage(page, buffs)
   local size = UI.Segmented(button, { { "large", "Large" }, { "small", "Small" } }, 60, ns.SetBuffButtonSize)
   AddRow(button, 1, "Buff button size", size, "Small is an icon only")
 
+  local groupBuffs, showGroupBuffs = CreateGroupBuffsCard(page, button, buffs)
   local outOfCombat = UI.Card(page, "Out of combat", true)
-  UI.Stack(outOfCombat, button)
+  UI.Stack(outOfCombat, groupBuffs or button)
   local inCombat = UI.Card(page, "In combat too", true)   -- hidden while the character knows no battle buff
   UI.Stack(inCombat, outOfCombat)
 
@@ -139,6 +177,7 @@ local function CreateBuffsPage(page, buffs)
 
   return function()
     size.ShowChosen(HealWallDB.buffButtonSize)
+    if showGroupBuffs then showGroupBuffs() end
     local known = ns.KnownBuffs()
     ShowBuffChecks(outOfCombat, checks, known, ns.IsBuffWatched)
     local battleBuffs = ns.BattleBuffs(known)

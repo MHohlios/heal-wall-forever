@@ -334,9 +334,11 @@ function M.Load()
   _G.Minimap = NewFrame(frames)
   _G.Minimap.width = 198
   _G.GameTooltip = NewFrame(frames)
-  -- The lines added since the tooltip's owner was last set
-  function _G.GameTooltip:SetOwner() self.lines = {} end
+  -- The lines added since the tooltip's owner was last set. Hiding it drops its owner.
+  function _G.GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
   function _G.GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+  function _G.GameTooltip:IsOwned(frame) return rawget(self, "owner") == frame end
+  function _G.GameTooltip:Hide() self.owner, self.hidden = nil, true end
   _G.Enum = {
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
@@ -367,7 +369,21 @@ function M.Load()
     GetSpellTexture = function(spellID) return "icon" .. spellID end,
     IsSpellInRange = function(_, unit) return not M.outOfRange[unit] end,
     GetSpellCooldown = function() return { isActive = M.onCooldown } end,
+    GetSpellPowerCost = function(spellID)
+      local mana = M.manaCosts[spellID]
+      return mana and { { type = 0, cost = mana } } or {}
+    end,
   }
+  M.manaCosts = {}   -- spell ID to mana cost; a spell without one costs nothing
+  M.tooLittleMana = {}   -- the spell IDs I lack the mana for
+  _G.C_Spell.IsSpellUsable = function(spellID)
+    local tooLittle = M.tooLittleMana[spellID] or false
+    return not tooLittle, tooLittle
+  end
+  _G.BreakUpLargeNumbers = function(number)
+    local text = tostring(number)
+    return (text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+  end
   M.outOfRange = {}   -- the units no spell reaches
   M.onCooldown = false
   BuffStubs()

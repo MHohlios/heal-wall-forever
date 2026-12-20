@@ -136,7 +136,7 @@ describe("binding storage", function()
   end
 
   it("shares the starter set on a character's first load", function()
-    assert.same({ version = 1, clicksPerSpec = false, bindings = ns.StarterBindings(book) },
+    assert.same({ version = 1, prayerWhen = "three", clicksPerSpec = false, bindings = ns.StarterBindings(book) },
       LogIn(ns.ApplyDefaults(nil, ns.CHARACTER_DEFAULTS)))
   end)
 

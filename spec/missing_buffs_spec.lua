@@ -229,6 +229,7 @@ describe("missing buffs", function()
     Seat(Bar(1, "Compact1"), "raid1")
     NextFrame()
     assert.equal("Fortitude, on you", (Shown()))
+    assert.equal("player", Button().Tiles[1]:GetAttribute("unit"))   -- Fortitude's tile too
     Buff("player", FORTITUDE)
     Wait(0.5)
     assert.equal("Fortitude, on Yolo", (Shown()))
@@ -380,6 +381,272 @@ describe("missing buffs", function()
       _G.issecretvalue = function(value) return value == FORTITUDE end
       CastEvent("UNIT_SPELLCAST_FAILED", FORTITUDE)
       assert.equal("Fortitude, on Yolo", (Shown()))
+    end)
+  end)
+
+  describe("a tile", function()
+    -- The shown tile for a buff, by the spell its icon shows
+    local function Tile(spellID)
+      for _, tile in ipairs(Button().Tiles) do
+        if tile:IsShown() and tile.Icon.texture == "icon" .. spellID then return tile end
+      end
+    end
+
+    local function Casts(spellID)
+      local tile = Tile(spellID)
+      return tile:GetAttribute("unit"), tile:GetAttribute("spell")
+    end
+
+    local function Hover(spellID)
+      local tile = Tile(spellID)
+      tile.scripts.OnEnter(tile)
+      return GameTooltip.lines
+    end
+
+    before_each(function()
+      Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      Wait(0.5)
+    end)
+
+    it("casts its own buff on the first who misses it, on release whatever the key-down setting", function()
+      assert.equal("Fortitude, on Yolo", (Shown()))
+      assert.same({ "party2", SPIRIT }, { Casts(SPIRIT) })
+      assert.same({ "party1", SHADOW }, { Casts(SHADOW) })
+      local tile = Tile(SPIRIT)
+      assert.same({ "AnyUp" }, tile.clicks)
+      assert.is_false(tile:GetAttribute("useOnKeyDown"))
+      assert.equal("spell", tile:GetAttribute("type"))
+    end)
+
+    it("casts on me first, then puts someone whose cast from a tile failed behind the others", function()
+      addon.auras.player = nil
+      AurasChanged(Bar(1))
+      Wait(0.5)
+      assert.same({ "player", FORTITUDE }, { Casts(FORTITUDE) })
+
+      Buff("player", FORTITUDE)
+      Wait(0.5)
+      assert.same({ "party1", FORTITUDE }, { Casts(FORTITUDE) })
+      local tile = Tile(FORTITUDE)
+      tile.scripts.PreClick(tile, "LeftButton", false)
+      fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", FORTITUDE)
+      NextFrame()
+      assert.same({ "party2", FORTITUDE }, { Casts(FORTITUDE) })
+      assert.equal("Fortitude, on Mossy", (Shown()))   -- the button waits on Yolo too
+    end)
+
+    it("fades and casts nothing with nobody in range, saying who is too far", function()
+      addon.outOfRange.party2 = true
+      Wait(0.5)
+      assert.same({ "party2" }, { Casts(SPIRIT) })
+      assert.is_true(Tile(SPIRIT).Icon.desaturated)
+      assert.same({ "Divine Spirit: Mossy is too far", "Nothing to cast in range" }, Hover(SPIRIT))
+      assert.same({ "[icon1244×2]", "icon14752×1", "icon976×2" }, Tiles())   -- Fortitude still gold
+    end)
+
+    it("names whom it casts on in its tooltip, following them while hovered", function()
+      assert.same({ "Divine Spirit on Mossy", "Click: cast it now" }, Hover(SPIRIT))
+      addon.auras.player = nil
+      AurasChanged(Bar(1))
+      Wait(0.5)
+      assert.same({ "Divine Spirit on you", "Click: cast it now" }, GameTooltip.lines)
+    end)
+
+    it("is never armed in combat or while auras are secret", function()
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      addon.outOfRange.party2 = true
+      Wait(0.5)   -- an error here means a blocked action
+      assert.same({ "party2", SPIRIT }, { Casts(SPIRIT) })
+
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      Wait(0.5)
+      assert.is_false(Button():IsShown())   -- and the tiles on it
+      assert.same({ "party2", SPIRIT }, { Casts(SPIRIT) })
+
+      addon.secretAuras = false
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+      NextFrame()
+      assert.same({ "party2" }, { Casts(SPIRIT) })
+    end)
+  end)
+
+  describe("Prayers", function()
+    local PRAYER, SACRED = 21564, 17029
+
+    local function FortitudeTile()
+      for _, tile in ipairs(Button().Tiles) do
+        if tile:IsShown() and tile.Icon.texture == "icon" .. FORTITUDE then return tile end
+      end
+    end
+
+    local function HasBadge() return FortitudeTile().Badge:IsShown() end
+
+    local function Hover()
+      local tile = FortitudeTile()
+      tile.scripts.OnEnter(tile)
+      return GameTooltip.lines
+    end
+
+    local function BagsChanged()
+      fire("BAG_UPDATE_DELAYED")
+      NextFrame()
+    end
+
+    -- Me, buffed already, and three in my party missing Fortitude alone
+    before_each(function()
+      LogIn("PRIEST", {
+        { "Power Word: Fortitude", "Rank 2", FORTITUDE }, { "Prayer of Fortitude", "Rank 2", PRAYER },
+        { "Divine Spirit", "Rank 1", SPIRIT },
+      })
+      addon.bags[SACRED] = 14
+      addon.manaCosts[FORTITUDE], addon.manaCosts[PRAYER] = 1695, 3400
+      Seat(Bar(1), "player")
+      Buff("player", FORTITUDE, SPIRIT)
+      for index, name in ipairs({ "Yolo", "Brak", "Tosh" }) do
+        units["party" .. index] = { name = name, class = "WARRIOR" }
+        Seat(Bar(index + 1), "party" .. index)
+        Buff("party" .. index, SPIRIT)
+      end
+      NextFrame()
+    end)
+
+    it("casts the Prayer on me once 3 need it, with a G on its tile", function()
+      assert.same({ "Prayer of Fortitude, 3 need it", PRAYER, "player" }, { Shown() })
+      assert.same({ "player", PRAYER }, { FortitudeTile():GetAttribute("unit"), FortitudeTile():GetAttribute("spell") })
+      assert.is_true(HasBadge())
+      assert.same({ "Prayer of Fortitude on everyone near you", "3 need it · saves 1,685 mana",
+        "Uses 1 Sacred Candle (14 left)" }, Hover())
+    end)
+
+    it("leaves the mana saved out while the game gives no costs", function()
+      addon.manaCosts = {}
+      assert.equal("3 need it", Hover()[2])
+    end)
+
+    it("casts single Fortitude for 2", function()
+      Buff("party3", FORTITUDE)
+      AurasChanged(Bar(4))
+      NextFrame()
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.is_false(HasBadge())
+    end)
+
+    it("casts single Fortitude without the Prayer, or without its candle, saying why", function()
+      addon.bags[SACRED] = 0
+      BagsChanged()
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.is_false(HasBadge())
+      assert.same({ "Power Word: Fortitude on Yolo", "No Sacred Candles: one at a time", "Click: cast it now" },
+        Hover())
+
+      addon.outOfRange.party1, addon.outOfRange.party2, addon.outOfRange.party3 = true, true, true
+      Wait(0.5)
+      assert.same({ "Power Word: Fortitude: Yolo is too far", "No Sacred Candles: one at a time",
+        "Nothing to cast in range" }, Hover())
+      addon.outOfRange = {}
+
+      addon.bags[SACRED] = 1
+      BagsChanged()
+      assert.equal(PRAYER, (select(2, Shown())))
+
+      table.remove(addon.spells, 2)   -- unlearned, as on a respec
+      fire("SPELLS_CHANGED")
+      NextFrame()
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.same({ "Power Word: Fortitude on Yolo", "Click: cast it now" }, Hover())
+    end)
+
+    it("shows only the count on a Small button", function()
+      _G.HealWall.SetBuffButtonSize("small")
+      NextFrame()
+      assert.same({ "Prayer of Fortitude, ×3", PRAYER, "player" }, { Shown() })
+    end)
+
+    it("puts the G over the icon's corner, clear of the count", function()
+      local tile = FortitudeTile()
+      assert.same({ "BOTTOMRIGHT", tile.Icon, 1, -1 }, tile.Badge.anchor)
+      assert.same({ "LEFT", tile.Icon, "RIGHT", 1, 0 }, tile.Count.anchor)
+    end)
+
+    it("casts single Fortitude while I lack the mana for the Prayer, saying why", function()
+      addon.tooLittleMana[PRAYER] = true
+      Wait(0.5)
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.is_false(HasBadge())
+      assert.same({ "Power Word: Fortitude on Yolo", "Not enough mana for the Prayer: one at a time",
+        "Click: cast it now" }, Hover())
+
+      addon.tooLittleMana = {}
+      Wait(0.5)
+      assert.equal(PRAYER, (select(2, Shown())))
+    end)
+
+    it("casts single Fortitude for a few seconds after the Prayer fails, blaming nobody", function()
+      local tile = FortitudeTile()
+      tile.scripts.PreClick(tile, "LeftButton", false)
+      fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", PRAYER)
+      NextFrame()
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.equal("The Prayer just failed: one at a time", Hover()[2])
+
+      Wait(5)
+      assert.same({ "Prayer of Fortitude, 3 need it", PRAYER, "player" }, { Shown() })
+    end)
+
+    it("names both candles when the known Prayers use both", function()
+      addon.spells[2] = { "Prayer of Fortitude", "Rank 1", 21562 }
+      addon.spells[#addon.spells + 1] = { "Prayer of Spirit", "Rank 1", 27681 }
+      addon.bags[17028] = 3
+      fire("SPELLS_CHANGED")
+      addon.OpenSettingsPage("Buffs")
+      local texts = {}
+      for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
+      assert.is_true(texts["Prayers use Holy and Sacred Candles. You have 3 and 14."])
+    end)
+
+    it("counts the whole raid the client sees, beyond the single buff's range too", function()
+      addon.outOfRange.party1, addon.outOfRange.party2, addon.outOfRange.party3 = true, true, true
+      units.raid1 = { name = "Tanky", class = "WARRIOR" }
+      Seat(Bar(1, "Compact1"), "raid1")   -- another group
+      Wait(0.5)
+      assert.same({ "Prayer of Fortitude, 4 need it", PRAYER, "player" }, { Shown() })
+
+      units.party2.unseen, units.party3.unseen = true, true
+      for index = 3, 4 do AurasChanged(Bar(index)) end
+      NextFrame()
+      assert.same({ "Fortitude, on Tanky", FORTITUDE, "raid1" }, { Shown() })
+    end)
+
+    it("casts single buffs once set to Never, saved for this character", function()
+      local page = addon.OpenSettingsPage("Buffs")
+      local segments = {}
+      for _, frame in ipairs(addon.FramesOn(page, "Button")) do segments[frame.text] = frame end
+      assert.is_true(segments["3+ need it"].fill:IsShown())
+      local texts = {}
+      for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
+      assert.is_true(texts["Prayers use a Sacred Candle. You have 14."])
+
+      segments.Never.scripts.OnClick(segments.Never)
+      NextFrame()
+      assert.equal("never", _G.HealWallCharDB.prayerWhen)
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+    end)
+
+    it("arms nothing in combat, choosing again once it ends", function()
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      addon.bags[SACRED] = 0
+      BagsChanged()   -- an error here means a blocked action
+      Wait(0.5)
+      assert.equal(PRAYER, Button():GetAttribute("spell"))
+
+      addon.inCombat, addon.secretAuras = false, false
+      fire("PLAYER_REGEN_ENABLED")
+      NextFrame()
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
     end)
   end)
 
@@ -538,13 +805,13 @@ describe("missing buffs", function()
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
-      -- The "In combat too" card, the page's third, and the note under the page
+      -- The "In combat too" card, the page's fourth, and the note under the page
       local page = _G.HealWallSettings.pages.Buffs
       local cards = {}
       for _, frame in ipairs(addon.FramesOn(page, "Frame")) do
         if frame.chip then cards[#cards + 1] = frame end
       end
-      local heading = cards[3]
+      local heading = cards[4]
       local note
       for _, frame in ipairs(addon.frames) do
         if (rawget(frame, "text") or ""):find("^Untick") then note = frame end

@@ -23,7 +23,7 @@ describe("loading the addon", function()
         raidSide = "right", buffButtonSize = "large",
       },
       _G.HealWallDB)
-    assert.same({ version = 1 }, _G.HealWallCharDB)
+    assert.same({ version = 1, prayerWhen = "three" }, _G.HealWallCharDB)   -- Prayers from 3 who need one
   end)
 
   it("keeps values already saved from an earlier session", function()
@@ -41,7 +41,7 @@ describe("loading the addon", function()
         raidSide = "right", buffButtonSize = "large",
       },
       _G.HealWallDB)
-    assert.same({ version = 1, bindings = { "Flash Heal" } }, _G.HealWallCharDB)
+    assert.same({ version = 1, prayerWhen = "three", bindings = { "Flash Heal" } }, _G.HealWallCharDB)
   end)
 end)
 
@@ -648,7 +648,8 @@ describe("logging in", function()
     fire("PLAYER_LOGIN")
 
     assert.same({
-      version = 1, clicksPerSpec = false, bindings = { ["alt-3"] = { action = "spell", spell = "Renew" } },
+      version = 1, prayerWhen = "three", clicksPerSpec = false,
+      bindings = { ["alt-3"] = { action = "spell", spell = "Renew" } },
     }, _G.HealWallCharDB)
     assert.equal(139, FirstBar():GetAttribute("alt-spell3"))
     assert.is_nil(FirstBar():GetAttribute("type1"))
@@ -876,8 +877,8 @@ describe("logging in", function()
       for _, frame in ipairs(addon.frames) do
         if rawget(frame, "chip") then cards = cards + 1 end
       end
-      assert.equal(8, cards)
-      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "OUT OF COMBAT",
+      assert.equal(9, cards)
+      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "GROUP BUFFS", "OUT OF COMBAT",
         "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
         assert.is_true(Shows(text), text)
       end
