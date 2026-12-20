@@ -25,7 +25,7 @@ read_globals = {
   "StaticPopup_Show", "StaticPopup_Hide", "GetNumSpecGroups", "YES", "NO",
   "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown", "SetCursor",
   "Minimap", "GameTooltip", "GetCursorPosition", "CreateColor", "IsInGroup", "C_Item", "UnitLevel",
-  "UISpecialFrames", "HideUIPanel", "SettingsPanel", "STANDARD_TEXT_FONT",
+  "UISpecialFrames", "HideUIPanel", "SettingsPanel", "STANDARD_TEXT_FONT", "BreakUpLargeNumbers",
 }
 
 files["spec/"] = { std = "+busted" }

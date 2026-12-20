@@ -369,7 +369,21 @@ function M.Load()
     GetSpellTexture = function(spellID) return "icon" .. spellID end,
     IsSpellInRange = function(_, unit) return not M.outOfRange[unit] end,
     GetSpellCooldown = function() return { isActive = M.onCooldown } end,
+    GetSpellPowerCost = function(spellID)
+      local mana = M.manaCosts[spellID]
+      return mana and { { type = 0, cost = mana } } or {}
+    end,
   }
+  M.manaCosts = {}   -- spell ID to mana cost; a spell without one costs nothing
+  M.tooLittleMana = {}   -- the spell IDs I lack the mana for
+  _G.C_Spell.IsSpellUsable = function(spellID)
+    local tooLittle = M.tooLittleMana[spellID] or false
+    return not tooLittle, tooLittle
+  end
+  _G.BreakUpLargeNumbers = function(number)
+    local text = tostring(number)
+    return (text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+  end
   M.outOfRange = {}   -- the units no spell reaches
   M.onCooldown = false
   BuffStubs()

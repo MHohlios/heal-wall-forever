@@ -47,6 +47,18 @@ rank counts, as do the group prayers, and a buff with under 2 minutes left count
 Click a tile to cast that buff alone on the next player missing it, in the same order, to skip
 one you can't afford right now. Its tooltip names whom it casts on; with nobody in range it
 fades, says who is too far and does nothing.
+
+When enough people need a buff, the button and its tile cast the Prayer instead: Prayer of
+Fortitude, Prayer of Spirit or Prayer of Shadow Protection, your highest known rank, on you. In
+WoW: Forever a Prayer buffs every party and raid member within 100 yards of you, whatever their
+group, so HealWall counts everyone it can see who misses the buff (only those with mana for
+Spirit). The button then reads "Prayer of Fortitude" with "4 need it" ("×4" when Small), the
+tile shows a gold G over its icon's corner, and its tooltip says how much mana the Prayer saves
+and how many candles you have left. A Prayer costs a candle: a Holy Candle for Prayer of
+Fortitude rank 1, a Sacred Candle for the rest. Without one, HealWall casts the single buff and
+the tooltip says "No Sacred Candles: one at a time". It does the same, saying why, while you lack
+the mana for the Prayer and for a few seconds after a Prayer fails. "Use a Prayer when" on the Buffs page chooses Never, 3+ need it (the
+default), 4+, or Everyone (everyone who can have it needs it, at least 3), for this character.
 To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
 The Buffs page in HealWall's settings turns off the buffs you don't want to keep up.
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
@@ -61,7 +73,8 @@ taking clicks. Untick Inner Fire under "In combat too" on the Buffs page to turn
 
 "Buff button size" at the top of the Buffs page makes both buttons Large, as wide as a bar and
 the default, or Small, a single icon with a short label beside it: whom it casts on out of
-combat, such as "Yolo" or "Yolo: too far", with the buff's name in its tooltip, and in combat
+combat, such as "Yolo" or "Yolo: too far", or "×4" when the next cast is a Prayer, with the
+buff's or Prayer's name in its tooltip, and in combat
 the time Inner Fire has left. A Small Inner Fire button glows red while Inner Fire is missing.
 The choice is shared by all your characters, and a change made in combat applies when it ends.
 
