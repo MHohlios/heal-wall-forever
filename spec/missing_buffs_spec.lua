@@ -565,6 +565,48 @@ describe("missing buffs", function()
       assert.same({ "Prayer of Fortitude, ×3", PRAYER, "player" }, { Shown() })
     end)
 
+    it("puts the G over the icon's corner, clear of the count", function()
+      local tile = FortitudeTile()
+      assert.same({ "BOTTOMRIGHT", tile.Icon, 1, -1 }, tile.Badge.anchor)
+      assert.same({ "LEFT", tile.Icon, "RIGHT", 1, 0 }, tile.Count.anchor)
+    end)
+
+    it("casts single Fortitude while I lack the mana for the Prayer, saying why", function()
+      addon.tooLittleMana[PRAYER] = true
+      Wait(0.5)
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.is_false(HasBadge())
+      assert.same({ "Power Word: Fortitude on Yolo", "Not enough mana for the Prayer: one at a time",
+        "Click: cast it now" }, Hover())
+
+      addon.tooLittleMana = {}
+      Wait(0.5)
+      assert.equal(PRAYER, (select(2, Shown())))
+    end)
+
+    it("casts single Fortitude for a few seconds after the Prayer fails, blaming nobody", function()
+      local tile = FortitudeTile()
+      tile.scripts.PreClick(tile, "LeftButton", false)
+      fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", PRAYER)
+      NextFrame()
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.equal("The Prayer just failed: one at a time", Hover()[2])
+
+      Wait(5)
+      assert.same({ "Prayer of Fortitude, 3 need it", PRAYER, "player" }, { Shown() })
+    end)
+
+    it("names both candles when the known Prayers use both", function()
+      addon.spells[2] = { "Prayer of Fortitude", "Rank 1", 21562 }
+      addon.spells[#addon.spells + 1] = { "Prayer of Spirit", "Rank 1", 27681 }
+      addon.bags[17028] = 3
+      fire("SPELLS_CHANGED")
+      addon.OpenSettingsPage("Buffs")
+      local texts = {}
+      for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
+      assert.is_true(texts["Prayers use Holy and Sacred Candles. You have 3 and 14."])
+    end)
+
     it("counts the whole raid the client sees, beyond the single buff's range too", function()
       addon.outOfRange.party1, addon.outOfRange.party2, addon.outOfRange.party3 = true, true, true
       units.raid1 = { name = "Tanky", class = "WARRIOR" }

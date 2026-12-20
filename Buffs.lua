@@ -6,8 +6,8 @@ local _, ns = ...
 ns.BUFF_RENEW_SECONDS = 120
 
 -- The reagents Prayers use
-ns.HOLY_CANDLE = { itemID = 17028, name = "Holy Candle" }
-ns.SACRED_CANDLE = { itemID = 17029, name = "Sacred Candle" }
+ns.HOLY_CANDLE = { itemID = 17028, name = "Holy Candle", kind = "Holy" }
+ns.SACRED_CANDLE = { itemID = 17029, name = "Sacred Candle", kind = "Sacred" }
 
 -- Each class's buffs, in casting order. ranks are the spells to cast, lowest first, and
 -- prayers the group versions' auras. An aura is matched by these IDs, not its name: the
@@ -19,18 +19,18 @@ ns.BUFFS = {
     {
       name = "Power Word: Fortitude", short = "Fortitude", who = "Everyone",
       ranks = { 1243, 1244, 1245, 2791, 10937, 10938 }, prayers = { 21562, 21564, 450086 },
-      prayer = "Prayer of Fortitude",
+      prayerName = "Prayer of Fortitude",
       prayerRanks = { { spellID = 21562, candle = ns.HOLY_CANDLE }, { spellID = 21564, candle = ns.SACRED_CANDLE } },
     },
     {
       name = "Divine Spirit", short = "Spirit", who = "Everyone with mana", onlyMana = true,
       ranks = { 14752, 14818, 14819, 27841 }, prayers = { 27681 },
-      prayer = "Prayer of Spirit", prayerRanks = { { spellID = 27681, candle = ns.SACRED_CANDLE } },
+      prayerName = "Prayer of Spirit", prayerRanks = { { spellID = 27681, candle = ns.SACRED_CANDLE } },
     },
     {
       name = "Shadow Protection", short = "Shadow Prot.", who = "Everyone",
       ranks = { 976, 10957, 10958 }, prayers = { 27683 },
-      prayer = "Prayer of Shadow Protection", prayerRanks = { { spellID = 27683, candle = ns.SACRED_CANDLE } },
+      prayerName = "Prayer of Shadow Protection", prayerRanks = { { spellID = 27683, candle = ns.SACRED_CANDLE } },
     },
     {
       name = "Inner Fire", short = "Inner Fire", who = "Only you", onlyMe = true,

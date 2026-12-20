@@ -18,7 +18,8 @@ local GLOW = 3             -- how wide a Small missing Inner Fire button's glow 
 local TILE_WIDTH = 31   -- four fit the button's width
 local TILE_HEIGHT = 17
 local TILE_ICON = 11
-local BADGE_WIDTH, BADGE_HEIGHT = 7, 9   -- the G on a tile whose next cast is a Prayer
+local BADGE_WIDTH, BADGE_HEIGHT = 6, 7   -- the G on a tile whose next cast is a Prayer
+local BADGE_OFFSET = 1   -- how far it sticks out past the icon's corner, inside the tile's border
 local GAP = 2
 local NAME_SIZE = 10
 local DETAIL_SIZE = 9
@@ -62,6 +63,7 @@ local castID = {}    -- each known buff's highest known rank
 -- The last click on the button or a tile: its unit, spell and time, and its cast's ID once sent
 local attempt
 local failedUntil = {}   -- when a unit's failed cast stops counting
+local prayerFailedUntil = {}   -- when a failed Prayer, by spell ID, may be cast again
 local recheck        -- the timer for the next check
 local nextPoll = 0   -- when to read again the bars that miss something
 local isShowing = false
@@ -91,13 +93,19 @@ function ns.KnownBuffs()
   return known
 end
 
--- The candle the character's first known Prayer uses, or a Sacred Candle before they know any
-function ns.PrayerCandle()
+-- The candles the character's known Prayers use, each once, or a Sacred Candle before they
+-- know any
+function ns.PrayerCandles()
+  local candles, seen = {}, {}
   for _, buff in ipairs(ns.ClassBuffs()) do
     local rank = ns.HighestKnownPrayer(buff, C_SpellBook.IsSpellKnown)
-    if rank then return rank.candle end
+    if rank and not seen[rank.candle] then
+      seen[rank.candle] = true
+      candles[#candles + 1] = rank.candle
+    end
   end
-  return ns.SACRED_CANDLE
+  if #candles == 0 then candles[1] = ns.SACRED_CANDLE end
+  return candles
 end
 
 local function ReadKnownBuffs()
@@ -243,13 +251,19 @@ local function AddFace(frame)
   frame.Detail:SetTextColor(unpack(DETAIL_COLOR))
 end
 
--- Remembers whom a click on this button or tile casts on, in case it fails. During the
--- global cooldown a cast fails whoever it's for, so no unit is kept to blame.
+-- Remembers whom a click on this button or tile casts on, in case it fails: a player, or for
+-- a Prayer the Prayer itself (prayerID), since it is cast on me for everyone. During the
+-- global cooldown a cast fails whatever it is, so nothing is kept to blame.
 local function RememberAttempt(clicked)
   if attempt and attempt.castGUID and GetTime() - attempt.time < FAILED_SECONDS then return end
   local spellID = clicked:GetAttribute("spell")
-  local onCooldown = spellID and C_Spell.GetSpellCooldown(spellID).isActive
-  attempt = { unit = not onCooldown and clicked:GetAttribute("unit") or nil, spellID = spellID, time = GetTime() }
+  local canBlame = not (spellID and C_Spell.GetSpellCooldown(spellID).isActive)
+  local isPrayer = clicked.cast and clicked.cast.isPrayer
+  attempt = {
+    unit = canBlame and not isPrayer and clicked:GetAttribute("unit") or nil,
+    prayerID = canBlame and isPrayer and spellID or nil,
+    spellID = spellID, time = GetTime(),
+  }
 end
 
 -- The press comes first, even on a grey button. If that cast, its attempt has been sent or
@@ -276,10 +290,9 @@ local function OnCastEvent(event, castGUID, spellID)
   elseif event == "UNIT_SPELLCAST_SENT" then
     if not attempt.castGUID then attempt.castGUID, attempt.time = castGUID, GetTime() end
   elseif not attempt.castGUID or castGUID == attempt.castGUID then
-    if attempt.unit then
-      local failed = event == "UNIT_SPELLCAST_FAILED"
-      failedUntil[attempt.unit] = failed and GetTime() + FAILED_SECONDS or nil
-    end
+    local blamedUntil = event == "UNIT_SPELLCAST_FAILED" and GetTime() + FAILED_SECONDS or nil
+    if attempt.unit then failedUntil[attempt.unit] = blamedUntil end
+    if attempt.prayerID then prayerFailedUntil[attempt.prayerID] = blamedUntil end
     attempt = nil
     updater:Show()
   end
@@ -294,16 +307,16 @@ end
 
 -- " · saves 3,380 mana": what the single buff would cost each who needs it, less the
 -- Prayer's cost. Empty while the game gives no costs.
-local function ManaSaved(buff, prayer)
-  local single, group = ManaCost(castID[buff]), ManaCost(prayer.rank.spellID)
+local function ManaSaved(buff, choice)
+  local single, group = ManaCost(castID[buff]), ManaCost(choice.rank.spellID)
   if not (single and group) then return "" end
-  return string.format(" · saves %s mana", BreakUpLargeNumbers(prayer.count * single - group))
+  return string.format(" · saves %s mana", BreakUpLargeNumbers(choice.count * single - group))
 end
 
-local function ShowPrayerTooltip(buff, prayer)
-  local candle = prayer.rank.candle
-  GameTooltip:AddLine(string.format("%s on everyone near you", buff.prayer))
-  GameTooltip:AddLine(string.format("%d need it%s", prayer.count, ManaSaved(buff, prayer)), unpack(NOTE_TEXT))
+local function ShowPrayerTooltip(buff, choice)
+  local candle = choice.rank.candle
+  GameTooltip:AddLine(string.format("%s on everyone near you", buff.prayerName))
+  GameTooltip:AddLine(string.format("%d need it%s", choice.count, ManaSaved(buff, choice)), unpack(NOTE_TEXT))
   GameTooltip:AddLine(string.format("Uses 1 %s (%d left)", candle.name, C_Item.GetItemCount(candle.itemID)),
     unpack(GOLD))
 end
@@ -314,12 +327,10 @@ local function ShowTileTooltip(tile)
   local target = cast.bar.isMe and "you" or UnitName(cast.bar.unit)
   GameTooltip:SetOwner(tile, "ANCHOR_BOTTOM")
   if cast.isPrayer then
-    ShowPrayerTooltip(tile.buff, cast.prayer)
+    ShowPrayerTooltip(tile.buff, cast.choice)
   else
     GameTooltip:AddLine(string.format(cast.isInRange and "%s on %s" or "%s: %s is too far", tile.buff.name, target))
-    if cast.prayer then
-      GameTooltip:AddLine(string.format("No %ss: one at a time", cast.prayer.rank.candle.name), unpack(DIM_TEXT))
-    end
+    if cast.whySingle then GameTooltip:AddLine(cast.whySingle, unpack(DIM_TEXT)) end
     if cast.isInRange then
       GameTooltip:AddLine("Click: cast it now", unpack(GOLD))
     else
@@ -349,11 +360,12 @@ local function AddTiles()
     tile.Icon:SetPoint("LEFT", 3, 0)
     tile.Count = AddText(tile, DETAIL_SIZE)
     tile.Count:SetPoint("LEFT", tile.Icon, "RIGHT", 1, 0)
-    tile.Badge = tile:CreateTexture(nil, "ARTWORK")
+    -- Over the icon's bottom right corner, so it never pushes the count out of the tile
+    tile.Badge = tile:CreateTexture(nil, "ARTWORK", nil, 1)
     tile.Badge:SetSize(BADGE_WIDTH, BADGE_HEIGHT)
-    tile.Badge:SetPoint("LEFT", tile.Count, "RIGHT", 1, 0)
+    tile.Badge:SetPoint("BOTTOMRIGHT", tile.Icon, BADGE_OFFSET, -BADGE_OFFSET)
     tile.Badge:SetColorTexture(unpack(GOLD))
-    tile.BadgeText = AddText(tile, BADGE_HEIGHT - 2)
+    tile.BadgeText = AddText(tile, BADGE_HEIGHT - 1)
     tile.BadgeText:SetPoint("CENTER", tile.Badge)
     tile.BadgeText:SetTextColor(unpack(BADGE_TEXT))
     tile.BadgeText:SetText("G")
@@ -551,16 +563,17 @@ end
 -- spell, dead.
 local function ShowButton(buff, cast)
   local bar, isInRange = cast.bar, cast.isInRange
+  button.cast = cast
   button:SetAttribute("unit", cast.unit)
   button:SetAttribute("spell", isInRange and cast.spellID or nil)
   button.Border:SetColorTexture(unpack(isInRange and GOLD or GREY))
   button:SetAlpha(isInRange and 1 or TOO_FAR_ALPHA)
   button.Icon:SetTexture(C_Spell.GetSpellTexture(cast.spellID))
   button.Icon:SetDesaturated(not isInRange)
-  button.Name:SetText(cast.isPrayer and buff.prayer or buff.short)
-  button.buffName = cast.isPrayer and buff.prayer or buff.name
+  button.Name:SetText(cast.isPrayer and buff.prayerName or buff.short)
+  button.buffName = cast.isPrayer and buff.prayerName or buff.name
   if cast.isPrayer then
-    button.Detail:SetFormattedText(isSmall and "×%d" or "%d need it", cast.prayer.count)
+    button.Detail:SetFormattedText(isSmall and "×%d" or "%d need it", cast.choice.count)
   elseif isSmall then
     button.Detail:SetFormattedText(isInRange and "%s" or "%s: too far", (UnitName(bar.unit)))
   elseif bar.isMe then
@@ -609,16 +622,25 @@ end
 
 -- What a buff's tile casts: the single buff on the next-buff button's choice of player,
 -- limited to this one buff (bar, its unit, and whether they are in range), or its Prayer on
--- me where enough need it (ns.PrayerChoice). prayer is that choice, and isPrayer whether the
--- bags hold its candle, so it is cast.
+-- me where enough need it (ns.PrayerChoice). choice is that choice; isPrayer says it is cast,
+-- and whySingle why not: no candle, too little mana, or the Prayer just failed.
 local function TileTarget(buff, members)
   local _, bar, isInRange = ns.NextBuff({ buff }, members, IsInRange, HasFailed)
   local cast = { bar = bar, unit = bar.unit, isInRange = isInRange, spellID = castID[buff] }
-  cast.prayer = ns.PrayerChoice(buff, members, HealWallCharDB.prayerWhen, C_SpellBook.IsSpellKnown,
+  local choice = ns.PrayerChoice(buff, members, HealWallCharDB.prayerWhen, C_SpellBook.IsSpellKnown,
     C_Item.GetItemCount)
-  cast.isPrayer = cast.prayer ~= nil and cast.prayer.hasCandle
-  if cast.isPrayer then
-    cast.unit, cast.isInRange, cast.spellID = "player", true, cast.prayer.rank.spellID
+  cast.choice = choice
+  if not choice then return cast end
+  local prayerID = choice.rank.spellID
+  if not choice.hasCandle then
+    cast.whySingle = string.format("No %ss: one at a time", choice.rank.candle.name)
+  elseif select(2, C_Spell.IsSpellUsable(prayerID)) then
+    cast.whySingle = "Not enough mana for the Prayer: one at a time"
+  elseif (prayerFailedUntil[prayerID] or 0) > GetTime() then
+    cast.whySingle = "The Prayer just failed: one at a time"
+  else
+    cast.isPrayer = true
+    cast.unit, cast.isInRange, cast.spellID = "player", true, prayerID
   end
   return cast
 end

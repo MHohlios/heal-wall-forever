@@ -137,8 +137,14 @@ local function CreateGroupBuffsCard(page, above, buffs)
 
   return card, function()
     prayerWhen.ShowChosen(HealWallCharDB.prayerWhen)
-    local candle = ns.PrayerCandle()
-    candles:SetFormattedText("Prayers use a %s. You have %d.", candle.name, C_Item.GetItemCount(candle.itemID))
+    local used = ns.PrayerCandles()
+    local first, second = used[1], used[2]
+    if second then
+      candles:SetFormattedText("Prayers use %s and %s Candles. You have %d and %d.", first.kind, second.kind,
+        C_Item.GetItemCount(first.itemID), C_Item.GetItemCount(second.itemID))
+    else
+      candles:SetFormattedText("Prayers use a %s. You have %d.", first.name, C_Item.GetItemCount(first.itemID))
+    end
   end
 end
 

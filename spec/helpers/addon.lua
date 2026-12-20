@@ -375,6 +375,11 @@ function M.Load()
     end,
   }
   M.manaCosts = {}   -- spell ID to mana cost; a spell without one costs nothing
+  M.tooLittleMana = {}   -- the spell IDs I lack the mana for
+  _G.C_Spell.IsSpellUsable = function(spellID)
+    local tooLittle = M.tooLittleMana[spellID] or false
+    return not tooLittle, tooLittle
+  end
   _G.BreakUpLargeNumbers = function(number)
     local text = tostring(number)
     return (text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
