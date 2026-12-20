@@ -56,7 +56,8 @@ local bars = {}      -- players' bars in display order: my group's, then the oth
 local changed = {}   -- the bars to read again
 local known = {}     -- the buffs the character knows
 local castID = {}    -- each known buff's highest known rank
-local attempt        -- the button's last click: its unit, spell and time, and its cast's ID once sent
+-- The last click on the button or a tile: its unit, spell and time, and its cast's ID once sent
+local attempt
 local failedUntil = {}   -- when a unit's failed cast stops counting
 local recheck        -- the timer for the next check
 local nextPoll = 0   -- when to read again the bars that miss something
@@ -247,7 +248,7 @@ local function OnTilePreClick(self)
   RememberAttempt(self)
 end
 
--- The game says which cast failed, but not on whom. Being sent gives the button's cast its
+-- The game says which cast failed, but not on whom. Being sent gives the clicked cast its
 -- ID, which tells it from casts made elsewhere. One that fails before that has none, but
 -- does so at once, so a click that brought neither didn't cast.
 local function OnCastEvent(event, castGUID, spellID)
@@ -266,7 +267,7 @@ local function OnCastEvent(event, castGUID, spellID)
   end
 end
 
--- Whom a tile casts on, as ShowTiles last set it
+-- From the target ShowTiles last set
 local function ShowTileTooltip(tile)
   local target = tile.bar.isMe and "you" or UnitName(tile.bar.unit)
   GameTooltip:SetOwner(tile, "ANCHOR_BOTTOM")

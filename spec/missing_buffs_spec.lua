@@ -392,7 +392,6 @@ describe("missing buffs", function()
       end
     end
 
-    -- Whom a tile's click casts on, and what
     local function Casts(spellID)
       local tile = Tile(spellID)
       return tile:GetAttribute("unit"), tile:GetAttribute("spell")
