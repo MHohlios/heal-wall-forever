@@ -151,6 +151,13 @@ describe("group display layout", function()
     assert.equal("raid12", ns.PetOwnerUnit("raidpet12"))
   end)
 
+  it("mutes a class color 35% of the way to dark grey", function()
+    local color = ns.MutedColor({ r = 0.78, g = 0.61, b = 0.43 })
+    assert.near(0.5595, color.r, 1e-9)
+    assert.near(0.449, color.g, 1e-9)
+    assert.near(0.332, color.b, 1e-9)
+  end)
+
   it("softens a pet's color a third of the way to grey", function()
     local color = ns.SofterColor({ r = 0.75, g = 0.5, b = 0 })
     assert.near(2 / 3, color.r, 1e-9)

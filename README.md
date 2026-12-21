@@ -19,6 +19,8 @@ clicks are saved per character and work in both talent specs, unless you tick "U
 clicks for each spec" to give each its own. See [PRD.md](PRD.md) for the requirements and
 milestones.
 
+Health bars use muted class colors, so low health and debuffs stand out.
+
 Each big bar, in your own group, shows up to 3 debuffs you can cure, newest on the right,
 each labelled with the click that cures it and bordered in its type's color: bright blue
 for magic, amber for disease, purple for curse and green for poison. Any debuff you can cure

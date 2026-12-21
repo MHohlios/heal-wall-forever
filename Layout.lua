@@ -163,12 +163,17 @@ function ns.PetOwnerUnit(petUnit)
   return (petUnit:gsub("pet", "", 1))
 end
 
--- A pet's health color: its owner's class color, a third of the way to grey
-local SOFTEN = 1 / 3
-function ns.SofterColor(color)
-  local function Soften(value) return value + (0.5 - value) * SOFTEN end
-  return { r = Soften(color.r), g = Soften(color.g), b = Soften(color.b) }
+-- Each channel of color, the given share of the way to a grey of the given shade
+local function TowardGrey(color, shade, share)
+  local function Mix(value) return value + (shade - value) * share end
+  return { r = Mix(color.r), g = Mix(color.g), b = Mix(color.b) }
 end
+
+-- A member's health color: the class color, toned down toward dark grey
+function ns.MutedColor(color) return TowardGrey(color, 0.15, 0.35) end
+
+-- A pet's health color: its owner's muted color, a third of the way to mid grey
+function ns.SofterColor(color) return TowardGrey(color, 0.5, 1 / 3) end
 
 -- Anchor offsets are in the frame's own scaled units. Converting them keeps the frame's
 -- top-left corner in the same place on screen when its scale changes.

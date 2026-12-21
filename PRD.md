@@ -26,7 +26,7 @@ asks for attention when there is something the healer can do.
 | ID | Requirement |
 |---|---|
 | F1 | One bar per group member, including me, for solo, party and raids of up to 40. |
-| F2 | The health bar is filled with the player's class color. |
+| F2 | The health bar is filled with the player's class color, muted. |
 | F3 | Each bar is 90% health and 10% mana by height. |
 | F4 | Characters that don't use mana get a full-height health bar. |
 | F5 | Tanks first within each party group, then healers, then everyone else. |
