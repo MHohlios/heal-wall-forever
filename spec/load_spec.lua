@@ -225,7 +225,7 @@ describe("logging in", function()
     assert.equal(8, debuffs.options.layout.elementWidth)
     assert.is_nil(rawget(debuffs.button, "dispelTextOptions"))
     assert.same({ 6, 6 }, { bar.Aggro.width, bar.Aggro.height })
-    assert.same({ 0, 1, 0.47, 0.55 }, bar.MyHeals.color)
+    assert.same({ 0.2, 0.75, 0.45, 0.5 }, bar.MyHeals.color)
 
     local pet = _G.HealWallCompact1Pets:GetAttribute("child1")
     assert.same({ "prayerOfMendingMark" }, SortedKeys(pet.Auras.slots))
@@ -362,7 +362,7 @@ describe("logging in", function()
     end
   end)
 
-  it("names a pet with its owner, in the owner's class color softened", function()
+  it("names a pet with its owner, in the owner's muted class color softened", function()
     LogIn()
     local units = {
       party2 = { name = "Huntard", class = "HUNTER" },
@@ -383,8 +383,8 @@ describe("logging in", function()
     bar.scripts.OnAttributeChanged(bar, "unit", "partypet2")
     assert.equal("Wolfie", bar.Name.text)
     assert.equal("(Huntard)", bar.Owner.text)
-    assert.near(0.7, bar.healthColor.r, 1e-9)
-    assert.near(0.3, bar.healthColor.b, 1e-9)
+    assert.near(0.5483333333, bar.healthColor.r, 1e-9)
+    assert.near(0.2883333333, bar.healthColor.b, 1e-9)
     assert.is_false(bar.showsMana)
 
     -- The owner leaves while the headers are hidden, so the bar keeps the stale token
@@ -425,8 +425,8 @@ describe("logging in", function()
     for _, bar in ipairs({ FirstBar(), FirstPetBar() }) do
       assert.same({ "BOTTOMLEFT", bar.Health:GetStatusBarTexture(), "BOTTOMRIGHT" }, bar.MyHeals.anchor)
       assert.same({ "BOTTOMLEFT", bar.MyHeals:GetStatusBarTexture(), "BOTTOMRIGHT" }, bar.OthersHeals.anchor)
-      assert.same({ 0, 1, 0.47, 0.55 }, bar.MyHeals.color)
-      assert.same({ 0, 0.67, 0.35, 0.45 }, bar.OthersHeals.color)
+      assert.same({ 0.2, 0.75, 0.45, 0.5 }, bar.MyHeals.color)
+      assert.same({ 0.15, 0.55, 0.35, 0.4 }, bar.OthersHeals.color)
       assert.is_true(bar.MyHeals:GetFrameLevel() < bar.Health:GetFrameLevel())
       assert.is_true(bar.OthersHeals:GetFrameLevel() < bar.Health:GetFrameLevel())
     end

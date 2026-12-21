@@ -5,7 +5,7 @@ local _, ns = ...
 
 local TEXTURE = "Interface\\Buttons\\WHITE8x8"   -- flat, so the bars are solid colors
 local GREY = { r = 0.5, g = 0.5, b = 0.5 }
-local MANA_COLOR = { r = 0.0, g = 0.45, b = 1.0 }
+local MANA_COLOR = { r = 0.184, g = 0.384, b = 0.722 }
 local SMALL_ICON = 14     -- Renew and Weakened Soul, stacked at the left end
 local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
 local DEBUFF_NAME_HEIGHT = 8
@@ -18,8 +18,8 @@ local MENDING_MARK = 7
 local COMPACT_TEXT_SIZE = 7
 local COMPACT_EDGE_CLEARANCE = 3   -- the compact lit edge and its keyline
 local LABEL_DROP = 2   -- lowers a big bar's labels from the Mending icon's top into the 4-pixel lit edge
-local MY_HEAL_COLOR = { r = 0.0, g = 1.0, b = 0.47, a = 0.55 }
-local OTHERS_HEAL_COLOR = { r = 0.0, g = 0.67, b = 0.35, a = 0.45 }
+local MY_HEAL_COLOR = { r = 0.2, g = 0.75, b = 0.45, a = 0.5 }
+local OTHERS_HEAL_COLOR = { r = 0.15, g = 0.55, b = 0.35, a = 0.4 }
 local MAX_INCOMING_HEAL_OVERFLOW = 1.05   -- incoming heals may run 5% of the bar past full, as Blizzard's
 local LOWER_LEFT_VERTEX = 2    -- of a texture's four, for SetVertexOffset
 
@@ -101,11 +101,12 @@ end
 local function Refresh(bar)
   local unit = bar.unit
   if not unit then return end
-  -- A pet takes its owner's class color, softened, and has no mana bar
+  -- A pet takes its owner's muted class color, softened, and has no mana bar
   local owner = bar.isPet and ns.PetOwnerUnit(unit) or unit
   bar.classFile = select(2, UnitClass(owner))
-  local classColor = RAID_CLASS_COLORS[bar.classFile] or GREY
-  bar.healthColor = bar.isPet and ns.SofterColor(classColor) or classColor
+  local classColor = RAID_CLASS_COLORS[bar.classFile]
+  local color = classColor and ns.MutedColor(classColor) or GREY
+  bar.healthColor = bar.isPet and ns.SofterColor(color) or color
   bar.showsMana = not bar.isPet and ns.ShowsManaBar(bar.classFile)
   -- Secret on addon-restricted maps, where the bar keeps what it last knew for this unit
   local isPlayer = UnitIsUnit(unit, "player")
