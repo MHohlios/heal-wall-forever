@@ -230,7 +230,7 @@ I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
 - **Rest of the raid:** the other groups beside it on compact 66 × 20 bars (pets 66 × 10),
   four groups across and two rows down in group-number order, each labelled "G1" to "G8".
   They sit right of my group, or left of it, mirrored with the first group nearest mine, as
-  the "Raid groups" setting chooses for all my characters.
+  the "Other raid groups go" setting chooses for all my characters.
   A compact bar shows health in class color, a 2-pixel mana strip, incoming heals, a small
   aggro corner, range fade, dead and offline, the name cut to fit, Renew and Prayer of
   Mending as small green and gold squares, and the newest curable debuff as a small icon
@@ -239,11 +239,21 @@ I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
 - **Changing groups:** HealWall finds my group from the raid roster. If I'm moved in
   combat, my column switches to the new group when combat ends; the game doesn't allow
   the change in combat.
+- **All big:** two choices for all my characters, `HealWallDB.smallRaidLayout` for raids
+  of up to 10 players ("mine", the default, or "both") and `bigRaidLayout` for bigger ones
+  ("mine", the default, or "all"), show every other group big instead: 130 × 40 bars with
+  everything my group's bars show, four columns to a row with mine first and the rest in
+  group-number order, 8 pixels apart across and down, on the chosen side. Their labels read
+  "G1" to "G8" at my label's size; their buff tiles and fading work as on compact columns.
+  The raid's player count picks the choice, so the layout switches by itself as the raid
+  crosses 10 players, once combat ends. Outside a raid nothing changes.
 
 Each column is its own secure group header, with a pet header under it. A column keeps its
 place and only its group filter changes, out of combat. Each compact column keeps its
 width, so groups never overlap; an empty one takes no height, and a second-row group sits
-right under the group above it and its pets.
+right under the group above it and its pets. Each other group has both a compact and a big
+column, always placed; the layout not in use has its headers' `showRaid` off, so it shows
+nobody, like an empty group, and no bar ever changes size or parts.
 
 ## Not in version 1
 
@@ -359,3 +369,4 @@ build this.
 | December 21, 2026 | The click tooltip, C8. A "Tooltip goes: Beside the frame / Where tooltips go" switch sits under the tooltip checkbox in the Frame page's Behaviour card, shared by all my characters and saved as `HealWallDB.clickTooltipPlace`, "beside" by default, so older saves see no change; it dims while the tooltip is off. "Where tooltips go" anchors the tooltip as the Forever client's `GameTooltip_SetDefaultAnchor` does: at the corner of `GameTooltipDefaultContainer` (bottom right, 9 pixels in and 85 up, above the action bars) nearest its anchor, so it follows Edit Mode. Under the name the tooltip says "Level 60 Priest", "??" for a level the game hides, then the zone in light blue: from the raid roster in a raid, `GetRealZoneText` for me, and in a party from `C_Map.GetBestMapForUnit`, which answers only for the player and party members; it is left out when unknown. A pet shows its creature family, such as Wolf, else its type, such as Demon, and no zone. A class, family, type, raid index or roster zone the game keeps secret is left out rather than read. Focus joins Target and Menu as a click action, after Target in the Spell dropdown, saved as `{ action = "focus" }` and set as the secure type "focus", which the client's `SECURE_ACTIONS.focus` turns into `FocusUnit`. |
 | December 21, 2026 | The Clicks page's dropdowns and questions are HealWall's own, replacing Blizzard's gold dropdowns and pop-ups. A dropdown is a flat dark button with a thin border, the chosen entry's icon and text and a small arrow; its border turns green while pointed at or open. Its list opens under it, above the settings window, as a dark panel with a green border and a shadow, scrolling with the mouse wheel past 400 pixels. The chosen entry has a green bar on its left and brighter text. The Spell list is None, Target, Focus and Menu, a line, a "SPELLS" header, then my spells with their icons; Target, Focus and Menu have icons of their own. The Rank list is Latest, a line, then the ranks. A list closes on a choice, on Escape, on a click anywhere else and when the window hides, and only one is open at a time. The two questions, "Use your Holy clicks in both specs?" with "Your Discipline clicks will be replaced." under it, and "Replace your Holy clicks with the starter set?", open as a small dialog over the settings window, which dims and takes no clicks while it shows: Yes or Enter goes ahead, No or Escape doesn't. A question closes when the spec changes or the window hides. Escape closes only the list or question on top, not the window, and while either is open it takes the keyboard. What the controls save, and when, is unchanged. The "Open HealWall settings" button on Blizzard's AddOns page stays Blizzard's. |
 | December 21, 2026 | Raid group buffs, B17 to B19. Each other group's tiles sit beside its label at a compact size, 16 × 10 with a one-digit count and no "×", so Fortitude, Spirit and Shadow Protection fit past "G8" in a 66-pixel column; Inner Fire, mine alone, never shows there. A group's tile casts its Prayer by that group's count, though the Prayer reaches the whole raid within 100 yd. The button's Prayer counts everyone in my chosen groups and my own. Only the labels of unchosen groups fade, not their bars, which I still heal. The settings window grows to 610 pixels tall for the new card. |
+| December 22, 2026 | Raid layouts. The Frame page's Layout card gets two switches under "Other raid groups go" (renamed from "Raid groups"): "Raids of 10 or fewer: My group big / Both big" and "Bigger raids: My group big / All big", both "My group big" by default, so older saves see no change. Big shows every other group at my group's size, four to a row with mine first, mirrored on the left side; the screen then keeps room for the big first row on the left. The raid's player count from `GetNumGroupMembers` decides which choice applies. HealWall builds a big column for each other group beside its compact one and switches which shows the raid, out of combat, rather than resizing bars, so a bar's parts always match its size. A big column's group tiles keep the compact style, which fits beside its label. My group's bars, which the button always buffs, are now those in no other group's column rather than the big ones. |

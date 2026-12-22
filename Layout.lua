@@ -1,17 +1,18 @@
 -- HealWall: sizes and the pure decisions behind the group display
 local _, ns = ...
 
--- My group's bars, and the compact bars of the raid's other groups. A pet's bar is as wide
--- as its owner's and half as tall.
+-- Big bars, as my group's, and the compact bars the raid's other groups take in the "mine"
+-- layout. A pet's bar is as wide as its owner's and half as tall.
 ns.BAR_WIDTH = 130
 ns.BAR_HEIGHT = 40
 ns.COMPACT_WIDTH = 66
 ns.COMPACT_HEIGHT = 20
 ns.ROW_GAP = 2              -- between bars, and between a group's players and its pets
-ns.PANEL_GAP = 8            -- between my group and the compact groups
+ns.PANEL_GAP = 8            -- between my group and the compact groups, and between big columns
 ns.COMPACT_COLUMN_GAP = 3
 ns.COMPACT_ROW_GAP = 8
-ns.COMPACT_COLUMNS = 4
+ns.COMPACT_COLUMNS = 4      -- a row of raid groups, compact or big
+ns.SMALL_RAID_SIZE = 10     -- the most players a raid has to take the small raids' layout
 ns.LABEL_HEIGHT = 12        -- the label above my group, "Group 3 (you)"
 ns.COMPACT_LABEL_HEIGHT = 10   -- the label above a compact group, "G1"
 ns.PARTY_GROUPS = 8
@@ -68,15 +69,17 @@ local function SizeBars(attributes, isPet, isCompact)
     [[self:SetWidth(%d) self:SetHeight(%d)]], ns.BarSize(isPet, isCompact))
 end
 
--- Secure header attributes for one raid group's column: tanks then healers then everyone
--- else. My group's column is also the whole party, or the player alone; compact columns
--- show only in a raid. Unassigned roles all group as NONE, so the game's normal order stands.
-function ns.HeaderAttributes(group, isCompact)
+-- Secure header attributes for one raid group's column, "mine", "big" or "compact": tanks
+-- then healers then everyone else. My group's column is also the whole party, or the player
+-- alone; the other groups' columns show only in a raid. Unassigned roles all group as NONE,
+-- so the game's normal order stands.
+function ns.HeaderAttributes(group, kind)
+  local isMine, isCompact = kind == "mine", kind == "compact"
   local attributes = {
     showRaid = true,
-    showParty = not isCompact,
-    showPlayer = not isCompact,
-    showSolo = not isCompact,
+    showParty = isMine,
+    showPlayer = isMine,
+    showSolo = isMine,
     groupFilter = tostring(group),
     groupBy = "ASSIGNEDROLE",
     groupingOrder = "TANK,HEALER,DAMAGER,NONE",
@@ -93,14 +96,14 @@ end
 
 -- The same group's pets, under its players. The pet header sorts by roster order only:
 -- it has no ASSIGNEDROLE grouping.
-function ns.PetHeaderAttributes(group, isCompact)
-  local attributes = ns.HeaderAttributes(group, isCompact)
+function ns.PetHeaderAttributes(group, kind)
+  local attributes = ns.HeaderAttributes(group, kind)
   attributes.groupBy, attributes.groupingOrder = nil, nil
-  SizeBars(attributes, true, isCompact)
+  SizeBars(attributes, true, kind == "compact")
   return attributes
 end
 
--- The raid's other groups, in group-number order, one for each compact column
+-- The raid's other groups, in group-number order, one for each of their columns
 function ns.CompactGroups(myGroup)
   local groups = {}
   for group = 1, ns.PARTY_GROUPS do
@@ -120,6 +123,24 @@ function ns.CompactColumnX(place, side)
   local fromMyColumn = ns.PANEL_GAP + place * (ns.COMPACT_WIDTH + ns.COMPACT_COLUMN_GAP)
   if side == "left" then return -(fromMyColumn + ns.COMPACT_WIDTH) end
   return ns.BAR_WIDTH + fromMyColumn
+end
+
+-- Where a big column of the raid's other groups starts, from my column's left edge: four to
+-- a row, my column first, right of it or, mirrored, left of it on the "left" side. Its row
+-- and its x.
+function ns.BigSlot(index, side)
+  local row, place = ns.CompactSlot(index + 1)   -- my column takes the first slot
+  local x = place * (ns.BAR_WIDTH + ns.PANEL_GAP)
+  return row, side == "left" and -x or x
+end
+
+-- The raid's other groups go "big", at my group's size, or "mine", compact beside my big
+-- group: a raid of up to SMALL_RAID_SIZE players takes the small raids' choice, "mine" or
+-- "both", and a bigger one the bigger raids', "mine" or "all". Outside a raid, "mine".
+function ns.RaidLayout(inRaid, memberCount, smallChoice, bigChoice)
+  if not inRaid then return "mine" end
+  if memberCount <= ns.SMALL_RAID_SIZE then return smallChoice == "both" and "big" or "mine" end
+  return bigChoice == "all" and "big" or "mine"
 end
 
 -- The label above my group: its number in a raid, none in a party or alone

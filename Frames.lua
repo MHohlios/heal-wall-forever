@@ -1,12 +1,15 @@
 -- HealWall: the group display, inside a root frame that is dragged and scaled. My group is
 -- one column of big bars, and the root is its size and place. In a raid the other seven
 -- groups sit beside it as compact columns, right of it or, mirrored, left of it, four across
--- and two rows down in group-number order. Each column is a secure group header with a pet
--- header under it.
+-- and two rows down in group-number order. In the "big" raid layout (ns.RaidLayout) they
+-- are as big as my group instead, four to a row with mine first. Each column is a secure
+-- group header with a pet header under it.
 --
 -- Headers can only be refiltered or moved out of combat, so each column keeps its place
 -- and only its group filter changes: when I move to another group, my column takes the
--- new group and the compact columns take the rest, once combat ends.
+-- new group and the other columns take the rest, once combat ends. Each other group has a
+-- compact column and a big one, both always placed; the layout not in use shows nobody, as
+-- an empty group, so no bar ever changes size or parts.
 local _, ns = ...
 
 local RING_WIDTH = 4
@@ -15,16 +18,18 @@ local RING_POINTED = { 1, 1, 1, 0.55 }
 local MY_LABEL_SIZE = 9
 local COMPACT_LABEL_SIZE = 8
 local MY_LABEL_COLOR = { 1, 0.82, 0 }
-local COMPACT_LABEL_COLOR = { 0.91, 0.91, 0.91 }
+local OTHERS_LABEL_COLOR = { 0.91, 0.91, 0.91 }
 local UNCHOSEN_LABEL_ALPHA = 0.45   -- a raid group I don't buff
 
 local root, ring
--- My group's column first, then the compact columns in slot order. Each has its players'
--- and pets' headers, the label above its first bar, its width, the gap beside it on the
--- raid groups' side and the room its label takes above the players.
+-- My group's column first, then the compact columns and the big ones, each in slot order.
+-- Each has its players' and pets' headers, the label above its first bar, its width, the
+-- gap beside it on the raid groups' side and the room its label takes above the players.
 local columns = {}
+local compactColumns, bigColumns = {}, {}   -- the other groups' columns in each layout
 local appliedGroup   -- the group my column was last set to show
-local raidSide       -- the side the compact columns were last placed on, "right" or "left"
+local raidLayout     -- the layout last applied, "mine" or "big"
+local raidSide       -- the side the other columns were last placed on, "right" or "left"
 local buttonRoom = 0 -- the room the buff button and consumable row take above the display
 local rowOverhang = 0 -- how far a full consumable row reaches right of my column
 
@@ -198,20 +203,22 @@ end
 
 -- The group's name above the column's first bar, which the header always puts on top and
 -- hides with the rest when the group is empty. On the button, not its faded content.
-local function AddLabel(column, isCompact)
+local function AddLabel(column, kind)
   local label = column.players:GetAttribute("child1"):CreateFontString(nil, "OVERLAY")
-  label:SetFont(GameFontHighlightSmall:GetFont(), isCompact and COMPACT_LABEL_SIZE or MY_LABEL_SIZE)
-  label:SetTextColor(unpack(isCompact and COMPACT_LABEL_COLOR or MY_LABEL_COLOR))
+  label:SetFont(GameFontHighlightSmall:GetFont(), kind == "compact" and COMPACT_LABEL_SIZE or MY_LABEL_SIZE)
+  label:SetTextColor(unpack(kind == "mine" and MY_LABEL_COLOR or OTHERS_LABEL_COLOR))
   label:SetPoint("BOTTOMLEFT", column.players:GetAttribute("child1"), "TOPLEFT", 0, ns.ROW_GAP)
   column.label = label
 end
 
 -- One group's players with its pets right under them, so the column grows down as pets
--- come out. With no pets the pet header shrinks to nothing.
-local function NewColumn(name, group, isCompact)
-  local players = NewHeader("HealWall" .. name, "SecureGroupHeaderTemplate", ns.HeaderAttributes(group, isCompact))
+-- come out. With no pets the pet header shrinks to nothing. Kind is "mine", "big" or
+-- "compact", as in ns.HeaderAttributes.
+local function NewColumn(name, group, kind)
+  local isCompact = kind == "compact"
+  local players = NewHeader("HealWall" .. name, "SecureGroupHeaderTemplate", ns.HeaderAttributes(group, kind))
   local pets = NewHeader("HealWall" .. name .. "Pets", "SecureGroupPetHeaderTemplate",
-    ns.PetHeaderAttributes(group, isCompact))
+    ns.PetHeaderAttributes(group, kind))
   pets:SetPoint("TOPLEFT", players, "BOTTOMLEFT", 0, -ns.ROW_GAP)
   players:Show()
   pets:Show()
@@ -224,28 +231,68 @@ local function NewColumn(name, group, isCompact)
     gap = isCompact and ns.COMPACT_COLUMN_GAP or ns.PANEL_GAP,
     labelSpace = labelHeight + ns.ROW_GAP,
   }
-  AddLabel(column, isCompact)
+  AddLabel(column, kind)
   return column
+end
+
+-- Another group's column, compact or big, with its buff tiles beside its label
+local function AddOtherColumn(others, name, group, kind)
+  local column = NewColumn(name, group, kind)
+  others[#others + 1] = column
+  columns[#columns + 1] = column
+  ns.AddGroupTiles(root, column.players, column.label)
 end
 
 -- A compact column in the first row hangs from the root, on the raid groups' side of my
 -- column. One in the second row hangs under the column above it, so it moves down as that
 -- column's pets come out, in combat too. An empty column above takes no height.
 local function PlaceCompactColumn(index)
-  local column = columns[index + 1]
+  local column = compactColumns[index]
   local row, place = ns.CompactSlot(index)
   if row == 0 then
     column.players:SetPoint("TOPLEFT", root, "TOPLEFT", ns.CompactColumnX(place, raidSide), -column.labelSpace)
   else
-    local above = columns[index + 1 - ns.COMPACT_COLUMNS]
+    local above = compactColumns[index - ns.COMPACT_COLUMNS]
     column.players:SetPoint("TOPLEFT", above.pets, "BOTTOMLEFT", 0, -(ns.COMPACT_ROW_GAP + column.labelSpace))
   end
 end
 
+-- A big column hangs the same way, the second row's first under my column
+local function PlaceBigColumn(index)
+  local column = bigColumns[index]
+  local row, x = ns.BigSlot(index, raidSide)
+  if row == 0 then
+    column.players:SetPoint("TOPLEFT", root, "TOPLEFT", x, -column.labelSpace)
+  else
+    local above = bigColumns[index - ns.COMPACT_COLUMNS] or columns[1]
+    column.players:SetPoint("TOPLEFT", above.pets, "BOTTOMLEFT", 0, -(ns.PANEL_GAP + column.labelSpace))
+  end
+end
+
 -- Out of combat only
-local function PlaceCompactColumns()
+local function PlaceOtherColumns()
   raidSide = HealWallDB.raidSide
-  for index = 1, #columns - 1 do PlaceCompactColumn(index) end
+  for index = 1, #compactColumns do
+    PlaceCompactColumn(index)
+    PlaceBigColumn(index)
+  end
+end
+
+local function ShowInRaid(column, shown)
+  column.players:SetAttribute("showRaid", shown)
+  column.pets:SetAttribute("showRaid", shown)
+end
+
+-- Shows the other groups in the columns of the layout that applies, and nobody in the
+-- other layout's, as in an empty group's. Out of combat only.
+local function ApplyRaidLayout(inRaid)
+  local layout = ns.RaidLayout(inRaid, GetNumGroupMembers(), HealWallDB.smallRaidLayout, HealWallDB.bigRaidLayout)
+  if layout == raidLayout then return end
+  raidLayout = layout
+  for index = 1, #compactColumns do
+    ShowInRaid(compactColumns[index], layout == "mine")
+    ShowInRaid(bigColumns[index], layout == "big")
+  end
 end
 
 -- My group in a raid, from the roster; group 1, the whole party, otherwise. Nil when the
@@ -267,7 +314,10 @@ end
 -- including a full consumable row's overhang on the right and, in a raid on the left side,
 -- the raid groups' first row too. Out of combat only.
 local function ClampToScreen(inRaid)
-  local left = inRaid and raidSide == "left" and ns.CompactColumnX(ns.COMPACT_COLUMNS - 1, "left") or 0
+  local lastPlace = ns.COMPACT_COLUMNS - 1
+  local firstRowLeft = raidLayout == "big" and select(2, ns.BigSlot(lastPlace, "left"))
+    or ns.CompactColumnX(lastPlace, "left")
+  local left = inRaid and raidSide == "left" and firstRowLeft or 0
   root:SetClampRectInsets(left, rowOverhang, buttonRoom, 0)
 end
 
@@ -294,10 +344,12 @@ function ns.FadeUnchosenGroups()
   end
 end
 
--- Points my column at my group and the compact columns at the rest. Out of combat only.
--- Refilters only when my group changed, since every new filter makes the headers relay out.
+-- Points my column at my group and the other columns at the rest, in the layout that
+-- applies. Out of combat only. Refilters only when my group changed, since every new
+-- filter makes the headers relay out.
 local function ApplyMyGroup()
   local inRaid = IsInRaid()
+  ApplyRaidLayout(inRaid)
   PlaceMyColumn(inRaid)
   local myGroup = MyGroup()
   if not myGroup then return end
@@ -307,8 +359,10 @@ local function ApplyMyGroup()
   appliedGroup = myGroup
   ShowGroup(columns[1], myGroup)
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
-    ShowGroup(columns[index + 1], group)
-    columns[index + 1].label:SetText("G" .. group)
+    for _, others in ipairs({ compactColumns, bigColumns }) do
+      ShowGroup(others[index], group)
+      others[index].label:SetText("G" .. group)
+    end
   end
   ns.FadeUnchosenGroups()
 end
@@ -341,12 +395,14 @@ function ns.CreateDisplay()
   ns.ApplyLock()
 
   local myGroup = MyGroup() or 1
-  columns[1] = NewColumn("MyGroup", myGroup, false)
+  columns[1] = NewColumn("MyGroup", myGroup, "mine")
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
-    columns[index + 1] = NewColumn("Compact" .. index, group, true)
-    ns.AddGroupTiles(root, columns[index + 1].players, columns[index + 1].label)
+    AddOtherColumn(compactColumns, "Compact" .. index, group, "compact")
   end
-  PlaceCompactColumns()
+  for index, group in ipairs(ns.CompactGroups(myGroup)) do
+    AddOtherColumn(bigColumns, "Big" .. index, group, "big")
+  end
+  PlaceOtherColumns()
   AddColumnAreas()
   ApplyMyGroup()   -- places my column and fits the ring
   -- A header resizes after showing or hiding its bars, in combat too
@@ -383,9 +439,18 @@ function ns.SetRaidSide(side)
   HealWallDB.raidSide = side
   ns.WhenOutOfCombat("raidSide", function()
     if not root then return end   -- not built yet: CreateDisplay reads the saved side
-    PlaceCompactColumns()
+    PlaceOtherColumns()
     ClampToScreen(IsInRaid())
     FitRing()
+  end)
+end
+
+-- Saves the layout for small raids, "smallRaidLayout", or bigger ones, "bigRaidLayout",
+-- and lays the raid out by it now, or when combat ends
+function ns.SetRaidLayout(key, choice)
+  HealWallDB[key] = choice
+  ns.WhenOutOfCombat("myGroup", function()
+    if root then ApplyMyGroup() end   -- not built yet: CreateDisplay reads the saved choices
   end)
 end
 
