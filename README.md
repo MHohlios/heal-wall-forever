@@ -49,10 +49,11 @@ A Priest also sees missing buffs while out of combat, in a group or alone. A bar
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only
 on classes with mana), Shadow Protection and, on you, Inner Fire. The button above the frame
 casts the next one, on you, then your group, then the rest of the raid, moving on by itself as
-people go out of range. Under it, "×5" beside a buff's icon means five players miss it. Any
-rank counts, as do the group prayers, and a buff with under 2 minutes left counts as missing.
-Click a tile to cast that buff alone on the next player missing it, in the same order, to skip
-one you can't afford right now. Its tooltip names whom it casts on; with nobody in range it
+people go out of range. Under it, "×5" beside a buff's icon means five players miss it; in a
+raid these tiles count your own group alone. Any rank counts, as do the group prayers, and a
+buff with under 2 minutes left counts as missing. Click a tile to cast that buff alone on the
+next player missing it, in the same order (in a raid, the next in your group), to skip one you
+can't afford right now. Its tooltip names whom it casts on; with nobody in range it
 fades, says who is too far and does nothing.
 
 When enough people need a buff, the button and its tile cast the Prayer instead: Prayer of
@@ -67,6 +68,13 @@ the tooltip says "No Sacred Candles: one at a time". It does the same, saying wh
 the mana for the Prayer and for a few seconds after a Prayer fails. "Use a Prayer when" on the Buffs page chooses Never, 3+ need it (the
 default), 4+, or Everyone (everyone who can have it needs it, at least 3), for this character.
 To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
+In a raid, each other group gets its own small tiles beside its "G1" to "G8" label, one for each
+buff someone in that group misses, with how many. A group's tile counts that group alone, and a
+click casts the buff on the group's next player missing it, or its Prayer, with the gold G, when
+enough in that group need it (in Forever the Prayer reaches the rest of the raid nearby too). Your
+own group's tiles stay under the button. "My raid groups" on the Buffs page picks the groups this
+character buffs, All by default: the others show no tiles, their labels fade, and the button
+leaves them out. Your own group always counts.
 The Buffs page in HealWall's settings turns off the buffs you don't want to keep up.
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
 shows there.

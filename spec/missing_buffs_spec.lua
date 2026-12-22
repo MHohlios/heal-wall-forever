@@ -650,6 +650,262 @@ describe("missing buffs", function()
     end)
   end)
 
+  describe("in a raid", function()
+    local PRAYER, SACRED = 21564, 17029
+
+    -- Each compact column's tiles, in column order: G1, G2 and G4 to G8 while I'm in group 3
+    local function GroupRows()
+      local rows, byHolder = {}, {}
+      for _, frame in ipairs(addon.frames) do
+        local holder = rawget(frame, "parent")
+        if rawget(frame, "style") and holder ~= Button() then
+          if not byHolder[holder] then
+            byHolder[holder] = {}
+            rows[#rows + 1] = byHolder[holder]
+          end
+          table.insert(byHolder[holder], frame)
+        end
+      end
+      return rows
+    end
+
+    -- A group's tiles as Tiles() gives them, with a G for a Prayer
+    local function GroupTiles(column)
+      local tiles = {}
+      for _, tile in ipairs(GroupRows()[column]) do
+        if tile:IsShown() then
+          local text = tile.Icon.texture .. tile.Count.text .. (tile.Badge:IsShown() and "G" or "")
+          tiles[#tiles + 1] = tile.Border.color[2] == 0.82 and "[" .. text .. "]" or text
+        end
+      end
+      return tiles
+    end
+
+    local function GroupTile(column, index) return GroupRows()[column][index] end
+
+    local function Label(text)
+      for _, frame in ipairs(addon.frames) do
+        if rawget(frame, "text") == text then return frame end
+      end
+    end
+
+    -- Seats these members on a compact column's bars, each { unit, class }
+    local function SeatGroup(column, members)
+      for index, member in ipairs(members) do
+        units[member[1]] = { name = member[1], class = member[2] }
+        Seat(Bar(index, "Compact" .. column), member[1])
+      end
+    end
+
+    -- I'm in group 3, buffed. Two warriors in G1, a mage in G2 and a warrior in G4.
+    before_each(function()
+      Join()
+      addon.raidGroup = 3
+      fire("GROUP_ROSTER_UPDATE")
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      AurasChanged(Bar(1))
+      SeatGroup(1, { { "raid1", "WARRIOR" }, { "raid2", "WARRIOR" } })
+      SeatGroup(2, { { "raid4", "MAGE" } })
+      SeatGroup(3, { { "raid5", "WARRIOR" } })
+      NextFrame()
+    end)
+
+    it("gives each other group tiles counting it alone, casting on its next member", function()
+      assert.same({ "[icon12442]", "icon9762" }, GroupTiles(1))
+      assert.same({ "[icon12441]", "icon147521", "icon9761" }, GroupTiles(2))
+      assert.same({ "[icon12441]", "icon9761" }, GroupTiles(3))
+      assert.same({}, GroupTiles(4))   -- an empty group
+      local fortitude = GroupTile(1, 1)
+      assert.same({ "raid1", FORTITUDE }, { fortitude:GetAttribute("unit"), fortitude:GetAttribute("spell") })
+      assert.equal("raid4", GroupTile(2, 2):GetAttribute("unit"))
+
+      addon.outOfRange.raid1 = true
+      Wait(0.5)
+      assert.equal("raid2", GroupTile(1, 1):GetAttribute("unit"))
+      Buff("raid2", FORTITUDE)
+      Wait(0.5)
+      assert.same({ "icon12441", "[icon9762]" }, GroupTiles(1))   -- nobody in range needs Fortitude
+      assert.is_nil(GroupTile(1, 1):GetAttribute("spell"))
+    end)
+
+    it("keeps my group's tiles under the button, counting my group alone", function()
+      assert.same({ "Fortitude, on raid1", FORTITUDE, "raid1" }, { Shown() })
+      assert.same({}, Tiles())
+      addon.auras.player = nil
+      AurasChanged(Bar(1))
+      NextFrame()
+      assert.same({ "[icon1244×1]", "icon14752×1", "icon976×1", "icon588×1" }, Tiles())
+    end)
+
+    it("never gives a group a tile for Inner Fire, even with my bar in its column", function()
+      addon.auras.player = nil
+      Seat(Bar(3, "Compact1"), "player")   -- as the roster has me before the columns follow
+      NextFrame()   -- an error here means a tile past the group's three
+      assert.same({ "[icon12443]", "icon147521", "icon9763" }, GroupTiles(1))
+    end)
+
+    it("fits each group's tiles beside its label, inside the compact column", function()
+      for _, side in ipairs({ "right", "left" }) do
+        _G.HealWall.SetRaidSide(side)
+        local holder = GroupTile(1, 1).parent
+        local last = GroupTile(1, 3)   -- Fortitude, Spirit and Shadow Protection; Inner Fire is mine alone
+        assert.equal(3, #GroupRows()[1])
+        local labelToTile = holder.anchor[4]
+        assert.equal("LEFT", holder.anchor[3])   -- from the label's left, whichever side
+        assert.is_true(labelToTile >= 12)   -- past "G8"
+        assert.is_true(labelToTile + last.anchor[4] + last.width <= 66)
+        assert.is_true(last.height <= 10)
+      end
+    end)
+
+    it("casts a group's Prayer when enough in that group need it", function()
+      addon.spells[#addon.spells + 1] = { "Prayer of Fortitude", "Rank 2", PRAYER }
+      addon.bags[SACRED] = 5
+      fire("SPELLS_CHANGED")
+      SeatGroup(1, { { "raid1", "WARRIOR" }, { "raid2", "WARRIOR" }, { "raid6", "ROGUE" } })
+      NextFrame()
+      assert.same({ "[icon12443G]", "icon9763" }, GroupTiles(1))
+      assert.same({ "player", PRAYER }, { GroupTile(1, 1):GetAttribute("unit"), GroupTile(1, 1):GetAttribute("spell") })
+      assert.same({ "[icon12441]", "icon147521", "icon9761" }, GroupTiles(2))   -- one alone
+      assert.same({ "Prayer of Fortitude, 5 need it", PRAYER, "player" }, { Shown() })
+
+      _G.HealWall.SetPrayerWhen("four")
+      NextFrame()
+      assert.same({ "[icon12443]", "icon9763" }, GroupTiles(1))
+    end)
+
+    describe("My raid groups", function()
+      local function Toggles()
+        local toggles = {}
+        for _, frame in ipairs(addon.FramesOn(addon.OpenSettingsPage("Buffs"), "Button")) do
+          if frame.lit then toggles[frame.text] = frame end
+        end
+        return toggles
+      end
+
+      -- The numbers lit, and whether All is
+      local function Lit()
+        local toggles, lit = Toggles(), {}
+        for group = 1, 8 do
+          if toggles[tostring(group)].lit:IsShown() then lit[#lit + 1] = group end
+        end
+        return lit, toggles.All.lit:IsShown()
+      end
+
+      local function Click(text)
+        local toggle = Toggles()[text]
+        toggle.scripts.OnClick(toggle)
+        NextFrame()
+      end
+
+      it("buffs every group by default, my own always", function()
+        assert.is_nil(_G.HealWallCharDB.raidGroups)
+        assert.same({ { 1, 2, 3, 4, 5, 6, 7, 8 }, true }, { Lit() })
+        assert.is_false(Toggles()["3"].mouseEnabled)   -- mine
+        assert.is_true(Toggles()["1"].mouseEnabled)
+        local texts = {}
+        for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
+        for _, text in ipairs({ "MY RAID GROUPS", "Only Fikus", "I buff",
+          "Your own group is always included. Click a number to add or remove a group." }) do
+          assert.is_true(texts[text], text)
+        end
+      end)
+
+      it("drops a group clicked off, saved for this character, fading its label", function()
+        Click("1")
+        assert.same({ [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true },
+          _G.HealWallCharDB.raidGroups)
+        assert.same({ { 2, 3, 4, 5, 6, 7, 8 }, false }, { Lit() })
+        assert.same({}, GroupTiles(1))
+        assert.equal(0.45, Label("G1").alpha)
+        assert.equal(1, Label("G2").alpha)
+        assert.equal("Fortitude, on raid4", (Shown()))   -- the button ignores G1
+
+        Click("1")
+        assert.is_nil(_G.HealWallCharDB.raidGroups)   -- all eight again
+        assert.equal(1, Label("G1").alpha)
+        assert.equal("Fortitude, on raid1", (Shown()))
+      end)
+
+      it("goes back to All from a few groups", function()
+        Click("1")
+        Click("2")
+        Click("All")
+        assert.is_nil(_G.HealWallCharDB.raidGroups)
+        assert.same({ { 1, 2, 3, 4, 5, 6, 7, 8 }, true }, { Lit() })
+      end)
+
+      it("keeps buffing my own group when it isn't chosen, and ignores the others", function()
+        _G.HealWall.SetRaidGroups({ [4] = true })
+        NextFrame()
+        assert.same({ { 3, 4 }, false }, { Lit() })
+        assert.same({}, GroupTiles(1))
+        assert.same({}, GroupTiles(2))
+        assert.same({ "[icon12441]", "icon9761" }, GroupTiles(3))
+        assert.equal("Fortitude, on raid5", (Shown()))
+        addon.auras.player = nil
+        AurasChanged(Bar(1))
+        NextFrame()
+        assert.equal("Fortitude, on you", (Shown()))
+
+        Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+        Buff("raid5", FORTITUDE, SHADOW)
+        AurasChanged(Bar(1))
+        AurasChanged(Bar(1, "Compact3"))
+        NextFrame()
+        assert.is_nil(Shown())   -- G1 and G2 still miss buffs, but aren't mine
+      end)
+    end)
+
+    it("leaves the tiles alone in combat, following a move once it ends", function()
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      addon.raidGroup = 1
+      fire("GROUP_ROSTER_UPDATE")
+      _G.HealWall.SetRaidGroups({ [4] = true })
+      Wait(0.5)   -- an error here means a blocked action
+
+      addon.inCombat, addon.secretAuras = false, false
+      fire("PLAYER_REGEN_ENABLED")
+      NextFrame()
+      assert.equal("2", _G.HealWallCompact1:GetAttribute("groupFilter"))
+      assert.equal(0.45, Label("G2").alpha)
+      assert.equal(1, Label("G4").alpha)
+      assert.same({}, GroupTiles(1))
+    end)
+  end)
+
+  it("shows no group tiles outside a raid, whatever the raid groups chosen", function()
+    Join()
+    _G.HealWall.SetRaidGroups({ [5] = true })
+    units.raid1 = { name = "Tanky", class = "WARRIOR" }
+    Seat(Bar(1, "Compact1"), "raid1")
+    NextFrame()
+    assert.same({ "[icon1244×2]", "icon14752×1", "icon976×2", "icon588×1" }, Tiles())
+    for _, tile in ipairs(addon.frames) do
+      if rawget(tile, "style") and tile.parent ~= Button() then assert.is_false(tile:IsShown()) end
+    end
+  end)
+
+  it("marks my group on the open Buffs page as I join a raid in group 1, and unmarks it as I leave", function()
+    Join()
+    _G.HealWall.SetRaidGroups({ [4] = true })
+    local page = addon.OpenSettingsPage("Buffs")
+    local one
+    for _, frame in ipairs(addon.FramesOn(page, "Button")) do
+      if frame.lit and frame.text == "1" then one = frame end
+    end
+    assert.is_false(one.lit:IsShown())
+
+    addon.raidGroup = 1   -- the party's group, so my column stays as it is
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ true, false }, { one.lit:IsShown(), one.mouseEnabled })
+
+    addon.raidGroup = nil
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ false, true }, { one.lit:IsShown(), one.mouseEnabled })
+  end)
+
   describe("while auras are secret", function()
     it("hides everything in combat without touching the button, and shows it again after", function()
       Join({ { name = "Yolo", class = "WARRIOR" } })
@@ -805,13 +1061,13 @@ describe("missing buffs", function()
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
-      -- The "In combat too" card, the page's fourth, and the note under the page
+      -- The "In combat too" card, the page's fifth, and the note under the page
       local page = _G.HealWallSettings.pages.Buffs
       local cards = {}
       for _, frame in ipairs(addon.FramesOn(page, "Frame")) do
         if frame.chip then cards[#cards + 1] = frame end
       end
-      local heading = cards[4]
+      local heading = cards[5]
       local note
       for _, frame in ipairs(addon.frames) do
         if (rawget(frame, "text") or ""):find("^Untick") then note = frame end

@@ -121,6 +121,24 @@ function ns.NextBuff(buffs, members, isInRange, hasFailed)
   return firstBuff, firstMember, false
 end
 
+-- "My raid groups", saved per character: nil for All, or the chosen groups as a set. My own
+-- group always counts.
+function ns.IsRaidGroupChosen(chosen, group, myGroup)
+  return chosen == nil or chosen[group] == true or group == myGroup
+end
+
+-- The choice once a group's number is clicked: that group added or removed. From All, every
+-- other group stays chosen, and with all eight chosen it is All again.
+function ns.ToggledRaidGroups(chosen, group, groupCount)
+  local toggled, isAll = {}, true
+  for each = 1, groupCount do
+    local isChosen = ns.IsRaidGroupChosen(chosen, each) ~= (each == group)
+    toggled[each] = isChosen or nil
+    isAll = isAll and isChosen
+  end
+  return not isAll and toggled or nil
+end
+
 -- The highest Prayer rank isKnown(spellID) accepts, { spellID, candle }, or nil
 function ns.HighestKnownPrayer(buff, isKnown)
   local ranks = buff.prayerRanks or {}

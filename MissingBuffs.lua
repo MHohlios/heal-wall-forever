@@ -1,6 +1,7 @@
 -- HealWall: shows the buffs each player misses on their bar, and a button above the display
 -- that casts the next one, with a tile for each buff under it that counts who misses it and
--- casts that buff alone. Where enough need a buff, both cast its Prayer on me instead.
+-- casts that buff alone. Where enough need a buff, both cast its Prayer on me instead. In a
+-- raid each other group I buff ("My raid groups") has its own tiles beside its label.
 --
 -- Auras are secret in combat, encounters and PvP matches, so they are read only while the
 -- game says they aren't, and everything here hides the rest of the time. The button is
@@ -15,14 +16,23 @@ local ICON_SIZE = 26
 local SMALL_SIZE = 26      -- a Small button is a square this big
 local SMALL_TEXT_GAP = 4   -- between a Small button and its label
 local GLOW = 3             -- how wide a Small missing Inner Fire button's glow is, inside its edge
-local TILE_WIDTH = 31   -- four fit the button's width
-local TILE_HEIGHT = 17
-local TILE_ICON = 11
-local BADGE_WIDTH, BADGE_HEIGHT = 6, 7   -- the G on a tile whose next cast is a Prayer
-local BADGE_OFFSET = 1   -- how far it sticks out past the icon's corner, inside the tile's border
 local GAP = 2
 local NAME_SIZE = 10
 local DETAIL_SIZE = 9
+-- A tile's size, its icon's and where it starts, the G on a tile whose next cast is a
+-- Prayer, the count's text and the gap to the next tile. Under the button four fit its
+-- width. Beside a raid group's label, past "G8", up to three fit the compact column, and a
+-- group holds at most 5, so the count is one digit.
+local BUTTON_TILE = {
+  width = 31, height = 17, icon = 11, iconX = 3, badgeWidth = 6, badgeHeight = 7,
+  textSize = DETAIL_SIZE, gap = GAP, count = "×%d",
+}
+local GROUP_TILE = {
+  width = 16, height = 10, icon = 8, iconX = 1, badgeWidth = 5, badgeHeight = 6,
+  textSize = 7, gap = 1, count = "%d",
+}
+local GROUP_TILES_X = 14   -- where a group's tiles start, from its label's left
+local BADGE_OFFSET = 1   -- how far the G sticks out past the icon's corner, inside the tile's border
 local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
 local ICON_GAP = 1
 -- Where a bar's icons start, from its health bar's bottom left: inside the lit edge. On a
@@ -340,14 +350,15 @@ local function ShowTileTooltip(tile)
   GameTooltip:Show()
 end
 
--- A tile for each buff: a secure button that casts its own buff, armed by ShowTiles. They
--- sit on the next-buff button, so they hide with it, and with its holder in combat.
-local function AddTiles()
-  button.Tiles = {}
-  for index in ipairs(ns.ClassBuffs()) do
-    local tile = CreateFrame("Button", nil, button, "SecureActionButtonTemplate")
-    tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
-    tile:SetPoint("TOPLEFT", button, "BOTTOMLEFT", (index - 1) * (TILE_WIDTH + GAP), -GAP)
+-- count tiles, left to right from anchor's point: each a secure button that casts its own
+-- buff, armed by ShowTiles. Out of combat only.
+local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
+  local tiles = {}
+  for index = 1, count do
+    local tile = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+    tile.style = style
+    tile:SetSize(style.width, style.height)
+    tile:SetPoint(point, anchor, relativePoint, (index - 1) * (style.width + style.gap), y)
     -- Casts on the release, whatever the game's "cast on key down" setting
     tile:RegisterForClicks("AnyUp")
     tile:SetAttribute("useOnKeyDown", false)
@@ -356,24 +367,79 @@ local function AddTiles()
     tile:SetScript("OnEnter", ShowTileTooltip)
     tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
     AddBox(tile, 1)
-    tile.Icon:SetSize(TILE_ICON, TILE_ICON)
-    tile.Icon:SetPoint("LEFT", 3, 0)
-    tile.Count = AddText(tile, DETAIL_SIZE)
+    tile.Icon:SetSize(style.icon, style.icon)
+    tile.Icon:SetPoint("LEFT", style.iconX, 0)
+    tile.Count = AddText(tile, style.textSize)
     tile.Count:SetPoint("LEFT", tile.Icon, "RIGHT", 1, 0)
     -- Over the icon's bottom right corner, so it never pushes the count out of the tile
     tile.Badge = tile:CreateTexture(nil, "ARTWORK", nil, 1)
-    tile.Badge:SetSize(BADGE_WIDTH, BADGE_HEIGHT)
+    tile.Badge:SetSize(style.badgeWidth, style.badgeHeight)
     tile.Badge:SetPoint("BOTTOMRIGHT", tile.Icon, BADGE_OFFSET, -BADGE_OFFSET)
     tile.Badge:SetColorTexture(unpack(GOLD))
-    tile.BadgeText = AddText(tile, BADGE_HEIGHT - 1)
+    tile.BadgeText = AddText(tile, style.badgeHeight - 1)
     tile.BadgeText:SetPoint("CENTER", tile.Badge)
     tile.BadgeText:SetTextColor(unpack(BADGE_TEXT))
     tile.BadgeText:SetText("G")
     local hover = tile:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
     hover:SetColorTexture(1, 1, 1, HOVER_ALPHA)
-    button.Tiles[index] = tile
+    tiles[index] = tile
   end
+  return tiles
+end
+
+-- The tiles under the next-buff button. They sit on it, so they hide with it, and with its
+-- holder in combat.
+local function AddTiles()
+  button.Tiles = NewTiles(button, #ns.ClassBuffs(), BUTTON_TILE, "TOPLEFT", button, "BOTTOMLEFT", -GAP)
+end
+
+-- In a raid, the other groups' tiles beside their labels, each row { header, tiles }: the
+-- group is the header's and its bars are the header's buttons
+local groupRows = {}
+
+-- The buffs others can have: all but those only on me. A group's tiles show only these, so
+-- they never outnumber its tiles, even with my bar in a compact column.
+local function OthersBuffs(buffs)
+  local others = {}
+  for _, buff in ipairs(buffs) do
+    if not buff.onlyMe then others[#others + 1] = buff end
+  end
+  return others
+end
+
+-- Called once for each compact column, out of combat, as the display is built. The game
+-- hides the tiles as combat starts, and shows them again after.
+function ns.AddGroupTiles(root, header, label)
+  if not ns.ClassBuffs() then return end
+  local row = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
+  row:SetPoint("LEFT", label, "LEFT", GROUP_TILES_X, 0)
+  row:SetSize(ns.COMPACT_WIDTH - GROUP_TILES_X, GROUP_TILE.height)
+  RegisterStateDriver(row, "visibility", "[combat] hide; show")
+  local tiles = NewTiles(row, #OthersBuffs(ns.ClassBuffs()), GROUP_TILE, "LEFT", row, "LEFT", 0)
+  for _, tile in ipairs(tiles) do tile:Hide() end
+  groupRows[#groupRows + 1] = { header = header, tiles = tiles }
+end
+
+-- Saved per character: nil for All, or the chosen groups as a set (ns.IsRaidGroupChosen)
+function ns.SetRaidGroups(chosen)
+  HealWallCharDB.raidGroups = chosen
+  ns.FadeUnchosenGroups()
+  updater:Show()
+end
+
+local function RowGroup(row)
+  return tonumber(row.header:GetAttribute("groupFilter"))
+end
+
+local function IsRowChosen(row)
+  return ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, RowGroup(row))
+end
+
+local function RowBars(row)
+  local rowBars = {}
+  for index = 1, ns.GROUP_SIZE do rowBars[index] = row.header:GetAttribute("child" .. index) end
+  return rowBars
 end
 
 -- In combat: the battle buff
@@ -520,7 +586,7 @@ end
 -- the display, to keep on screen, or nothing for a class without buffs.
 function ns.CreateBuffButton(root, rowRoom)
   if not ns.ClassBuffs() then return end
-  holderRoom = rowRoom + GAP + TILE_HEIGHT + GAP
+  holderRoom = rowRoom + GAP + BUTTON_TILE.height + GAP
   -- The game hides what this holds as combat starts, and shows it again after
   holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
   holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, holderRoom)
@@ -612,9 +678,9 @@ local function HasFailed(bar)
 end
 
 -- My bar, then the rest in display order
-local function MeFirst()
+local function MeFirst(someBars)
   local ordered = {}
-  for _, bar in ipairs(bars) do
+  for _, bar in ipairs(someBars) do
     if bar.isMe then table.insert(ordered, 1, bar) else ordered[#ordered + 1] = bar end
   end
   return ordered
@@ -645,15 +711,15 @@ local function TileTarget(buff, members)
   return cast
 end
 
--- Arms a tile for each buff someone misses, with its count. The gold one is the buff the
--- button casts next; with nobody in range a tile fades and, with no spell, is dead.
-local function ShowTiles(buffs, castBuff, members)
+-- Arms a tile for each buff one of these members misses, with how many do. The gold one is
+-- castBuff, the buff cast next; with nobody in range a tile fades and, with no spell, is dead.
+local function ShowTiles(tiles, buffs, castBuff, members)
   local count = 0
   for _, buff in ipairs(buffs) do
-    local missing = ns.CountMissing(buff, bars)
+    local missing = ns.CountMissing(buff, members)
     if missing > 0 then
       count = count + 1
-      local tile = button.Tiles[count]
+      local tile = tiles[count]
       local cast = TileTarget(buff, members)
       local isInRange = cast.isInRange
       tile.buff, tile.cast = buff, cast
@@ -666,12 +732,52 @@ local function ShowTiles(buffs, castBuff, members)
       tile.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
       tile.Icon:SetDesaturated(not isInRange)
       tile.Icon:SetAlpha(isInRange and 1 or DIM_ICON_ALPHA)
-      tile.Count:SetText("×" .. missing)
+      tile.Count:SetFormattedText(tile.style.count, missing)
       tile.Count:SetTextColor(unpack(isNext and GOLD or isInRange and WHITE or DIM_TEXT))
       if GameTooltip:IsOwned(tile) then ShowTileTooltip(tile) end
     end
   end
-  for index, tile in ipairs(button.Tiles) do tile:SetShown(index <= count) end
+  for index, tile in ipairs(tiles) do tile:SetShown(index <= count) end
+end
+
+-- My group's bars: the big ones
+local function MyGroupBars()
+  local mine = {}
+  for _, bar in ipairs(bars) do
+    if not bar.parts.isCompact then mine[#mine + 1] = bar end
+  end
+  return mine
+end
+
+-- The bars the button buffs: in a raid my group's and the chosen groups', otherwise all
+local function BuffedBars(inRaid)
+  if not inRaid then return bars end
+  local buffed = MyGroupBars()
+  for _, row in ipairs(groupRows) do
+    if IsRowChosen(row) then
+      for _, bar in ipairs(RowBars(row)) do buffed[#buffed + 1] = bar end
+    end
+  end
+  return buffed
+end
+
+local function HideGroupTiles(row)
+  for _, tile in ipairs(row.tiles) do tile:Hide() end
+end
+
+-- In a raid, each chosen group's tiles count that group alone, the gold one the buff it
+-- needs next
+local function ShowGroupTiles(buffs, inRaid)
+  buffs = OthersBuffs(buffs)
+  for _, row in ipairs(groupRows) do
+    if inRaid and IsRowChosen(row) then
+      local members = RowBars(row)
+      local buff, _, isInRange = ns.NextBuff(buffs, members, IsInRange, HasFailed)
+      ShowTiles(row.tiles, buffs, isInRange and buff, members)
+    else
+      HideGroupTiles(row)
+    end
+  end
 end
 
 -- Reads a bar again twice a second while it misses something, since people move, and
@@ -698,7 +804,10 @@ end
 
 -- Hides everything while auras are secret. In combat the game has hidden the button already.
 local function HideAll()
-  if not InCombatLockdown() then HideButton() end
+  if not InCombatLockdown() then
+    HideButton()
+    for _, row in ipairs(groupRows) do HideGroupTiles(row) end
+  end
   if not isShowing then return end
   isShowing = false
   for _, bar in ipairs(bars) do bar.missingIcons:Hide() end
@@ -719,15 +828,18 @@ local function Refresh()
   end
   changed = {}
 
-  local members = MeFirst()
+  -- In a raid the tiles under the button are my group's, beside the others' own
+  local inRaid = IsInRaid()
+  local members = MeFirst(BuffedBars(inRaid))
   local buff = ns.NextBuff(buffs, members, IsInRange, HasFailed)
   if buff then
     local cast = TileTarget(buff, members)
-    ShowTiles(buffs, cast.isInRange and buff, members)
+    ShowTiles(button.Tiles, buffs, cast.isInRange and buff, inRaid and MeFirst(MyGroupBars()) or members)
     ShowButton(buff, cast)
   else
     HideButton()
   end
+  ShowGroupTiles(buffs, inRaid)
   ScheduleRecheck()
 end
 
