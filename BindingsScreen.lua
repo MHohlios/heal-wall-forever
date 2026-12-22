@@ -41,7 +41,7 @@ local function TreeName(group)
   return ns.MainTreeName(trees, className)
 end
 
--- The action menu's value for a binding: "none", "target", "menu" or a spell name
+-- The action menu's value for a binding: "none", "target", "focus", "menu" or a spell name
 local function ChoiceOf(binding)
   if not binding then return "none" end
   if binding.action == "spell" then return binding.spell end
@@ -50,7 +50,7 @@ end
 
 local function BindingFor(choice)
   if choice == "none" then return nil end
-  if choice == "target" or choice == "menu" then return { action = choice } end
+  if choice == "target" or choice == "focus" or choice == "menu" then return { action = choice } end
   return { action = "spell", spell = choice }
 end
 
@@ -170,6 +170,7 @@ local function SetUpActionMenu(row)
     end
     root:CreateRadio("None", IsSelected, Select, "none")
     root:CreateRadio("Target", IsSelected, Select, "target")
+    root:CreateRadio("Focus", IsSelected, Select, "focus")
     root:CreateRadio("Menu", IsSelected, Select, "menu")
     for _, spell in ipairs(ns.Spellbook().names) do
       root:CreateRadio(spell, IsSelected, Select, spell)
