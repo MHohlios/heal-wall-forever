@@ -750,11 +750,20 @@ describe("missing buffs", function()
         local holder = GroupTile(1, 1).parent
         local last = GroupTile(1, 3)   -- Fortitude, Spirit and Shadow Protection; Inner Fire is mine alone
         assert.equal(3, #GroupRows()[1])
-        local labelToTile = holder.anchor[4]
-        assert.equal("LEFT", holder.anchor[3])   -- from the label's left, whichever side
+        local point, bar, barPoint, labelToTile, labelMiddle = unpack(holder.anchor)
+        -- The label's left, whichever side, and its middle: the 2 above the bar and half the label's 10
+        assert.same({ "LEFT", Bar(1, "Compact1"), "TOPLEFT" }, { point, bar, barPoint })
+        assert.equal(2 + 10 / 2, labelMiddle)
         assert.is_true(labelToTile >= 12)   -- past "G8"
         assert.is_true(labelToTile + last.anchor[4] + last.width <= 66)
         assert.is_true(last.height <= 10)
+      end
+    end)
+
+    it("builds a secure row for each other group, anchored to a bar, as the game requires", function()
+      assert.equal(14, #GroupRows())   -- seven compact columns and seven big
+      for _, row in ipairs(GroupRows()) do
+        assert.is_not_true(rawget(row[1].parent.anchor[2], "isRegion"))
       end
     end)
 

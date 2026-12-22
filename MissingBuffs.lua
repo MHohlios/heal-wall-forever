@@ -411,10 +411,12 @@ end
 -- Called once for each other group's column, compact or big, out of combat, as the display
 -- is built. A big column takes the compact column's tiles, which fit beside either label.
 -- The game hides the tiles as combat starts, and shows them again after.
-function ns.AddGroupTiles(root, header, label)
+function ns.AddGroupTiles(root, header, labelHeight)
   if not ns.ClassBuffs() then return end
   local row = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
-  row:SetPoint("LEFT", label, "LEFT", GROUP_TILES_X, 0)
+  -- The game won't anchor a secure frame to the label, a region. So it anchors to the
+  -- column's first bar, under which the label sits ns.ROW_GAP up, centring the row on it.
+  row:SetPoint("LEFT", header:GetAttribute("child1"), "TOPLEFT", GROUP_TILES_X, ns.ROW_GAP + labelHeight / 2)
   row:SetSize(ns.COMPACT_WIDTH - GROUP_TILES_X, GROUP_TILE.height)
   RegisterStateDriver(row, "visibility", "[combat] hide; show")
   local tiles = NewTiles(row, #OthersBuffs(ns.ClassBuffs()), GROUP_TILE, "LEFT", row, "LEFT", 0)

@@ -49,6 +49,7 @@ local function NewFrame(frames, name)
   -- A button's textures, and those the game tints by dispel type with their options
   function frame:CreateTexture()
     local texture = NewFrame(frames)
+    texture.isRegion = true
     self.textures = rawget(self, "textures") or {}
     self.textures[#self.textures + 1] = texture
     return texture
@@ -133,7 +134,13 @@ local function NewFrame(frames, name)
   end
   function frame:GetStatusBarTexture()
     self.fill = rawget(self, "fill") or NewFrame(frames)
+    self.fill.isRegion = true
     return self.fill
+  end
+  function frame.CreateFontString()
+    local fontString = NewFrame(frames)
+    fontString.isRegion = true
+    return fontString
   end
   frames[#frames + 1] = frame
   if name then _G[name] = frame end
@@ -145,8 +152,24 @@ local function NewFrame(frames, name)
   end })
 end
 
--- Like the game, refuses an addon's changes to a protected frame in combat
+-- Like the game, refuses to anchor a protected frame to a region: a texture or font string
+local function RefuseRegionAnchor(method, target)
+  assert(not (type(target) == "table" and rawget(target, "isRegion")),
+    method .. " failed because[Cannot anchor protected frames to regions]")
+end
+
+-- Like the game, refuses an addon's changes to a protected frame in combat, and its anchors
+-- to regions
 local function Protect(frame)
+  local setPoint, setAllPoints = frame.SetPoint, frame.SetAllPoints
+  function frame:SetPoint(point, relativeTo, ...)
+    RefuseRegionAnchor("SetPoint", relativeTo)
+    return setPoint(self, point, relativeTo, ...)
+  end
+  function frame:SetAllPoints(target)
+    RefuseRegionAnchor("SetAllPoints", target)
+    return setAllPoints(self, target)
+  end
   for _, method in ipairs({ "SetAttribute", "Show", "Hide", "SetShown", "SetPoint", "SetSize", "SetAlpha" }) do
     local original = frame[method]
     frame[method] = function(...)
