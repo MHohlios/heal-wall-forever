@@ -417,8 +417,9 @@ end
 
 -- A flat button that opens a list of choices under it. Entries() returns the list, each
 -- { value, text, icon } for a choice, { separator = true } or { header = text }, and the
--- value chosen now. Picking a choice closes the list and calls onSelect with its value.
--- Refresh shows the chosen entry's icon and text on the button.
+-- value chosen now, then the text to show when no entry has that value. Picking a choice
+-- closes the list and calls onSelect with its value. Refresh shows the chosen entry's icon
+-- and text on the button.
 function UI.Dropdown(parent, width, Entries, onSelect)
   if not list then CreateList() end
   local dropdown = CreateFrame("Button", nil, parent)
@@ -441,8 +442,8 @@ function UI.Dropdown(parent, width, Entries, onSelect)
   dropdown.label:SetWordWrap(false)
 
   function dropdown.Refresh()
-    local entries, selected = Entries()
-    local chosen = {}
+    local entries, selected, unlistedText = Entries()
+    local chosen = { text = unlistedText }
     for _, entry in ipairs(entries) do
       if entry.value ~= nil and entry.value == selected then chosen = entry end
     end

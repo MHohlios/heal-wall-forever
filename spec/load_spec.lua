@@ -755,6 +755,16 @@ describe("logging in", function()
     assert.is_false(rankPicker:IsShown())
   end)
 
+  it("still names a saved spell and rank the spellbook doesn't list", function()
+    LogIn()
+    _G.HealWall.SetBinding("1", { action = "spell", spell = "Flash Heal", rank = 2 })
+    table.remove(addon.spells, 2)
+    table.remove(addon.spells, 1)
+    fire("SPELLS_CHANGED")
+    local pickers = addon.DropdownsOn(addon.OpenSettingsPage("Clicks"))
+    assert.same({ "Flash Heal", "Rank 2" }, { pickers[1].label.text, pickers[2].label.text })
+  end)
+
   it("offers Focus after Target, setting the hovered player as focus with that click", function()
     LogIn()
     local spellPicker = addon.DropdownsOn(addon.OpenSettingsPage("Clicks"))[1]

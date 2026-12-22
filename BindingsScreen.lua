@@ -173,7 +173,11 @@ end
 
 local function CreateActionPicker(card, row)
   return UI.Dropdown(card, ACTION_WIDTH,
-    function() return ActionEntries(ns.Spellbook()), ChoiceOf(ns.ActiveBindings()[row.click()]) end,
+    function()
+      -- A saved spell this spec doesn't know isn't listed, but still shows by name
+      local choice = ChoiceOf(ns.ActiveBindings()[row.click()])
+      return ActionEntries(ns.Spellbook()), choice, choice
+    end,
     function(choice)
       ns.SetBinding(row.click(), BindingFor(choice))
       Refresh()
@@ -184,7 +188,10 @@ end
 local function CreateRankPicker(card, row)
   local function Binding() return ns.ActiveBindings()[row.click()] end
   return UI.Dropdown(card, RANK_WIDTH,
-    function() return RankEntries(Binding().spell), Binding().rank or LATEST_RANK end,
+    function()
+      local rank = Binding().rank
+      return RankEntries(Binding().spell), rank or LATEST_RANK, rank and ("Rank " .. rank)
+    end,
     function(rank)
       local chosen = rank ~= LATEST_RANK and rank or nil
       ns.SetBinding(row.click(), { action = "spell", spell = Binding().spell, rank = chosen })
