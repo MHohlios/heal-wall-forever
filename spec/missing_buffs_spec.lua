@@ -855,6 +855,26 @@ describe("missing buffs", function()
         NextFrame()
         assert.is_nil(Shown())   -- G1 and G2 still miss buffs, but aren't mine
       end)
+
+      it("counts another group's big column as that group's, not mine, in the big layout", function()
+        addon.members = 25
+        _G.HealWall.SetRaidLayout("bigRaidLayout", "all")
+        -- The game empties the compact columns and seats G1 in its big column
+        for column, count in ipairs({ 2, 1, 1 }) do
+          for index = 1, count do Seat(Bar(index, "Compact" .. column), nil) end
+        end
+        Seat(Bar(1, "Big1"), "raid1")
+        Seat(Bar(2, "Big1"), "raid2")
+        _G.HealWall.SetRaidGroups({ [4] = true })
+        NextFrame()
+        assert.same({}, GroupTiles(8))   -- G1's big column's
+        assert.is_nil(Shown())   -- G1 misses buffs, but isn't mine
+
+        _G.HealWall.SetRaidGroups(nil)
+        NextFrame()
+        assert.same({ "[icon12442]", "icon9762" }, GroupTiles(8))
+        assert.equal("Fortitude, on raid1", (Shown()))
+      end)
     end)
 
     it("leaves the tiles alone in combat, following a move once it ends", function()

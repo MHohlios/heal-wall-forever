@@ -12,6 +12,7 @@ local ROW_HEIGHT = 30
 local CONTROL_X = 162   -- where a row's control starts, after its label
 local CHECK_WIDTH = 320
 local TOOLTIP_PLACE_WIDTH = 110   -- each segment of the tooltip placement switch
+local RAID_LAYOUT_WIDTH = 84      -- each segment of the raid layout switches
 local DIMMED_ALPHA = 0.4
 
 local function Percent(scale)
@@ -49,12 +50,18 @@ end
 local function CreateFramePage(page)
   local layout = UI.Card(page, "Layout", false)
   UI.Stack(layout)
-  layout:SetHeight(CardHeight(2))
+  layout:SetHeight(CardHeight(4))
   local raidSide = UI.Segmented(layout, { { "left", "Left" }, { "right", "Right" } }, 60, ns.SetRaidSide)
-  AddRow(layout, 1, "Raid groups", raidSide, "of your own group")
+  AddRow(layout, 1, "Other raid groups go", raidSide)
+  local smallRaids = UI.Segmented(layout, { { "mine", "My group big" }, { "both", "Both big" } }, RAID_LAYOUT_WIDTH,
+    function(choice) ns.SetRaidLayout("smallRaidLayout", choice) end)
+  AddRow(layout, 2, "Raids of 10 or fewer", smallRaids)
+  local bigRaids = UI.Segmented(layout, { { "mine", "My group big" }, { "all", "All big" } }, RAID_LAYOUT_WIDTH,
+    function(choice) ns.SetRaidLayout("bigRaidLayout", choice) end)
+  AddRow(layout, 3, "Bigger raids", bigRaids)
 
   local scale = UI.Slider(layout, 170)
-  AddRow(layout, 2, "Scale", scale)
+  AddRow(layout, 4, "Scale", scale)
   local percent = UI.Text(layout, 12)
   percent:SetPoint("LEFT", scale, "RIGHT", 10, 0)
   scale:SetMinMaxValues(MIN_SCALE, MAX_SCALE)
@@ -83,10 +90,12 @@ local function CreateFramePage(page)
     DimTooltipPlace()
   end)
 
-  UI.Note(page, behaviour):SetText("Moving and scaling wait until combat ends.")
+  UI.Note(page, behaviour):SetText("Moving, scaling and raid layouts wait until combat ends.")
 
   return function()
     raidSide.ShowChosen(HealWallDB.raidSide)
+    smallRaids.ShowChosen(HealWallDB.smallRaidLayout)
+    bigRaids.ShowChosen(HealWallDB.bigRaidLayout)
     scale:SetValue(HealWallDB.scale)
     lock:SetChecked(HealWallDB.locked)
     clickTooltip:SetChecked(HealWallDB.clickTooltip)

@@ -466,6 +466,8 @@ function M.Load()
   M.raidIndex = 3
   M.raidZones = {}
   _G.IsInRaid = function() return M.raidGroup ~= nil end
+  M.members = 0   -- the players in my group or raid, me included
+  _G.GetNumGroupMembers = function() return M.members end
   M.inParty = false   -- a spec sets this to be in a party; a raid is a group too
   _G.IsInGroup = function() return M.inParty or M.raidGroup ~= nil end
   _G.UnitInRaid = function(unit)

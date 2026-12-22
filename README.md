@@ -11,7 +11,7 @@ them. While you hover, a tooltip beside the frame, or where the game puts its ow
 gives the player's level, class and zone and lists what each click does, highlighting the
 modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
-the click tooltip and where it goes, the raid groups' side and scale), Clicks, Buffs and Consumables. Each card in it
+the click tooltip and where it goes, the raid groups' side and layout, and scale), Clicks, Buffs and Consumables. Each card in it
 says whether it applies to all your characters or only this one, and the footer says whether
 changes apply now or once combat ends. On the Clicks page, each button's Spell and Rank are
 HealWall's own dropdowns, and resetting or sharing clicks asks Yes or No in a small dialog
@@ -44,6 +44,12 @@ label or Loud edge. A
 compact pet bar shows the pet's name, Prayer of Mending and one debuff. Every bar, big or
 compact, takes the same clicks. If you're moved to another raid group in combat, the big
 column switches to it when combat ends.
+
+The Frame page's Layout card can show the other groups big too, separately for raids of 10
+or fewer players ("My group big" or "Both big") and bigger raids ("My group big" or "All
+big"), for all your characters. Big, every group shows on bars like your own group's, four
+groups to a row with yours first, on the side you chose. HealWall switches layout by itself
+as the raid crosses 10 players, once combat ends. Outside a raid nothing changes.
 
 A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only

@@ -408,8 +408,9 @@ local function OthersBuffs(buffs)
   return others
 end
 
--- Called once for each compact column, out of combat, as the display is built. The game
--- hides the tiles as combat starts, and shows them again after.
+-- Called once for each other group's column, compact or big, out of combat, as the display
+-- is built. A big column takes the compact column's tiles, which fit beside either label.
+-- The game hides the tiles as combat starts, and shows them again after.
 function ns.AddGroupTiles(root, header, label)
   if not ns.ClassBuffs() then return end
   local row = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
@@ -740,11 +741,16 @@ local function ShowTiles(tiles, buffs, castBuff, members)
   for index, tile in ipairs(tiles) do tile:SetShown(index <= count) end
 end
 
--- My group's bars: the big ones
+-- My group's bars: those in no other group's column, as the other groups' bars are big too
+-- in the big raid layout
 local function MyGroupBars()
+  local others = {}
+  for _, row in ipairs(groupRows) do
+    for _, bar in ipairs(RowBars(row)) do others[bar] = true end
+  end
   local mine = {}
   for _, bar in ipairs(bars) do
-    if not bar.parts.isCompact then mine[#mine + 1] = bar end
+    if not others[bar] then mine[#mine + 1] = bar end
   end
   return mine
 end
