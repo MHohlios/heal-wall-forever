@@ -50,19 +50,27 @@ function UI.Gradient(texture, orientation, from, fromAlpha, to, toAlpha)
     CreateColor(to[1], to[2], to[3], toAlpha))
 end
 
--- A 1-pixel line round region, drawn on frame, which is the region unless given
+-- A 1-pixel line round region, drawn on frame, which is the region unless given. Returns
+-- its four edges, for recoloring.
 function UI.Border(frame, color, alpha, region)
   region = region or frame
-  local edges = {
+  local corners = {
     { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" },
     { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" },
   }
-  for index, corners in ipairs(edges) do
+  local edges = {}
+  for index, ends in ipairs(corners) do
     local edge = UI.Fill(frame, "BORDER", color, alpha)
-    edge:SetPoint(corners[1], region)
-    edge:SetPoint(corners[2], region)
+    edge:SetPoint(ends[1], region)
+    edge:SetPoint(ends[2], region)
     if index <= 2 then edge:SetHeight(1) else edge:SetWidth(1) end
+    edges[index] = edge
   end
+  return edges
+end
+
+local function PaintBorder(edges, color, alpha)
+  for _, edge in ipairs(edges) do Paint(edge, color, alpha) end
 end
 
 -- A frame filled with color and bordered
@@ -256,4 +264,273 @@ function UI.Slider(parent, width)
   fill:SetPoint("RIGHT", thumb, "CENTER")
   UI.Gradient(fill, "HORIZONTAL", { 0.184, 0.541, 0.275 }, 1, C.accent, 1)
   return slider
+end
+
+local DROPDOWN_HEIGHT = 22
+local ITEM_HEIGHT, HEADER_HEIGHT, SEPARATOR_HEIGHT = 20, 16, 7
+local LIST_MAX_HEIGHT, LIST_PADDING = 400, 3
+local ARROW = "Interface\\Buttons\\Arrow-Down-Up"
+
+-- The open dropdown's list. There is one, so only one list is ever open.
+local list
+
+-- Its border: the accent while open, a softer accent while pointed at
+local function ShowDropdownState(dropdown)
+  if list.owner == dropdown then
+    PaintBorder(dropdown.edges, C.accent)
+  elseif dropdown.hovered then
+    PaintBorder(dropdown.edges, C.accent, 0.8)
+  else
+    PaintBorder(dropdown.edges, C.border)
+  end
+end
+
+local function CloseList()
+  local owner = list and list.owner
+  if not owner then return end
+  list.owner = nil
+  list:UnregisterEvent("GLOBAL_MOUSE_DOWN")
+  list:Hide()
+  ShowDropdownState(owner)
+end
+
+-- Scrolls the list's content to offset pixels down, with a thin thumb on the right while
+-- it is longer than the list
+local function ScrollList(offset)
+  local visible = math.min(list.contentHeight, LIST_MAX_HEIGHT)
+  local overflow = list.contentHeight - visible
+  list.offset = math.min(overflow, math.max(0, offset))
+  list.scroll:SetVerticalScroll(list.offset)
+  list.thumb:SetShown(overflow > 0)
+  if overflow <= 0 then return end
+  local thumbHeight = visible * visible / list.contentHeight
+  list.thumb:SetHeight(thumbHeight)
+  list.thumb:SetPoint("TOPRIGHT", -2, -LIST_PADDING - list.offset / overflow * (visible - thumbHeight))
+end
+
+local function OnListWheel(_, delta)
+  ScrollList(list.offset - delta * 3 * ITEM_HEIGHT)
+end
+
+-- One line of the list: a choice, a separator or a section header
+local function CreateListItem()
+  local item = CreateFrame("Button", nil, list.content)
+  local highlight = UI.Fill(item, "HIGHLIGHT", { 1, 1, 1 }, 0.06)
+  highlight:SetAllPoints()
+  item.marker = UI.Fill(item, "ARTWORK", C.accent)
+  item.marker:SetSize(3, 14)
+  item.marker:SetPoint("LEFT", 2, 0)
+  item.icon = item:CreateTexture(nil, "ARTWORK")
+  item.icon:SetSize(14, 14)
+  item.icon:SetPoint("LEFT", 9, 0)
+  item.label = UI.Text(item, 11, C.dim)
+  item.line = UI.Fill(item, "ARTWORK", C.line)
+  item.line:SetHeight(1)
+  item.line:SetPoint("LEFT", 6, 0)
+  item.line:SetPoint("RIGHT", -6, 0)
+  item:SetScript("OnClick", function(self)
+    local owner = list.owner
+    CloseList()
+    owner.onSelect(self.value)
+  end)
+  return item
+end
+
+-- Shows entry on item and returns the item's height
+local function ShowListItem(item, entry, selected)
+  local isChoice = not (entry.separator or entry.header)
+  local height = entry.separator and SEPARATOR_HEIGHT or entry.header and HEADER_HEIGHT or ITEM_HEIGHT
+  item.value = entry.value
+  item:EnableMouse(isChoice)
+  item:SetHeight(height)
+  item.line:SetShown(entry.separator == true)
+  item.marker:SetShown(isChoice and selected)
+  item.icon:SetShown(entry.icon ~= nil)
+  item.icon:SetTexture(entry.icon)
+
+  item.label:ClearAllPoints()
+  if entry.icon then item.label:SetPoint("LEFT", item.icon, "RIGHT", 7, 0) else item.label:SetPoint("LEFT", 9, 0) end
+  item.label:SetFont(STANDARD_TEXT_FONT, entry.header and 9 or 11, "")
+  item.label:SetText(entry.header and entry.header:upper() or entry.text or "")
+  TextColor(item.label, entry.header and C.faint or selected and C.text or C.dim)
+  return height
+end
+
+local function CreateList()
+  list = CreateFrame("Frame", "HealWallDropdownList", UIParent)
+  list:SetFrameStrata("FULLSCREEN_DIALOG")
+  list:SetClampedToScreen(true)
+  list:EnableMouse(true)
+  list:EnableKeyboard(true)   -- so Escape closes the list and nothing behind it
+  UI.Fill(list, "BACKGROUND", C.panel):SetAllPoints()
+  UI.Border(list, C.accent)
+  UI.Shadow(list)
+
+  list.scroll = CreateFrame("ScrollFrame", nil, list)
+  list.scroll:SetPoint("TOPLEFT", 0, -LIST_PADDING)
+  list.scroll:SetPoint("BOTTOMRIGHT", 0, LIST_PADDING)
+  list.scroll:EnableMouseWheel(true)
+  list.scroll:SetScript("OnMouseWheel", OnListWheel)
+  list.content = CreateFrame("Frame", nil, list.scroll)
+  list.scroll:SetScrollChild(list.content)
+  list.thumb = UI.Fill(list, "OVERLAY", C.border)
+  list.thumb:SetWidth(3)
+  list.items = {}
+
+  list:SetScript("OnKeyDown", function(_, key)
+    if key == "ESCAPE" then CloseList() end
+  end)
+  -- A click anywhere but the list and its button closes it; the button's own click toggles it
+  list:SetScript("OnEvent", function()
+    if not (list:IsMouseOver() or list.owner:IsMouseOver()) then CloseList() end
+  end)
+  list:Hide()
+end
+
+local function OpenList(dropdown)
+  CloseList()
+  local entries, selected = dropdown.Entries()
+  local width = dropdown:GetWidth() + 20
+  local height = 0
+  for index, entry in ipairs(entries) do
+    local item = list.items[index] or CreateListItem()
+    list.items[index] = item
+    item:ClearAllPoints()
+    item:SetPoint("TOPLEFT", 0, -height)
+    item:SetWidth(width)
+    item:Show()
+    height = height + ShowListItem(item, entry, entry.value ~= nil and entry.value == selected)
+  end
+  for index = #entries + 1, #list.items do list.items[index]:Hide() end
+
+  list.contentHeight = height
+  list.content:SetSize(width, height)
+  list:SetSize(width, math.min(height, LIST_MAX_HEIGHT) + 2 * LIST_PADDING)
+  list:ClearAllPoints()
+  list:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -2)
+  ScrollList(0)
+  list.owner = dropdown
+  list:RegisterEvent("GLOBAL_MOUSE_DOWN")
+  list:Show()
+  ShowDropdownState(dropdown)
+end
+
+-- A flat button that opens a list of choices under it. Entries() returns the list, each
+-- { value, text, icon } for a choice, { separator = true } or { header = text }, and the
+-- value chosen now. Picking a choice closes the list and calls onSelect with its value.
+-- Refresh shows the chosen entry's icon and text on the button.
+function UI.Dropdown(parent, width, Entries, onSelect)
+  if not list then CreateList() end
+  local dropdown = CreateFrame("Button", nil, parent)
+  dropdown:SetSize(width, DROPDOWN_HEIGHT)
+  dropdown.Entries, dropdown.onSelect = Entries, onSelect
+  UI.Fill(dropdown, "BACKGROUND", C.raised):SetAllPoints()
+  dropdown.edges = UI.Border(dropdown, C.border)
+
+  dropdown.icon = dropdown:CreateTexture(nil, "ARTWORK")
+  dropdown.icon:SetSize(14, 14)
+  dropdown.icon:SetPoint("LEFT", 6, 0)
+  local arrow = dropdown:CreateTexture(nil, "ARTWORK")
+  arrow:SetTexture(ARROW)
+  arrow:SetDesaturated(true)
+  Paint(arrow, C.dim)
+  arrow:SetSize(12, 12)
+  arrow:SetPoint("RIGHT", -6, -2)
+  dropdown.label = UI.Text(dropdown, 11)
+  dropdown.label:SetPoint("RIGHT", arrow, "LEFT", -4, 0)
+  dropdown.label:SetWordWrap(false)
+
+  function dropdown.Refresh()
+    local entries, selected = Entries()
+    local chosen = {}
+    for _, entry in ipairs(entries) do
+      if entry.value ~= nil and entry.value == selected then chosen = entry end
+    end
+    dropdown.icon:SetShown(chosen.icon ~= nil)
+    dropdown.icon:SetTexture(chosen.icon)
+    dropdown.label:SetPoint("LEFT", chosen.icon and 26 or 8, 0)
+    dropdown.label:SetText(chosen.text or "")
+  end
+
+  dropdown:SetScript("OnClick", function(self)
+    if list.owner == self then CloseList() else OpenList(self) end
+  end)
+  local function ShowHovered(hovered)
+    dropdown.hovered = hovered
+    ShowDropdownState(dropdown)
+  end
+  dropdown:SetScript("OnEnter", function() ShowHovered(true) end)
+  dropdown:SetScript("OnLeave", function() ShowHovered(false) end)
+  -- Its list closes with it, such as when the settings window hides
+  dropdown:SetScript("OnHide", function(self)
+    if list.owner == self then CloseList() end
+  end)
+  return dropdown
+end
+
+-- A dialog button: No in the raised fill, Yes in the accent
+local function DialogButton(parent, text, primary, onClick)
+  local button = TextButton(parent, 11, primary and C.onAccent or C.text)
+  button:SetSize(64, 22)
+  UI.Fill(button, "BACKGROUND", primary and C.accent or C.raised):SetAllPoints()
+  UI.Border(button, primary and { 0.247, 0.627, 0.353 } or C.border)
+  UI.Fill(button, "HIGHLIGHT", { 1, 1, 1 }, 0.08):SetAllPoints()
+  button.label:SetPoint("CENTER")
+  button:SetText(text)
+  button:SetScript("OnClick", onClick)
+  return button
+end
+
+-- A yes-or-no question over frame, which it dims and keeps clicks from. Ask(title,
+-- description, onYes) shows it, the description optional; Yes or Enter closes it and calls
+-- onYes, No or Escape only closes it.
+function UI.Confirm(frame)
+  local dialog = CreateFrame("Frame", nil, frame)
+  dialog:SetAllPoints(frame)
+  dialog:SetFrameStrata("FULLSCREEN_DIALOG")
+  dialog:EnableMouse(true)
+  dialog:EnableMouseWheel(true)
+  dialog:EnableKeyboard(true)   -- so Escape answers No and closes nothing behind it
+  UI.Fill(dialog, "BACKGROUND", { 0, 0, 0 }, 0.45):SetAllPoints()
+
+  local panel = UI.Panel(dialog, C.panel)
+  panel:SetWidth(340)
+  panel:SetPoint("CENTER")
+  UI.Shadow(panel)
+  dialog.title = UI.Text(panel, 13)
+  dialog.title:SetPoint("TOPLEFT", 14, -14)
+  dialog.title:SetPoint("TOPRIGHT", -14, -14)
+  dialog.description = UI.Text(panel, 11, C.dim)
+  dialog.description:SetPoint("TOPLEFT", dialog.title, "BOTTOMLEFT", 0, -6)
+  dialog.description:SetPoint("TOPRIGHT", dialog.title, "BOTTOMRIGHT", 0, -6)
+
+  local onYes
+  function dialog.Answer(yes)
+    dialog:Hide()
+    if yes then onYes() end
+  end
+  dialog.yes = DialogButton(panel, "Yes", true, function() dialog.Answer(true) end)
+  dialog.yes:SetPoint("BOTTOMRIGHT", -14, 14)
+  dialog.no = DialogButton(panel, "No", false, function() dialog.Answer(false) end)
+  dialog.no:SetPoint("RIGHT", dialog.yes, "LEFT", -8, 0)
+
+  dialog:SetScript("OnKeyDown", function(_, key)
+    if key == "ENTER" then dialog.Answer(true) elseif key == "ESCAPE" then dialog.Answer(false) end
+  end)
+  -- Hidden with its frame, it stays hidden when the frame shows again
+  dialog:SetScript("OnHide", dialog.Hide)
+
+  function dialog.Ask(title, description, action)
+    CloseList()
+    onYes = action
+    dialog.title:SetText(title)
+    dialog.description:SetText(description or "")
+    dialog.description:SetShown(description ~= nil)
+    local text = dialog.title:GetStringHeight() + (description and 6 + dialog.description:GetStringHeight() or 0)
+    panel:SetHeight(14 + text + 16 + 22 + 14)
+    dialog:Show()
+  end
+
+  dialog:Hide()
+  return dialog
 end

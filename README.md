@@ -13,7 +13,10 @@ modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
 the click tooltip and where it goes, the raid groups' side and scale), Clicks, Buffs and Consumables. Each card in it
 says whether it applies to all your characters or only this one, and the footer says whether
-changes apply now or once combat ends. Drag the window by its header; Escape closes it.
+changes apply now or once combat ends. On the Clicks page, each button's Spell and Rank are
+HealWall's own dropdowns, and resetting or sharing clicks asks Yes or No in a small dialog
+over the window. Drag the window by its header; Escape closes it, or only the open list or
+question.
 Esc > Options > AddOns > HealWall has a button that opens it too. Drag the minimap button to move it
 around the minimap, and right-click it to lock or unlock the frame. Drag the thin ring that
 shows around the frame while you point at it to move HealWall. Your

@@ -9,7 +9,6 @@ globals = {
   "HealWallCharDB",         -- SavedVariablesPerCharacter
   "SLASH_HEALWALL1",
   "SlashCmdList",
-  "StaticPopupDialogs",
 }
 
 -- WoW API the addon reads
@@ -22,7 +21,7 @@ read_globals = {
   "C_SpellBook", "C_Spell", "C_StringUtil", "C_SpecializationInfo", "C_UnitAuras", "C_Secrets", "C_Timer",
   "GetTime", "RegisterStateDriver", "RegisterAttributeDriver",
   "AnchorUtil", "AuraContainerSortMethod", "AuraContainerSortDirection", "GameFontHighlightSmall",
-  "StaticPopup_Show", "StaticPopup_Hide", "GetNumSpecGroups", "YES", "NO",
+  "GetNumSpecGroups",
   "IsShiftKeyDown", "IsControlKeyDown", "IsAltKeyDown", "SetCursor",
   "Minimap", "GameTooltip", "GetCursorPosition", "CreateColor", "IsInGroup", "C_Item", "UnitLevel",
   "UISpecialFrames", "HideUIPanel", "SettingsPanel", "STANDARD_TEXT_FONT", "BreakUpLargeNumbers",

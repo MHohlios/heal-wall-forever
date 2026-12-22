@@ -67,6 +67,22 @@ describe("logging in", function()
     return _G.HealWallMyGroup:GetAttribute("child1")
   end
 
+  local function Click(button) button.scripts.OnClick(button) end
+
+  local function ClickReset()
+    for _, frame in ipairs(addon.frames) do
+      local text = rawget(frame, "text")
+      if text and text:find("^Reset ") then Click(frame) end
+    end
+  end
+
+  -- Opens the Clicks page, clicks the reset button and answers Yes
+  local function ResetToStarterSet()
+    addon.OpenSettingsPage("Clicks")
+    ClickReset()
+    Click(addon.Question().yes)
+  end
+
   local COLUMNS = { "MyGroup", "Compact1", "Compact2", "Compact3", "Compact4", "Compact5", "Compact6", "Compact7" }
 
   local function SortedKeys(map)
@@ -618,7 +634,7 @@ describe("logging in", function()
     _G.HealWall.SetBinding("alt-3", { action = "target" })
 
     addon.inCombat = true
-    _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
+    ResetToStarterSet()
     assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWall.ActiveBindings())
     assert.equal(139, FirstBar():GetAttribute("spell1"))
 
@@ -634,7 +650,7 @@ describe("logging in", function()
     addon.spells = {}
     fire("SPELLS_CHANGED")
 
-    _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
+    ResetToStarterSet()
     assert.same({ ["alt-3"] = { action = "target" } }, _G.HealWall.ActiveBindings())
   end)
 
@@ -699,15 +715,51 @@ describe("logging in", function()
     assert.equal("target", FirstBar():GetAttribute("type1"))
   end)
 
+  it("lists the actions in the spell picker, then a Spells header over the spells and their icons", function()
+    LogIn()
+    local spellPicker = addon.DropdownsOn(addon.OpenSettingsPage("Clicks"))[1]
+    assert.equal("Flash Heal", spellPicker.label.text)   -- Left's starter spell
+    assert.equal("icon9472", spellPicker.icon.texture)
+
+    Click(spellPicker)
+    assert.same({
+      { "None", false, true }, { "Target", false, true }, { "Focus", false, true }, { "Menu", false, true },
+      { "", false, false }, { "SPELLS", false, false },
+      { "Flash Heal", true, true }, { "Renew", false, true },
+      { "Cure Disease", false, true }, { "Dispel Magic", false, true },
+    }, addon.ListShowing())
+    local icons = {}
+    for index = 7, 10 do icons[#icons + 1] = _G.HealWallDropdownList.items[index].icon.texture end
+    assert.same({ "icon9472", "icon139", "icon528", "icon527" }, icons)
+  end)
+
+  it("saves the rank picked, offering Latest then the spell's ranks, and hides it for an action", function()
+    LogIn()
+    local pickers = addon.DropdownsOn(addon.OpenSettingsPage("Clicks"))
+    local spellPicker, rankPicker = pickers[1], pickers[2]
+    assert.equal("Latest", rankPicker.label.text)
+
+    Click(rankPicker)
+    assert.same({
+      { "Latest", true, true }, { "", false, false }, { "Rank 2", false, true }, { "Rank 1", false, true },
+    }, addon.ListShowing())
+    Click(_G.HealWallDropdownList.items[4])
+    assert.same({ action = "spell", spell = "Flash Heal", rank = 1 }, _G.HealWall.ActiveBindings()["1"])
+    assert.equal(2061, FirstBar():GetAttribute("spell1"))
+    assert.equal("Rank 1", rankPicker.label.text)
+
+    Click(spellPicker)
+    Click(_G.HealWallDropdownList.items[2])
+    assert.same({ action = "target" }, _G.HealWall.ActiveBindings()["1"])
+    assert.equal("Target", spellPicker.label.text)
+    assert.is_false(rankPicker:IsShown())
+  end)
+
   it("offers Focus after Target, setting the hovered player as focus with that click", function()
     LogIn()
-    local page = addon.OpenSettingsPage("Clicks")
-    local spellMenu = addon.FramesOn(page, "DropdownButton")[1]
-    local choices = {}
-    for index = 1, 4 do choices[index] = spellMenu.radios[index].text end
-    assert.same({ "None", "Target", "Focus", "Menu" }, choices)
-
-    spellMenu.radios[3].select(spellMenu.radios[3].value)
+    local spellPicker = addon.DropdownsOn(addon.OpenSettingsPage("Clicks"))[1]
+    Click(spellPicker)
+    Click(_G.HealWallDropdownList.items[3])
     assert.same({ action = "focus" }, _G.HealWall.ActiveBindings()["1"])
     assert.equal("focus", FirstBar():GetAttribute("type1"))
     assert.is_nil(FirstBar():GetAttribute("spell1"))
@@ -731,7 +783,7 @@ describe("logging in", function()
     _G.HealWall.SetBinding("alt-3", { action = "target" })
     SwitchToOtherSpec()
 
-    _G.StaticPopupDialogs.HEALWALL_RESET_BINDINGS.OnAccept()
+    ResetToStarterSet()
     assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWallCharDB.bindingsBySpec[2])
     assert.equal(9472, FirstBar():GetAttribute("spell1"))
     assert.equal("target", _G.HealWallCharDB.bindingsBySpec[1]["alt-3"].action)
@@ -762,8 +814,6 @@ describe("logging in", function()
       for _, button in ipairs(addon.FramesOn(page, "Button")) do buttons[rawget(button, "text") or ""] = button end
       return buttons
     end
-
-    local function Click(button) button.scripts.OnClick(button) end
 
     local function Shows(text)
       for _, frame in ipairs(addon.frames) do
@@ -874,18 +924,7 @@ describe("logging in", function()
       perSpec.scripts.OnClick(perSpec)
     end
 
-    local function Accept(popup)
-      assert.is_string(addon.popups[popup])
-      _G.StaticPopupDialogs[popup].OnAccept()
-      addon.popups[popup] = nil
-    end
-
-    local function ClickReset()
-      for _, frame in ipairs(addon.frames) do
-        local text = rawget(frame, "text")
-        if text and text:find("^Reset ") then frame.scripts.OnClick(frame) end
-      end
-    end
+    local function QuestionLines() return select(2, addon.Question()) end
 
     it("heads each card with whose settings it changes", function()
       OpenPanel()
@@ -998,45 +1037,60 @@ describe("logging in", function()
       _G.HealWall.SetBinding("1", { action = "target" })
 
       ClickPerSpec()
-      assert.equal("Use your Discipline clicks in both specs?\nYour Holy clicks will be replaced.",
-        addon.popups.HEALWALL_SHARE_CLICKS)
+      assert.same({ "Use your Discipline clicks in both specs?", "Your Holy clicks will be replaced." },
+        QuestionLines())
       assert.is_true(perSpec:GetChecked())
       assert.is_true(_G.HealWallCharDB.clicksPerSpec)
       assert.equal("Flash Heal", _G.HealWallCharDB.bindingsBySpec[1]["1"].spell)
 
-      Accept("HEALWALL_SHARE_CLICKS")
+      Click(addon.Question().no)
+      assert.is_true(perSpec:GetChecked())
+      assert.is_true(_G.HealWallCharDB.clicksPerSpec)
+      ClickPerSpec()
+      local question = addon.Question()
+      question.scripts.OnKeyDown(question, "ESCAPE")
+      assert.is_true(_G.HealWallCharDB.clicksPerSpec)
+      assert.equal("Flash Heal", _G.HealWallCharDB.bindingsBySpec[1]["1"].spell)
+
+      ClickPerSpec()
+      Click(addon.Question().yes)
       assert.is_false(perSpec:GetChecked())
       assert.is_true(Shows("These clicks work in both of your specs."))
       SwitchSpec(1)
       assert.equal("target", FirstBar():GetAttribute("type1"))
     end)
 
-    it("names the clicks a reset replaces", function()
+    it("names the clicks a reset replaces, and resets only on Yes or Enter", function()
       OpenPanel()
+      _G.HealWall.SetBinding("alt-3", { action = "target" })
       ClickReset()
-      assert.equal("Replace this character's clicks with the starter set?", addon.popups.HEALWALL_RESET_BINDINGS)
+      assert.same({ "Replace this character's clicks with the starter set?" }, QuestionLines())
+      Click(addon.Question().no)
+      assert.equal("target", _G.HealWall.ActiveBindings()["alt-3"].action)
 
       ClickPerSpec()
-      assert.is_nil(addon.popups.HEALWALL_RESET_BINDINGS)   -- it named the shared clicks
       ClickReset()
-      assert.equal("Replace your Holy clicks with the starter set?", addon.popups.HEALWALL_RESET_BINDINGS)
+      assert.same({ "Replace your Holy clicks with the starter set?" }, QuestionLines())
+      local question = addon.Question()
+      question.scripts.OnKeyDown(question, "ESCAPE")
+      assert.equal("target", _G.HealWall.ActiveBindings()["alt-3"].action)
 
-      ClickPerSpec()
-      Accept("HEALWALL_SHARE_CLICKS")
-      assert.is_nil(addon.popups.HEALWALL_RESET_BINDINGS)   -- it named Holy's
+      ClickReset()
+      question.scripts.OnKeyDown(question, "ENTER")
+      assert.is_nil(addon.Question())
+      assert.same(_G.HealWall.StarterBindings(_G.HealWall.Spellbook()), _G.HealWall.ActiveBindings())
     end)
 
-    it("closes both popups when the spec changes, whichever event says so first", function()
+    it("closes its question when the spec changes, whichever event says so first", function()
       OpenPanel()
       ClickPerSpec()
       ClickPerSpec()
-      ClickReset()
       fire("SPELLS_CHANGED")
-      assert.is_string(addon.popups.HEALWALL_SHARE_CLICKS)
+      assert.is_table(addon.Question())
 
       addon.specGroup = 2
       fire("SPELLS_CHANGED")
-      assert.same({}, addon.popups)
+      assert.is_nil(addon.Question())
     end)
   end)
 
