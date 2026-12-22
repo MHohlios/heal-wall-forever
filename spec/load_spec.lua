@@ -942,9 +942,9 @@ describe("logging in", function()
       for _, frame in ipairs(addon.frames) do
         if rawget(frame, "chip") then cards = cards + 1 end
       end
-      assert.equal(9, cards)
-      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "GROUP BUFFS", "OUT OF COMBAT",
-        "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
+      assert.equal(10, cards)
+      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "GROUP BUFFS",
+        "MY RAID GROUPS", "OUT OF COMBAT", "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
         assert.is_true(Shows(text), text)
       end
     end)

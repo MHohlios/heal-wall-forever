@@ -16,6 +16,7 @@ local MY_LABEL_SIZE = 9
 local COMPACT_LABEL_SIZE = 8
 local MY_LABEL_COLOR = { 1, 0.82, 0 }
 local COMPACT_LABEL_COLOR = { 0.91, 0.91, 0.91 }
+local UNCHOSEN_LABEL_ALPHA = 0.45   -- a raid group I don't buff
 
 local root, ring
 -- My group's column first, then the compact columns in slot order. Each has its players'
@@ -279,6 +280,20 @@ local function PlaceMyColumn(inRaid)
   FitRing()
 end
 
+-- My raid group, nil outside a raid or while unknown
+function ns.MyRaidGroup()
+  return IsInRaid() and MyGroup() or nil
+end
+
+-- Fades the labels of the raid groups I don't buff ("My raid groups")
+function ns.FadeUnchosenGroups()
+  for index = 2, #columns do
+    local column = columns[index]
+    local group = tonumber(column.players:GetAttribute("groupFilter"))
+    column.label:SetAlpha(ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, group) and 1 or UNCHOSEN_LABEL_ALPHA)
+  end
+end
+
 -- Points my column at my group and the compact columns at the rest. Out of combat only.
 -- Refilters only when my group changed, since every new filter makes the headers relay out.
 local function ApplyMyGroup()
@@ -294,6 +309,8 @@ local function ApplyMyGroup()
     ShowGroup(columns[index + 1], group)
     columns[index + 1].label:SetText("G" .. group)
   end
+  ns.FadeUnchosenGroups()
+  ns.RefreshSettings("Buffs")   -- the page marks my group as always buffed
 end
 
 -- The header keeps a unit token on a bar when someone else takes that slot
@@ -327,6 +344,7 @@ function ns.CreateDisplay()
   columns[1] = NewColumn("MyGroup", myGroup, false)
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
     columns[index + 1] = NewColumn("Compact" .. index, group, true)
+    ns.AddGroupTiles(root, columns[index + 1].players, columns[index + 1].label)
   end
   PlaceCompactColumns()
   AddColumnAreas()

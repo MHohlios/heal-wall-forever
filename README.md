@@ -67,6 +67,13 @@ the tooltip says "No Sacred Candles: one at a time". It does the same, saying wh
 the mana for the Prayer and for a few seconds after a Prayer fails. "Use a Prayer when" on the Buffs page chooses Never, 3+ need it (the
 default), 4+, or Everyone (everyone who can have it needs it, at least 3), for this character.
 To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
+In a raid, each other group gets its own small tiles beside its "G1" to "G8" label, one for each
+buff someone in that group misses, with how many. A group's tile counts that group alone, and a
+click casts the buff on the group's next player missing it, or its Prayer, with the gold G, when
+enough in that group need it (in Forever the Prayer reaches the rest of the raid nearby too). Your
+own group's tiles stay under the button. "My raid groups" on the Buffs page picks the groups this
+character buffs, All by default: the others show no tiles, their labels fade, and the button
+leaves them out. Your own group always counts.
 The Buffs page in HealWall's settings turns off the buffs you don't want to keep up.
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
 shows there.

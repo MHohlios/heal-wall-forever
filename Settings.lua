@@ -160,9 +160,70 @@ local function CreateGroupBuffsCard(page, above, buffs)
   end
 end
 
--- The Buffs page: the button's size, shared by every character, when to cast Prayers, then
--- a checkbox for each buff the character knows, and again for each battle buff, kept up in
--- combat too
+local GROUP_TOGGLE_WIDTH, ALL_TOGGLE_WIDTH, TOGGLE_HEIGHT, TOGGLE_GAP = 26, 36, 20, 3
+
+-- A bordered button lit in the accent while on
+local function NewToggle(parent, text, width, onClick)
+  local toggle = CreateFrame("Button", nil, parent)
+  toggle:SetSize(width, TOGGLE_HEIGHT)
+  UI.Fill(toggle, "BACKGROUND", C.bg):SetAllPoints()
+  toggle.lit = UI.Fill(toggle, "ARTWORK", C.accent)
+  toggle.lit:SetAllPoints()
+  UI.Border(toggle, C.border)
+  toggle.label = UI.Text(toggle, 11, C.dim)
+  toggle:SetFontString(toggle.label)
+  toggle.label:SetPoint("CENTER")
+  toggle:SetText(text)
+  toggle:SetScript("OnClick", onClick)
+  function toggle.ShowOn(isOn)
+    toggle.lit:SetShown(isOn)
+    toggle.label:SetTextColor(unpack(isOn and C.onAccent or C.dim))
+  end
+  return toggle
+end
+
+-- Which raid groups this character buffs: a toggle for each group and one for All. My own
+-- group is always on and can't be clicked. Returns the card and a function that shows the
+-- saved choice.
+local function CreateRaidGroupsCard(page, above)
+  local card = UI.Card(page, "My raid groups", true)
+  UI.Stack(card, above)
+  card:SetHeight(CardHeight(2))
+  local row = CreateFrame("Frame", nil, card)
+  row:SetSize(ns.PARTY_GROUPS * (GROUP_TOGGLE_WIDTH + TOGGLE_GAP) + ALL_TOGGLE_WIDTH, TOGGLE_HEIGHT)
+  AddRow(card, 1, "I buff", row)
+  local show
+  local toggles = {}
+  for group = 1, ns.PARTY_GROUPS do
+    toggles[group] = NewToggle(row, tostring(group), GROUP_TOGGLE_WIDTH, function()
+      ns.SetRaidGroups(ns.ToggledRaidGroups(HealWallCharDB.raidGroups, group, ns.PARTY_GROUPS))
+      show()
+    end)
+    toggles[group]:SetPoint("LEFT", (group - 1) * (GROUP_TOGGLE_WIDTH + TOGGLE_GAP), 0)
+  end
+  local all = NewToggle(row, "All", ALL_TOGGLE_WIDTH, function()
+    ns.SetRaidGroups(nil)
+    show()
+  end)
+  all:SetPoint("LEFT", ns.PARTY_GROUPS * (GROUP_TOGGLE_WIDTH + TOGGLE_GAP), 0)
+  local hint = UI.Text(card, 11, C.faint)
+  hint:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, RowY(2))
+  hint:SetText("Your own group is always included. Click a number to add or remove a group.")
+
+  function show()
+    local chosen, myGroup = HealWallCharDB.raidGroups, ns.MyRaidGroup()
+    for group, toggle in ipairs(toggles) do
+      toggle.ShowOn(ns.IsRaidGroupChosen(chosen, group, myGroup))
+      toggle:EnableMouse(group ~= myGroup)
+    end
+    all.ShowOn(chosen == nil)
+  end
+  return card, show
+end
+
+-- The Buffs page: the button's size, shared by every character, when to cast Prayers, the
+-- raid groups to buff, then a checkbox for each buff the character knows, and again for
+-- each battle buff, kept up in combat too
 local function CreateBuffsPage(page, buffs)
   local button = UI.Card(page, "Button", false)
   UI.Stack(button)
@@ -171,8 +232,9 @@ local function CreateBuffsPage(page, buffs)
   AddRow(button, 1, "Buff button size", size, "Small is an icon only")
 
   local groupBuffs, showGroupBuffs = CreateGroupBuffsCard(page, button, buffs)
+  local raidGroups, showRaidGroups = CreateRaidGroupsCard(page, groupBuffs or button)
   local outOfCombat = UI.Card(page, "Out of combat", true)
-  UI.Stack(outOfCombat, groupBuffs or button)
+  UI.Stack(outOfCombat, raidGroups)
   local inCombat = UI.Card(page, "In combat too", true)   -- hidden while the character knows no battle buff
   UI.Stack(inCombat, outOfCombat)
 
@@ -190,6 +252,7 @@ local function CreateBuffsPage(page, buffs)
   return function()
     size.ShowChosen(HealWallDB.buffButtonSize)
     if showGroupBuffs then showGroupBuffs() end
+    showRaidGroups()
     local known = ns.KnownBuffs()
     ShowBuffChecks(outOfCombat, checks, known, ns.IsBuffWatched)
     local battleBuffs = ns.BattleBuffs(known)

@@ -257,3 +257,31 @@ describe("a Prayer or the single buff", function()
     assert.equal("single", Cast(FORTITUDE, Group(F, F, F)))
   end)
 end)
+
+describe("my raid groups", function()
+  local function Chosen(chosen, myGroup)
+    local groups = {}
+    for group = 1, 8 do
+      if ns.IsRaidGroupChosen(chosen, group, myGroup) then groups[#groups + 1] = group end
+    end
+    return groups
+  end
+
+  it("are all eight by default, nil when saved", function()
+    assert.same({ 1, 2, 3, 4, 5, 6, 7, 8 }, Chosen(nil))
+  end)
+
+  it("always include my own group", function()
+    assert.same({ 1, 2 }, Chosen({ [1] = true, [2] = true }))
+    assert.same({ 1, 2, 3 }, Chosen({ [1] = true, [2] = true }, 3))
+    assert.same({ 6 }, Chosen({}, 6))
+  end)
+
+  it("toggle one group, from All keeping every other, and are All again with all eight", function()
+    local fromAll = ns.ToggledRaidGroups(nil, 4, 8)
+    assert.same({ 1, 2, 3, 5, 6, 7, 8 }, Chosen(fromAll))
+    assert.same({ 2 }, Chosen(ns.ToggledRaidGroups({ [1] = true, [2] = true }, 1, 8)))
+    assert.same({}, Chosen(ns.ToggledRaidGroups({ [1] = true }, 1, 8)))
+    assert.is_nil(ns.ToggledRaidGroups(fromAll, 4, 8))
+  end)
+end)

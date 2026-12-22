@@ -7,7 +7,7 @@ local _, ns = ...
 local UI = ns.UI
 local C = UI.COLORS
 
-local WIDTH, HEIGHT = 740, 500
+local WIDTH, HEIGHT = 740, 610   -- tall enough for the Buffs page's cards
 local HEADER_HEIGHT, FOOTER_HEIGHT, RAIL_WIDTH, RAIL_ITEM_HEIGHT = 54, 26, 168, 34
 local NAME = "HealWallSettings"
 
