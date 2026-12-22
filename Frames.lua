@@ -312,13 +312,16 @@ end
 
 -- Keeps my column and the room above it for the buff button and consumables on screen,
 -- including a full consumable row's overhang on the right and, in a raid on the left side,
--- the raid groups' first row too. Out of combat only.
+-- the raid groups' first row too. In the big layout that row is kept on screen on the right
+-- side as well. Out of combat only.
 local function ClampToScreen(inRaid)
   local lastPlace = ns.COMPACT_COLUMNS - 1
-  local firstRowLeft = raidLayout == "big" and select(2, ns.BigSlot(lastPlace, "left"))
-    or ns.CompactColumnX(lastPlace, "left")
+  local isBig = inRaid and raidLayout == "big"
+  local firstRowLeft = isBig and select(2, ns.BigSlot(lastPlace, "left")) or ns.CompactColumnX(lastPlace, "left")
   local left = inRaid and raidSide == "left" and firstRowLeft or 0
-  root:SetClampRectInsets(left, rowOverhang, buttonRoom, 0)
+  local right = rowOverhang
+  if isBig and raidSide == "right" then right = math.max(right, select(2, ns.BigSlot(lastPlace, "right"))) end
+  root:SetClampRectInsets(left, right, buttonRoom, 0)
 end
 
 -- My column starts at the root's top, or under its label in a raid

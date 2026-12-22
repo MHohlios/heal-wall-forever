@@ -1630,7 +1630,9 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 414, -14 }, _G.HealWallBig3.anchor)
     assert.same({ "TOPLEFT", _G.HealWallMyGroupPets, "BOTTOMLEFT", 0, -22 }, _G.HealWallBig4.anchor)
     assert.same({ "TOPLEFT", _G.HealWallBig3Pets, "BOTTOMLEFT", 0, -22 }, _G.HealWallBig7.anchor)
-    assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    -- The screen keeps room for the big first row on the right: its last column's right edge
+    -- is 414 past my column's
+    assert.same({ 0, 414, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     LayOut({
       MyGroup = { right = 170, top = 586, players = 378 },
