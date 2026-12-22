@@ -62,9 +62,10 @@ describe("rank resolution", function()
     assert.is_nil(ns.ClickAction(book, { action = "spell", spell = "Flash Heal" }))
   end)
 
-  it("turns Target and Menu into their secure click types", function()
+  it("turns Target, Focus and Menu into their secure click types", function()
     local book = Book({})
     assert.equal("target", ns.ClickAction(book, { action = "target" }))
+    assert.equal("focus", ns.ClickAction(book, { action = "focus" }))
     assert.equal("togglemenu", ns.ClickAction(book, { action = "menu" }))
     assert.is_nil(ns.ClickAction(book, nil))
   end)
@@ -360,13 +361,15 @@ describe("the click tooltip", function()
     }, groups[1].rows)
   end)
 
-  it("names the rank each click casts, and the menu without one", function()
+  it("names the rank each click casts, and Menu and Focus without one", function()
     local rows = ns.ClickTooltipGroups(Book(LEVEL_20_PRIEST), {
       ["shift-1"] = { action = "spell", spell = "Renew", rank = 1 },
       ["shift-2"] = { action = "menu" },
+      ["shift-3"] = { action = "focus" },
     })[1].rows
     assert.same({ button = "Left", text = "Renew", rank = "Rank 1", spellID = 139 }, rows[1])
     assert.same({ button = "Right", text = "Menu", rank = "" }, rows[2])
+    assert.same({ button = "Middle", text = "Focus", rank = "" }, rows[3])
   end)
 
   it("says a spell or rank the character doesn't know is not known, with no icon", function()
@@ -394,5 +397,25 @@ describe("the click tooltip", function()
     assert.equal("right", ns.ClickTooltipSide(40, 600, 300, 1920))
     assert.equal("left", ns.ClickTooltipSide(1000, 1700, 300, 1920))
     assert.equal("right", ns.ClickTooltipSide(100, 1700, 300, 1920))
+  end)
+
+  it("says who it is under the name: level and class, then the zone when known", function()
+    assert.same({ "Level 60 Warrior", "Molten Core" }, { ns.ClickTooltipInfo(60, "Warrior", "Molten Core") })
+    assert.same({ "Level 60 Warrior" }, { ns.ClickTooltipInfo(60, "Warrior", nil) })
+    assert.same({ "Level 60 Warrior" }, { ns.ClickTooltipInfo(60, "Warrior", "") })
+  end)
+
+  it("shows ?? for a level the game hides, and only the level without a class", function()
+    assert.same({ "Level ?? Warrior" }, { ns.ClickTooltipInfo(-1, "Warrior", nil) })
+    assert.same({ "Level ?? Warrior" }, { ns.ClickTooltipInfo(nil, "Warrior", nil) })
+    assert.same({ "Level 58", "Molten Core" }, { ns.ClickTooltipInfo(58, nil, "Molten Core") })
+    assert.same({ nil, "Molten Core" }, { ns.ClickTooltipInfo(-1, nil, "Molten Core") })
+  end)
+
+  it("anchors at the default tooltip spot's corner, or the corner its offsets lean toward", function()
+    assert.equal("BOTTOMRIGHT", ns.DefaultTooltipCorner("BOTTOMRIGHT", -9, 85))
+    assert.equal("TOPLEFT", ns.DefaultTooltipCorner("TOP", -20, -40))
+    assert.equal("BOTTOMRIGHT", ns.DefaultTooltipCorner("RIGHT", -20, -40))
+    assert.equal("TOPRIGHT", ns.DefaultTooltipCorner("CENTER", 300, 200))
   end)
 end)

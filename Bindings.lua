@@ -2,7 +2,8 @@
 --
 -- A click is a modifier prefix and a button suffix, as secure buttons name their
 -- attributes: "1" is Left, "shift-5" is Shift + Button 5. A binding is
--- { action = "target" }, { action = "menu" } or { action = "spell", spell = name, rank = n },
+-- { action = "target" }, { action = "focus" }, { action = "menu" } or
+-- { action = "spell", spell = name, rank = n },
 -- where a nil rank means Latest rank. A click with no binding does nothing.
 --
 -- The spellbook is the character's known helpful spells and cures: book.names in spellbook order,
@@ -101,7 +102,7 @@ end
 -- does nothing
 function ns.ClickAction(book, binding)
   if not binding then return nil end
-  if binding.action == "target" then return "target" end
+  if binding.action == "target" or binding.action == "focus" then return binding.action end
   if binding.action == "menu" then return "togglemenu" end
   local spellID = ns.ResolveSpellID(book, binding)
   if spellID then return "spell", spellID end
@@ -285,7 +286,7 @@ function ns.CountBound(bindings, prefix)
   return count
 end
 
-local ACTION_NAMES = { target = "Target", menu = "Menu" }
+local ACTION_NAMES = { target = "Target", focus = "Focus", menu = "Menu" }
 
 -- What a spell click casts: "Rank 7 (latest)" for Latest rank, "Rank 1" for a fixed rank,
 -- "" for a spell without ranks and "Not known" when the spellbook lacks it
@@ -298,8 +299,8 @@ local function RankText(book, binding, spellID)
 end
 
 -- The click tooltip's groups, in bindings-screen order, leaving out modifiers with no
--- bound click: { modifier, rows }, each row { button, text, rank, spellID }. Target and
--- Menu rows have no rank or spell ID, nor does a spell the character doesn't know.
+-- bound click: { modifier, rows }, each row { button, text, rank, spellID }. Target, Focus
+-- and Menu rows have no rank or spell ID, nor does a spell the character doesn't know.
 function ns.ClickTooltipGroups(book, bindings)
   local groups = {}
   for _, modifier in ipairs(ns.MODIFIERS) do
@@ -337,4 +338,31 @@ function ns.ClickTooltipSide(displayLeft, displayRight, tooltipWidth, screenWidt
   local roomRight = screenWidth - displayRight
   if roomRight >= tooltipWidth or roomRight >= displayLeft then return "right" end
   return "left"
+end
+
+-- The click tooltip's lines under the name: "Level 60 Priest", with "??" for a level the
+-- game doesn't give, or only "Level 60" without a class or creature kind; then the zone.
+-- Either is nil when unknown.
+function ns.ClickTooltipInfo(level, kind, zone)
+  local knownLevel = level and level > 0 and level
+  local info
+  if kind then
+    info = "Level " .. (knownLevel or "??") .. " " .. kind
+  elseif knownLevel then
+    info = "Level " .. knownLevel
+  end
+  if zone == "" then zone = nil end
+  return info, zone
+end
+
+-- The corner of the game's default tooltip spot a tooltip anchors to, given the spot's own
+-- anchor point and offsets. Matches GameTooltip_SetDefaultAnchor: a corner stays, any other
+-- point becomes the corner its offsets lean toward.
+function ns.DefaultTooltipCorner(point, offsetX, offsetY)
+  if point == "TOPLEFT" or point == "TOPRIGHT" or point == "BOTTOMLEFT" or point == "BOTTOMRIGHT" then return point end
+  local topBottom = offsetY > 0 and "TOP" or "BOTTOM"
+  local rightLeft = offsetX > 0 and "RIGHT" or "LEFT"
+  if point == "TOP" or point == "BOTTOM" then return point .. rightLeft end
+  if point == "LEFT" or point == "RIGHT" then return topBottom .. point end
+  return topBottom .. rightLeft
 end

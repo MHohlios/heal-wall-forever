@@ -20,7 +20,7 @@ describe("loading the addon", function()
     assert.same(
       {
         version = 1, locked = false, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
-        raidSide = "right", buffButtonSize = "large",
+        raidSide = "right", buffButtonSize = "large", clickTooltipPlace = "beside",
       },
       _G.HealWallDB)
     assert.same({ version = 1, prayerWhen = "three" }, _G.HealWallCharDB)   -- Prayers from 3 who need one
@@ -36,9 +36,9 @@ describe("loading the addon", function()
     assert.same(
       {
         version = 2, locked = true, scale = 1, x = 40, y = 600, clickTooltip = true, minimapAngle = 225,
-        -- saved before these choices existed, so the raid groups stay on the right and the
-        -- buff button stays large
-        raidSide = "right", buffButtonSize = "large",
+        -- saved before these choices existed, so the raid groups stay on the right, the
+        -- buff button stays large and the click tooltip stays beside the frame
+        raidSide = "right", buffButtonSize = "large", clickTooltipPlace = "beside",
       },
       _G.HealWallDB)
     assert.same({ version = 1, prayerWhen = "three", bindings = { "Flash Heal" } }, _G.HealWallCharDB)
@@ -699,6 +699,22 @@ describe("logging in", function()
     assert.equal("target", FirstBar():GetAttribute("type1"))
   end)
 
+  it("offers Focus after Target, setting the hovered player as focus with that click", function()
+    LogIn()
+    local page = addon.OpenSettingsPage("Clicks")
+    local spellMenu = addon.FramesOn(page, "DropdownButton")[1]
+    local choices = {}
+    for index = 1, 4 do choices[index] = spellMenu.radios[index].text end
+    assert.same({ "None", "Target", "Focus", "Menu" }, choices)
+
+    spellMenu.radios[3].select(spellMenu.radios[3].value)
+    assert.same({ action = "focus" }, _G.HealWall.ActiveBindings()["1"])
+    assert.equal("focus", FirstBar():GetAttribute("type1"))
+    assert.is_nil(FirstBar():GetAttribute("spell1"))
+    assert.equal("target", FirstBar():GetAttribute("ctrl-type1"))
+    assert.equal("togglemenu", FirstBar():GetAttribute("ctrl-type2"))
+  end)
+
   it("does nothing on a shared click whose spell the active spec doesn't know", function()
     LogIn()
     local renew = table.remove(addon.spells, 3)
@@ -896,6 +912,27 @@ describe("logging in", function()
       assert.equal("left", _G.HealWallDB.raidSide)
       assert.same({ true, false }, { left.fill:IsShown(), right.fill:IsShown() })
       assert.equal(-74, _G.HealWallCompact1.anchor[4])
+    end)
+
+    it("chooses where the click tooltip goes, beside the frame until changed, dim while it's off", function()
+      LogIn()
+      local page = addon.OpenSettingsPage("Frame")
+      assert.is_true(Shows("Tooltip goes"))
+      local buttons = ButtonsOn(page)
+      local beside, default = buttons["Beside the frame"], buttons["Where tooltips go"]
+      assert.same({ true, false }, { beside.fill:IsShown(), default.fill:IsShown() })
+      local switch = beside.parent
+      assert.equal(1, switch.alpha)
+
+      Click(default)
+      assert.equal("default", _G.HealWallDB.clickTooltipPlace)
+      assert.same({ false, true }, { beside.fill:IsShown(), default.fill:IsShown() })
+
+      local showTooltip = addon.FramesOn(page, "CheckButton")[2]
+      showTooltip:SetChecked(false)
+      showTooltip.scripts.OnClick(showTooltip)
+      assert.is_false(_G.HealWallDB.clickTooltip)
+      assert.equal(0.4, switch.alpha)
     end)
 
     it("shows no specs while clicks are shared", function()
@@ -1102,6 +1139,89 @@ describe("logging in", function()
     HoverFirstBar()
     assert.is_false(_G.HealWallClickTooltip:IsShown())
   end)
+
+  it("goes where the game puts its own tooltips when chosen, following Edit Mode", function()
+    LogIn()
+    _G.HealWallDB.clickTooltipPlace = "default"
+    local tooltip = _G.HealWallClickTooltip
+    HoverFirstBar()
+    assert.same({ "BOTTOMRIGHT", _G.GameTooltipDefaultContainer }, tooltip.anchor)
+
+    addon.defaultTooltipAnchor = { "TOP", _G.UIParent, "TOP", -20, -40 }
+    tooltip.scripts.OnUpdate(tooltip)
+    assert.same({ "TOPLEFT", _G.GameTooltipDefaultContainer }, tooltip.anchor)
+  end)
+
+  -- The lines under the name a hover shows, each nil while hidden
+  local function InfoLines(bar)
+    bar.scripts.OnEnter(bar)
+    local tooltip = _G.HealWallClickTooltip
+    local function TextOf(line) return line:IsShown() and line.text or nil end
+    return { TextOf(tooltip.Info), TextOf(tooltip.Zone) }
+  end
+
+  it("says a party member's level, class and zone under the name, growing to fit", function()
+    LogIn()
+    StubMember()
+    local bar = FirstBar()
+    bar.unit = "party1"
+    addon.levels.party1 = 60
+    addon.unitMaps.party1 = 232
+    assert.same({ "Level 60 Priest", "Molten Core" }, InfoLines(bar))
+    local tooltip = _G.HealWallClickTooltip
+    assert.same({ "TOPLEFT", 8, -40 }, tooltip.Zone.anchor)
+    local withZone = tooltip.height
+
+    addon.unitMaps.party1 = nil   -- such as out of the game's reach
+    addon.levels.party1 = -1
+    assert.same({ "Level ?? Priest" }, InfoLines(bar))
+    assert.equal(withZone - 14, tooltip.height)
+  end)
+
+  it("takes a raid member's zone from the roster, and mine from where I am", function()
+    LogIn(nil, 3)
+    StubMember()
+    local bar = FirstBar()
+    bar.unit = "raid7"
+    addon.levels.raid7 = 60
+    addon.raidZones[7] = "Molten Core"
+    assert.same({ "Level 60 Priest", "Molten Core" }, InfoLines(bar))
+
+    _G.UnitIsUnit = function(unit, other) return unit == "player" and other == "player" end
+    bar.scripts.OnAttributeChanged(bar, "unit", "player")
+    bar.unit = "player"
+    assert.same({ "Level 60 Priest", "Stormwind City" }, InfoLines(bar))
+  end)
+
+  it("names a pet's creature family, else its type, with no zone", function()
+    LogIn()
+    StubMember()
+    local bar = FirstPetBar()
+    bar.unit = "partypet1"
+    addon.levels.partypet1 = 58
+    addon.creatureTypes.partypet1 = "Beast"
+    addon.creatureFamilies.partypet1 = "Wolf"
+    assert.same({ "Level 58 Wolf" }, InfoLines(bar))
+
+    addon.creatureFamilies.partypet1 = nil
+    assert.same({ "Level 58 Beast" }, InfoLines(bar))
+  end)
+
+  it("leaves out what the game keeps secret in combat, without error", function()
+    LogIn(nil, 3)
+    StubMember()
+    addon.inCombat = true
+    local secret = {}
+    _G.issecretvalue = function(value) return value == secret end
+    _G.UnitClass = function() return secret, "PRIEST", 5 end
+    addon.raidZones[7] = secret
+    local bar = FirstBar()
+    bar.unit = "raid7"
+    addon.levels.raid7 = 60
+    assert.same({ "Level 60" }, InfoLines(bar))
+    assert.is_true(_G.HealWallClickTooltip:IsShown())
+  end)
+
 
   it("puts the minimap button on the minimap's edge at the saved angle", function()
     local _

@@ -1,5 +1,6 @@
--- HealWall: the click tooltip. Hovering a bar lists the active spec's clicks beside the
--- display, with the held modifier's group highlighted. It is a plain frame of its own, laid
+-- HealWall: the click tooltip. Hovering a bar shows who it is, then lists the active spec's
+-- clicks, with the held modifier's group highlighted. It goes beside the display or where the
+-- game puts its own tooltips, as chosen. It is a plain frame of its own, laid
 -- out in columns like the approved mockup, so it works in combat without touching the
 -- bars' secure click handling.
 local _, ns = ...
@@ -7,6 +8,7 @@ local _, ns = ...
 local WIDTH = 300
 local PADDING = 8
 local TITLE_HEIGHT = 18
+local INFO_HEIGHT = 14   -- each line under the name
 local GROUP_HEIGHT = 16
 local ROW_HEIGHT = 18
 local ICON_SIZE = 16
@@ -16,6 +18,8 @@ local TEXTURE = "Interface\\Buttons\\WHITE8x8"
 
 local GROUP_COLOR = { r = 0.95, g = 0.79, b = 0.3 }
 local HELD_COLOR = { r = 0.5, g = 1, b = 0.69 }
+local INFO_GREY = 0.8
+local ZONE_COLOR = { r = 0.62, g = 0.83, b = 1 }
 local HELD_ROW_ALPHA = 0.12
 local RANK_GREY = 0.6
 
@@ -30,6 +34,11 @@ tooltip:Hide()
 
 local title = tooltip:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 title:SetPoint("TOPLEFT", PADDING, -PADDING)
+
+tooltip.Info = tooltip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+tooltip.Info:SetTextColor(INFO_GREY, INFO_GREY, INFO_GREY)
+tooltip.Zone = tooltip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+tooltip.Zone:SetTextColor(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b)
 
 -- Group labels and rows, built as they are first needed and reused. Each remembers the
 -- prefix of the modifier group it shows, for the highlight.
@@ -85,7 +94,7 @@ local function Highlight()
 end
 
 -- Beside the display, on the side with room, top edges level
-local function Place()
+local function PlaceBeside()
   local left, right, top = ns.DisplayEdges()
   if not left then return end
   local scale = UIParent:GetEffectiveScale()
@@ -98,6 +107,60 @@ local function Place()
   end
 end
 
+-- Where the game puts its own tooltips, as GameTooltip_SetDefaultAnchor does: at the corner
+-- of GameTooltipDefaultContainer, which sits bottom right and moves with Edit Mode
+local function PlaceDefault()
+  local point, _, _, offsetX, offsetY = GameTooltipDefaultContainer:GetPoint(1)
+  tooltip:ClearAllPoints()
+  tooltip:SetPoint(ns.DefaultTooltipCorner(point, offsetX, offsetY), GameTooltipDefaultContainer)
+end
+
+local function Place()
+  if HealWallDB.clickTooltipPlace == "default" then PlaceDefault() else PlaceBeside() end
+end
+
+-- Nil for a value the game keeps secret, as it may in combat
+local function Known(value)
+  if issecretvalue(value) then return nil end
+  return value
+end
+
+-- A player's class, or a pet's creature family such as Wolf, else its type such as Demon
+local function KindOf(bar)
+  if bar.isPet then return Known(UnitCreatureFamily(bar.unit)) or Known(UnitCreatureType(bar.unit)) end
+  return Known(UnitClass(bar.unit))
+end
+
+-- Where a member is, nil when the game doesn't say: from the roster in a raid, otherwise from
+-- the map, which answers only for the player and party members. A pet has no zone of its own.
+local function ZoneOf(bar)
+  if bar.isPet then return nil end
+  if bar.isPlayer then return GetRealZoneText() end
+  if IsInRaid() then
+    local index = Known(UnitInRaid(bar.unit))
+    return index and Known((select(7, GetRaidRosterInfo(index))))
+  end
+  local mapID = C_Map.GetBestMapForUnit(bar.unit)
+  local map = mapID and C_Map.GetMapInfo(mapID)
+  return map and map.name
+end
+
+-- Shows each line under the name the game gives, and returns how far down they reach
+local function FillInfo(bar)
+  local infoText, zoneText = ns.ClickTooltipInfo(UnitLevel(bar.unit), KindOf(bar), ZoneOf(bar))
+  local y = -PADDING - TITLE_HEIGHT
+  for _, line in ipairs({ { tooltip.Info, infoText }, { tooltip.Zone, zoneText } }) do
+    local fontString, text = line[1], line[2]
+    fontString:SetShown(text ~= nil)
+    if text then
+      fontString:SetText(text)
+      fontString:SetPoint("TOPLEFT", PADDING, y)
+      y = y - INFO_HEIGHT
+    end
+  end
+  return y
+end
+
 local function FillRow(row, fill, prefix)
   row.prefix = prefix
   row.Icon:SetTexture(fill.spellID and C_Spell.GetSpellTexture(fill.spellID))
@@ -106,9 +169,8 @@ local function FillRow(row, fill, prefix)
   row.Rank:SetText(fill.rank)
 end
 
--- Lays out every group from the top down, hiding what's left over from a longer list
-local function Fill(groups)
-  local y = -PADDING - TITLE_HEIGHT
+-- Lays out every group from y down, hiding what's left over from a longer list
+local function Fill(groups, y)
   local rowCount = 0
   for index, group in ipairs(groups) do
     local label = GroupLabel(index)
@@ -137,7 +199,7 @@ function ns.ShowClickTooltip(bar)
   local groups = ns.ClickTooltipGroups(ns.AppliedClicks())
   if #groups == 0 then return end
   title:SetText(UnitName(bar.unit))
-  Fill(groups)
+  Fill(groups, FillInfo(bar))
   Highlight()
   Place()
   tooltip:RegisterEvent("MODIFIER_STATE_CHANGED")
@@ -152,5 +214,6 @@ function ns.HideClickTooltip()
 end
 
 tooltip:SetScript("OnEvent", Highlight)
--- Each frame while shown, so it stays beside the display as columns fill or empty
+-- Each frame while shown, so it stays beside the display as columns fill or empty, and
+-- follows the default spot as Edit Mode moves it
 tooltip:SetScript("OnUpdate", Place)

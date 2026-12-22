@@ -6,10 +6,12 @@ and to ask for attention only when the healer can do something.
 **Status:** Milestone 4, 40-player raids. One bar per group member, tanks first, then
 healers. Your own group is one column of big bars; in a raid the other groups sit beside it,
 on its right or its left as you choose, on compact bars, four groups across and two rows down. Hover a bar and click, plain or with Shift,
-Ctrl or Alt, to cast the bound spell on that player. While you hover, a tooltip beside the
-frame lists what each click casts, highlighting the modifier you hold. `/healwall`, or the
+Ctrl or Alt, to cast the bound spell on that player, or to target, focus or open the menu on
+them. While you hover, a tooltip beside the frame, or where the game puts its own tooltips,
+gives the player's level, class and zone and lists what each click does, highlighting the
+modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
-the click tooltip, the raid groups' side and scale), Clicks, Buffs and Consumables. Each card in it
+the click tooltip and where it goes, the raid groups' side and scale), Clicks, Buffs and Consumables. Each card in it
 says whether it applies to all your characters or only this one, and the footer says whether
 changes apply now or once combat ends. Drag the window by its header; Escape closes it.
 Esc > Options > AddOns > HealWall has a button that opens it too. Drag the minimap button to move it

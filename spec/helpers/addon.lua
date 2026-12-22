@@ -24,8 +24,16 @@ local function NewFrame(frames, name)
     end
     return self.attributes[key]
   end
-  -- A dropdown builds its menu at once, so the generator runs
-  function frame:SetupMenu(generator) generator(self, NewFrame(frames)) end
+  -- A dropdown builds its menu at once, so the generator runs. The dropdown keeps the
+  -- menu's radio choices, each { text, select, value }, in order.
+  function frame:SetupMenu(generator)
+    local root = NewFrame(frames)
+    self.radios = {}
+    function root.CreateRadio(_, text, _, select, value)
+      self.radios[#self.radios + 1] = { text = text, select = select, value = value }
+    end
+    generator(self, root)
+  end
   -- An aura container records its groups and slots, and builds one button for each
   local function AuraButton(container, options)
     local button = NewFrame(frames)
@@ -339,6 +347,10 @@ function M.Load()
   function _G.GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
   function _G.GameTooltip:IsOwned(frame) return rawget(self, "owner") == frame end
   function _G.GameTooltip:Hide() self.owner, self.hidden = nil, true end
+  -- The game's default tooltip spot, where Edit Mode leaves it unless a spec moves it
+  _G.GameTooltipDefaultContainer = NewFrame(frames)
+  M.defaultTooltipAnchor = { "BOTTOMRIGHT", _G.UIParent, "BOTTOMRIGHT", -9, 85 }
+  function _G.GameTooltipDefaultContainer.GetPoint() return unpack(M.defaultTooltipAnchor) end
   _G.Enum = {
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
@@ -357,11 +369,23 @@ function M.Load()
   M.class = "PRIEST"   -- the player's class file
   _G.UnitName = function() return "Fikus", nil end
   M.level = 60   -- the player's level
+  M.levels = {}   -- another unit's level, -1 when the game hides it
   _G.UnitLevel = function(unit)
-    assert(unit == "player")
-    return M.level
+    if unit == "player" then return M.level end
+    return M.levels[unit]
   end
   _G.UnitClass = function() return "Priest", M.class, 5 end
+  M.creatureFamilies, M.creatureTypes = {}, {}   -- a pet's, by unit
+  _G.UnitCreatureFamily = function(unit) return M.creatureFamilies[unit] end
+  _G.UnitCreatureType = function(unit) return M.creatureTypes[unit] end
+  M.zone = "Stormwind City"   -- where I am
+  _G.GetRealZoneText = function() return M.zone end
+  M.unitMaps = {}   -- a party member's map ID, nil where the game doesn't say
+  M.mapNames = { [232] = "Molten Core" }
+  _G.C_Map = {
+    GetBestMapForUnit = function(unit) return M.unitMaps[unit] end,
+    GetMapInfo = function(mapID) return { name = M.mapNames[mapID] } end,
+  }
   M.spells = {}   -- a spec fills this with the character's known helpful spells
   _G.C_SpellBook = SpellbookStub()
   _G.C_Spell = {
@@ -417,19 +441,22 @@ function M.Load()
   M.inCombat = false   -- a spec sets this to enter combat
   _G.InCombatLockdown = function() return M.inCombat end
   -- My raid group, nil while not in a raid. I am raid member 3, unless a spec sets
-  -- M.raidIndex, such as to a secret value.
+  -- M.raidIndex, such as to a secret value; raidN is member N. The roster gives each
+  -- member's zone, by raid index.
   M.raidGroup = nil
   M.raidIndex = 3
+  M.raidZones = {}
   _G.IsInRaid = function() return M.raidGroup ~= nil end
   M.inParty = false   -- a spec sets this to be in a party; a raid is a group too
   _G.IsInGroup = function() return M.inParty or M.raidGroup ~= nil end
   _G.UnitInRaid = function(unit)
-    assert(unit == "player")
-    return M.raidGroup and M.raidIndex
+    if not M.raidGroup then return nil end
+    if unit == "player" then return M.raidIndex end
+    return tonumber(unit:match("^raid(%d+)$"))
   end
   _G.GetRaidRosterInfo = function(index)
-    assert(index == 3)
-    return "Me", 0, M.raidGroup
+    if index == M.raidIndex then return "Me", 0, M.raidGroup, M.level, "Priest", M.class, M.zone end
+    return "Member", 0, 1, 60, "Priest", "PRIEST", M.raidZones[index]
   end
   _G.issecretvalue = function() return false end
   _G.HealWallDB, _G.HealWallCharDB = nil, nil   -- SavedVariables arrive empty on a first login

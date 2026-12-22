@@ -11,6 +11,8 @@ local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.5, 2, 0.05
 local ROW_HEIGHT = 30
 local CONTROL_X = 162   -- where a row's control starts, after its label
 local CHECK_WIDTH = 320
+local TOOLTIP_PLACE_WIDTH = 110   -- each segment of the tooltip placement switch
+local DIMMED_ALPHA = 0.4
 
 local function Percent(scale)
   return string.format("%d%%", math.floor(scale * 100 + 0.5))
@@ -64,13 +66,21 @@ local function CreateFramePage(page)
 
   local behaviour = UI.Card(page, "Behaviour", false)
   UI.Stack(behaviour, layout)
-  behaviour:SetHeight(CardHeight(2))
+  behaviour:SetHeight(CardHeight(3))
   local lock = AddCheckRow(behaviour, 1, "Lock the frame in place", function(checked)
     HealWallDB.locked = checked
     ns.ApplyLock()
   end)
+  local tooltipPlace = UI.Segmented(behaviour, { { "beside", "Beside the frame" }, { "default", "Where tooltips go" } },
+    TOOLTIP_PLACE_WIDTH, function(place) HealWallDB.clickTooltipPlace = place end)
+  AddRow(behaviour, 3, "Tooltip goes", tooltipPlace)
+  -- Dimmed while there's no tooltip to place
+  local function DimTooltipPlace()
+    tooltipPlace:SetAlpha(HealWallDB.clickTooltip and 1 or DIMMED_ALPHA)
+  end
   local clickTooltip = AddCheckRow(behaviour, 2, "Show click tooltip when hovering a bar", function(checked)
     HealWallDB.clickTooltip = checked
+    DimTooltipPlace()
   end)
 
   UI.Note(page, behaviour):SetText("Moving and scaling wait until combat ends.")
@@ -80,6 +90,8 @@ local function CreateFramePage(page)
     scale:SetValue(HealWallDB.scale)
     lock:SetChecked(HealWallDB.locked)
     clickTooltip:SetChecked(HealWallDB.clickTooltip)
+    tooltipPlace.ShowChosen(HealWallDB.clickTooltipPlace)
+    DimTooltipPlace()
   end
 end
 
