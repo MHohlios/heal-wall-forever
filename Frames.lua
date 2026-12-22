@@ -302,6 +302,7 @@ local function ApplyMyGroup()
   local myGroup = MyGroup()
   if not myGroup then return end
   columns[1].label:SetText(ns.MyGroupLabel(myGroup, inRaid))
+  ns.RefreshSettings("Buffs")   -- the page marks my group as always buffed, in a raid only
   if myGroup == appliedGroup then return end
   appliedGroup = myGroup
   ShowGroup(columns[1], myGroup)
@@ -310,7 +311,6 @@ local function ApplyMyGroup()
     columns[index + 1].label:SetText("G" .. group)
   end
   ns.FadeUnchosenGroups()
-  ns.RefreshSettings("Buffs")   -- the page marks my group as always buffed
 end
 
 -- The header keeps a unit token on a bar when someone else takes that slot

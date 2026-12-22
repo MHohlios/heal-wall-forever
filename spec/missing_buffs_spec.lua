@@ -737,6 +737,13 @@ describe("missing buffs", function()
       assert.same({ "[icon1244×1]", "icon14752×1", "icon976×1", "icon588×1" }, Tiles())
     end)
 
+    it("never gives a group a tile for Inner Fire, even with my bar in its column", function()
+      addon.auras.player = nil
+      Seat(Bar(3, "Compact1"), "player")   -- as the roster has me before the columns follow
+      NextFrame()   -- an error here means a tile past the group's three
+      assert.same({ "[icon12443]", "icon147521", "icon9763" }, GroupTiles(1))
+    end)
+
     it("fits each group's tiles beside its label, inside the compact column", function()
       for _, side in ipairs({ "right", "left" }) do
         _G.HealWall.SetRaidSide(side)
@@ -878,6 +885,25 @@ describe("missing buffs", function()
     for _, tile in ipairs(addon.frames) do
       if rawget(tile, "style") and tile.parent ~= Button() then assert.is_false(tile:IsShown()) end
     end
+  end)
+
+  it("marks my group on the open Buffs page as I join a raid in group 1, and unmarks it as I leave", function()
+    Join()
+    _G.HealWall.SetRaidGroups({ [4] = true })
+    local page = addon.OpenSettingsPage("Buffs")
+    local one
+    for _, frame in ipairs(addon.FramesOn(page, "Button")) do
+      if frame.lit and frame.text == "1" then one = frame end
+    end
+    assert.is_false(one.lit:IsShown())
+
+    addon.raidGroup = 1   -- the party's group, so my column stays as it is
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ true, false }, { one.lit:IsShown(), one.mouseEnabled })
+
+    addon.raidGroup = nil
+    fire("GROUP_ROSTER_UPDATE")
+    assert.same({ false, true }, { one.lit:IsShown(), one.mouseEnabled })
   end)
 
   describe("while auras are secret", function()

@@ -94,7 +94,7 @@ See the next section for the design.
 
 | ID | Requirement |
 |---|---|
-| B1 | Out of combat, each player's bar shows an icon for each of my buffs they miss. A button above the display casts the next one, with a count of players under it for each buff. |
+| B1 | Out of combat, each player's bar shows an icon for each of my buffs they miss. A button above the display casts the next one, with a count of players under it for each buff: everyone's, or in a raid my group's alone (B17). |
 | B2 | A Priest keeps up Power Word: Fortitude and Shadow Protection on everyone, Divine Spirit on everyone with mana, and Inner Fire on myself. Only spells I know count. |
 | B3 | Any rank from any caster counts, and so does the group prayer. A timed buff with under 2 minutes left counts as missing. |
 | B4 | Pets and dead, offline or unseen players are left out. |
@@ -107,7 +107,7 @@ See the next section for the design.
 | B11 | In combat, the button becomes a button for a battle buff, a buff on me: Inner Fire. Red with "missing: click to cast" while it's missing, grey with its time left while it's up. A click or the key casts the highest known rank on me, while it's up too; I chose this over a key-only button, since the game passes clicks through its aura buttons. |
 | B12 | The Buffs page's "In combat too" section unticks the battle buff, for this character. It starts ticked. |
 | B13 | A "Buff button size" choice, shared by all my characters, makes both buttons Large, as today and by default, or Small: a single icon with its target's name, or Inner Fire's time left, beside it. |
-| B14 | Out of combat, a click on a buff's tile casts that buff alone, on the first player missing it in the button's order who is in range and whose last cast didn't fail. Its tooltip names them; with nobody in range the tile fades, names the first who is too far and does nothing. |
+| B14 | Out of combat, a click on a buff's tile casts that buff alone, on the first player missing it in the button's order who is in range and whose last cast didn't fail; in a raid, the first in my group. Its tooltip names them; with nobody in range the tile fades, names the first who is too far and does nothing. |
 | B15 | Out of combat, the button and a buff's tile cast its Prayer on me instead when enough need the buff, I know the Prayer and I carry its candle. A Forever Prayer buffs every party and raid member within 100 yd, so everyone alive, online and seen by the client who misses it counts. The button names the Prayer with "<n> need it", or "×<n>" when Small. Without the candle, without the mana, or for a few seconds after the Prayer fails, they cast the single buff and say why. |
 | B16 | A "Use a Prayer when" choice for this character: Never, 3+ need it (the default), 4+, or Everyone (everyone who can have it needs it, at least 3). |
 | B17 | In a raid, out of combat, each other group's label has a small tile for each buff someone in that group misses, counting that group alone, with the gold G when its click casts the Prayer. A click casts on the group's next player missing the buff in range, or the Prayer when B15 says so for that group's count. The tiles fit beside the label inside the compact column, on either side. My own group's tiles stay under the button and count my group alone; its label gets none. |

@@ -398,13 +398,14 @@ end
 -- group is the header's and its bars are the header's buttons
 local groupRows = {}
 
--- How many of the class's buffs others can have: all but those only on me
-local function OthersBuffCount()
-  local count = 0
-  for _, buff in ipairs(ns.ClassBuffs()) do
-    if not buff.onlyMe then count = count + 1 end
+-- The buffs others can have: all but those only on me. A group's tiles show only these, so
+-- they never outnumber its tiles, even with my bar in a compact column.
+local function OthersBuffs(buffs)
+  local others = {}
+  for _, buff in ipairs(buffs) do
+    if not buff.onlyMe then others[#others + 1] = buff end
   end
-  return count
+  return others
 end
 
 -- Called once for each compact column, out of combat, as the display is built. The game
@@ -415,7 +416,7 @@ function ns.AddGroupTiles(root, header, label)
   row:SetPoint("LEFT", label, "LEFT", GROUP_TILES_X, 0)
   row:SetSize(ns.COMPACT_WIDTH - GROUP_TILES_X, GROUP_TILE.height)
   RegisterStateDriver(row, "visibility", "[combat] hide; show")
-  local tiles = NewTiles(row, OthersBuffCount(), GROUP_TILE, "LEFT", row, "LEFT", 0)
+  local tiles = NewTiles(row, #OthersBuffs(ns.ClassBuffs()), GROUP_TILE, "LEFT", row, "LEFT", 0)
   for _, tile in ipairs(tiles) do tile:Hide() end
   groupRows[#groupRows + 1] = { header = header, tiles = tiles }
 end
@@ -767,6 +768,7 @@ end
 -- In a raid, each chosen group's tiles count that group alone, the gold one the buff it
 -- needs next
 local function ShowGroupTiles(buffs, inRaid)
+  buffs = OthersBuffs(buffs)
   for _, row in ipairs(groupRows) do
     if inRaid and IsRowChosen(row) then
       local members = RowBars(row)
