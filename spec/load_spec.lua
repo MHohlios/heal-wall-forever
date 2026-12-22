@@ -419,7 +419,6 @@ describe("logging in", function()
     _G.UnitName = function() return "Tankname" end
     _G.UnitExists = function() return true end
     _G.RAID_CLASS_COLORS = {}
-    _G.Enum.PowerType = { Mana = 0 }
     _G.UnitIsUnit = function() return false end
     _G.issecretvalue = function() return false end
     for _, name in ipairs({ "UnitHealth", "UnitPower", "UnitPowerMax", "UnitIsDead", "UnitIsGhost", "UnitInRange" }) do
@@ -1315,6 +1314,167 @@ describe("logging in", function()
     assert.is_true(_G.HealWallClickTooltip:IsShown())
   end)
 
+
+  -- Stubs a unit's vitals, and returns the table to change them in
+  local function StubVitals(vitals)
+    _G.UnitHealth = function() return vitals.health end
+    _G.UnitHealthMax = function() return vitals.maxHealth end
+    _G.UnitPower = function() return vitals.mana end
+    _G.UnitPowerMax = function() return vitals.maxMana end
+    _G.UnitHealthPercent = function() return vitals.healthPercent end
+    _G.UnitPowerPercent = function() return vitals.manaPercent end
+    _G.UnitIsDead = function() return vitals.dead end
+    _G.UnitIsGhost = function() return vitals.ghost end
+    _G.UnitIsConnected = function() return not vitals.offline end
+    return vitals
+  end
+
+  -- Hovers a bar whose unit has the vitals, and returns the Health and Mana rows
+  local function HoverWithVitals(vitals, class)
+    LogIn()
+    StubMember()
+    addon.class = class or "PRIEST"
+    StubVitals(vitals)
+    local bar = FirstBar()
+    bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+    bar.scripts.OnEnter(bar)
+    return bar, _G.HealWallClickTooltip
+  end
+
+  local function Row(vital)
+    if not vital.Label:IsShown() then return nil end
+    return { vital.Label.text, vital.Numbers.text, vital.Percent.text }
+  end
+
+  it("says a mana user's health and mana as numbers and a percentage, in their colors", function()
+    local _, tooltip = HoverWithVitals({
+      health = 3240, maxHealth = 3810, healthPercent = 85.04, mana = 2140, maxMana = 5920, manaPercent = 36.15,
+    })
+    assert.same({ "Health", "3,240 / 3,810", "85%" }, Row(tooltip.Health))
+    assert.same({ "Mana", "2,140 / 5,920", "36%" }, Row(tooltip.Mana))
+    assert.same({ 0.5, 0.85, 0.56 }, tooltip.Health.Numbers.textColor)
+    assert.same({ 0.5, 0.66, 1 }, tooltip.Mana.Percent.textColor)
+    assert.same({ "TOPLEFT", 8, -40 }, tooltip.Health.Label.anchor)
+    assert.same({ "TOPLEFT", 8, -54 }, tooltip.Mana.Label.anchor)
+  end)
+
+  it("says only health for a class without mana, and the clicks follow without a gap", function()
+    local vitals = { health = 4120, maxHealth = 6340, healthPercent = 65, mana = 0, maxMana = 0, manaPercent = 0 }
+    local _, withMana = HoverWithVitals(vitals)
+    local heightWithMana = withMana.height
+
+    local _, tooltip = HoverWithVitals(vitals, "WARRIOR")
+    assert.same({ "Health", "4,120 / 6,340", "65%" }, Row(tooltip.Health))
+    assert.is_nil(Row(tooltip.Mana))
+    assert.equal(heightWithMana - 14, tooltip.height)
+  end)
+
+  it("shows a pet's mana only when mana is its main power", function()
+    LogIn()
+    StubMember()
+    StubVitals({ health = 900, maxHealth = 1000, healthPercent = 90, mana = 50, maxMana = 100, manaPercent = 50 })
+    local bar = FirstPetBar()
+    bar.unit = "partypet1"
+    bar.scripts.OnEnter(bar)
+    local tooltip = _G.HealWallClickTooltip
+    assert.same({ "Mana", "50 / 100", "50%" }, Row(tooltip.Mana))
+
+    addon.powerTypes.partypet1 = _G.Enum.PowerType.Focus
+    bar.scripts.OnEnter(bar)
+    assert.same({ "Health", "900 / 1,000", "90%" }, Row(tooltip.Health))
+    assert.is_nil(Row(tooltip.Mana))
+  end)
+
+  it("says Dead, Ghost or Offline on the Health row, with no mana", function()
+    local vitals = { health = 0, maxHealth = 3810, healthPercent = 0, mana = 10, maxMana = 100, manaPercent = 10 }
+    local bar, tooltip = HoverWithVitals(vitals)
+    vitals.dead = true
+    bar.scripts.OnEnter(bar)
+    assert.same({ "Health", "Dead", "" }, Row(tooltip.Health))
+    assert.is_nil(Row(tooltip.Mana))
+
+    vitals.ghost = true
+    bar.scripts.OnEnter(bar)
+    assert.equal("Ghost", tooltip.Health.Numbers.text)
+
+    vitals.offline = true
+    bar.scripts.OnEnter(bar)
+    assert.equal("Offline", tooltip.Health.Numbers.text)
+  end)
+
+  it("passes secret health and mana straight through, without error", function()
+    local secret = {}   -- comparing or doing arithmetic on it is an error, as in the game
+    _G.issecretvalue = function(value) return value == secret end
+    local _, tooltip = HoverWithVitals({
+      health = secret, maxHealth = secret, healthPercent = secret,
+      mana = secret, maxMana = secret, manaPercent = secret,
+    })
+    assert.same({ "%s / %s", secret, secret }, tooltip.Health.Numbers.formatted)
+    assert.same({ "%.0f%%", secret }, tooltip.Health.Percent.formatted)
+    assert.same({ "%s / %s", secret, secret }, tooltip.Mana.Numbers.formatted)
+    assert.same({ "%.0f%%", secret }, tooltip.Mana.Percent.formatted)
+    assert.is_true(tooltip:IsShown())
+  end)
+
+  it("scales the percentages to 0-100 with the game's curve", function()
+    local curves = {}
+    LogIn()
+    StubMember()
+    StubVitals({ health = 1, maxHealth = 2, healthPercent = 50, mana = 1, maxMana = 2, manaPercent = 50 })
+    _G.UnitHealthPercent = function(unit, usePredicted, curve)
+      curves.health = { unit, usePredicted, curve }
+      return 50
+    end
+    _G.UnitPowerPercent = function(unit, powerType, unmodified, curve)
+      curves.mana = { unit, powerType, unmodified, curve }
+      return 50
+    end
+    local bar = FirstBar()
+    bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+    bar.scripts.OnEnter(bar)
+    assert.same({ "party1", true, _G.CurveConstants.ScaleTo100 }, curves.health)
+    assert.same({ "party1", _G.Enum.PowerType.Mana, false, _G.CurveConstants.ScaleTo100 }, curves.mana)
+  end)
+
+  it("follows the hovered unit's health and mana while shown, and stops when hidden", function()
+    local vitals = { health = 3000, maxHealth = 4000, healthPercent = 75, mana = 100, maxMana = 200, manaPercent = 50 }
+    local bar, tooltip = HoverWithVitals(vitals)
+    for _, event in ipairs({ "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }) do
+      assert.is_true(tooltip.events[event])
+    end
+
+    vitals.health, vitals.healthPercent = 2000, 50
+    fire("UNIT_HEALTH", "party1")
+    assert.same({ "Health", "2,000 / 4,000", "50%" }, Row(tooltip.Health))
+
+    vitals.mana, vitals.manaPercent = 150, 75
+    fire("UNIT_POWER_UPDATE", "party1", "MANA")
+    assert.equal("150 / 200", tooltip.Mana.Numbers.text)
+
+    vitals.dead = true   -- dying takes the Mana row, and the clicks move up
+    local height = tooltip.height
+    fire("UNIT_HEALTH", "party1")
+    assert.equal("Dead", tooltip.Health.Numbers.text)
+    assert.equal(height - 14, tooltip.height)
+
+    bar.scripts.OnLeave(bar)
+    assert.same({}, tooltip.events)
+  end)
+
+  it("shows the rows in both placements", function()
+    _G.HealWallDB = nil
+    local _, tooltip = HoverWithVitals({
+      health = 1, maxHealth = 2, healthPercent = 50, mana = 1, maxMana = 2, manaPercent = 50,
+    })
+    local besideHeight = tooltip.height
+    _G.HealWallDB.clickTooltipPlace = "default"
+    local bar = FirstBar()
+    bar.scripts.OnEnter(bar)
+    assert.same({ "BOTTOMRIGHT", _G.GameTooltipDefaultContainer }, tooltip.anchor)
+    assert.same({ "Health", "1 / 2", "50%" }, Row(tooltip.Health))
+    assert.same({ "Mana", "1 / 2", "50%" }, Row(tooltip.Mana))
+    assert.equal(besideHeight, tooltip.height)
+  end)
 
   it("puts the minimap button on the minimap's edge at the saved angle", function()
     local _
