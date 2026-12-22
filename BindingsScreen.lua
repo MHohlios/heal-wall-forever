@@ -9,12 +9,16 @@ local C = UI.COLORS
 
 local LABEL_WIDTH = 80
 local ACTION_WIDTH = 200
-local RANK_WIDTH = 130
+local RANK_WIDTH = 100
 local ROW_HEIGHT = 28
 local MODIFIER_WIDTH = 62   -- fits "Shift 5"
 local RESET_WIDTH = 270     -- fits "Reset Discipline (spec 2) to starter set"
-local MENU_MAX_HEIGHT = 400
-local LATEST_RANK = 0   -- the rank menu's value for Latest rank, saved as no rank
+local LATEST_RANK = 0   -- the rank picker's value for Latest rank, saved as no rank
+local ACTION_ICONS = {
+  target = "Interface\\Icons\\Ability_Hunter_SniperShot",
+  focus = "Interface\\Icons\\Spell_Holy_MindVision",
+  menu = "Interface\\Icons\\INV_Misc_Note_01",
+}
 local IN_USE = " · in use"
 local MARKER_WIDTH = 130   -- fits "Discipline · in use" beside the per-spec box
 local SPECS_HEIGHT = 88
@@ -22,7 +26,7 @@ local WARNING_TOP, TABLE_TOP = -38, -56   -- in the Mouse buttons card
 
 local current = ns.MODIFIERS[1]
 local rows = {}
-local specs, mouseButtons, perSpec, markers, scopeLine, modifiers, warning, reset
+local specs, mouseButtons, perSpec, markers, scopeLine, modifiers, warning, reset, confirm
 
 -- A spec group's talent tree with the most points, such as "Holy", or nil when there isn't
 -- one. GetSpecializationInfo gives each tree's name and points spent, in the
@@ -105,94 +109,94 @@ local function Refresh()
 
   for _, row in ipairs(rows) do
     local binding = bindings[row.click()]
-    row.action:SetDefaultText(binding and binding.spell or "None")
-    row.action:GenerateMenu()
+    row.action.Refresh()
     local isSpell = binding ~= nil and binding.action == "spell"
     row.rank:SetShown(isSpell)
-    if isSpell then
-      row.rank:SetDefaultText(binding.rank and ("Rank " .. binding.rank) or "Latest rank")
-      row.rank:GenerateMenu()
-    end
+    if isSpell then row.rank.Refresh() end
   end
 end
 
--- A popup acts on the clicks its text named, so it closes when the active spec changes
+-- A question acts on the clicks it named, so it closes when the active spec changes
 function ns.HideBindingsPopups()
-  StaticPopup_Hide("HEALWALL_SHARE_CLICKS")
-  StaticPopup_Hide("HEALWALL_RESET_BINDINGS")
+  confirm:Hide()
 end
 
 -- Ticking separates the clicks at once. Unticking replaces the other spec's, so it asks
 -- first, and Refresh keeps the box ticked until then.
 local function OnPerSpecClicked(checked)
   if checked then
-    StaticPopup_Hide("HEALWALL_RESET_BINDINGS")
     ns.SeparateClicks()
   else
-    StaticPopup_Show("HEALWALL_SHARE_CLICKS", SpecNames())
+    local active, other = SpecNames()
+    confirm.Ask("Use your " .. active .. " clicks in both specs?", "Your " .. other .. " clicks will be replaced.",
+      function()
+        ns.ShareClicks()
+        Refresh()
+      end)
   end
   Refresh()
 end
 
 local function OnResetClicked()
   local clicks = HealWallCharDB.clicksPerSpec and "your " .. SpecNames() .. " clicks" or "this character's clicks"
-  StaticPopup_Show("HEALWALL_RESET_BINDINGS", clicks)
+  confirm.Ask("Replace " .. clicks .. " with the starter set?", nil, function()
+    ns.ResetBindings()
+    Refresh()
+  end)
 end
 
-local function DefinePopup(name, text, onAccept)
-  StaticPopupDialogs[name] = {
-    text = text,
-    button1 = YES,
-    button2 = NO,
-    OnAccept = function()
-      onAccept()
-      Refresh()
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
+-- The spell picker's choices: the actions, then the spells with their icons
+local function ActionEntries(book)
+  local entries = {
+    { value = "none", text = "None" },
+    { value = "target", text = "Target", icon = ACTION_ICONS.target },
+    { value = "focus", text = "Focus", icon = ACTION_ICONS.focus },
+    { value = "menu", text = "Menu", icon = ACTION_ICONS.menu },
+    { separator = true },
+    { header = "Spells" },
   }
+  for _, spell in ipairs(book.names) do
+    local icon = C_Spell.GetSpellTexture(book.ranks[spell][1].spellID)
+    entries[#entries + 1] = { value = spell, text = spell, icon = icon }
+  end
+  return entries
 end
 
-DefinePopup("HEALWALL_SHARE_CLICKS", "Use your %s clicks in both specs?\nYour %s clicks will be replaced.", function()
-  StaticPopup_Hide("HEALWALL_RESET_BINDINGS")
-  ns.ShareClicks()
-end)
-DefinePopup("HEALWALL_RESET_BINDINGS", "Replace %s with the starter set?", function() ns.ResetBindings() end)
+-- The rank picker's choices: Latest rank, then the spell's ranks from highest to lowest
+local function RankEntries(spell)
+  local entries = { { value = LATEST_RANK, text = "Latest" } }
+  local ranks = ns.ChoosableRanks(ns.Spellbook(), spell)
+  if #ranks > 0 then entries[2] = { separator = true } end
+  for _, rank in ipairs(ranks) do entries[#entries + 1] = { value = rank, text = "Rank " .. rank } end
+  return entries
+end
 
-local function SetUpActionMenu(row)
-  row.action:SetupMenu(function(_, root)
-    root:SetScrollMode(MENU_MAX_HEIGHT)
-    local function IsSelected(choice) return ChoiceOf(ns.ActiveBindings()[row.click()]) == choice end
-    local function Select(choice)
+local function CreateActionPicker(card, row)
+  return UI.Dropdown(card, ACTION_WIDTH,
+    function()
+      -- A saved spell this spec doesn't know isn't listed, but still shows by name
+      local choice = ChoiceOf(ns.ActiveBindings()[row.click()])
+      return ActionEntries(ns.Spellbook()), choice, choice
+    end,
+    function(choice)
       ns.SetBinding(row.click(), BindingFor(choice))
       Refresh()
-    end
-    root:CreateRadio("None", IsSelected, Select, "none")
-    root:CreateRadio("Target", IsSelected, Select, "target")
-    root:CreateRadio("Focus", IsSelected, Select, "focus")
-    root:CreateRadio("Menu", IsSelected, Select, "menu")
-    for _, spell in ipairs(ns.Spellbook().names) do
-      root:CreateRadio(spell, IsSelected, Select, spell)
-    end
-  end)
+    end)
 end
 
-local function SetUpRankMenu(row)
-  row.rank:SetupMenu(function(_, root)
-    local binding = ns.ActiveBindings()[row.click()]
-    if not binding or binding.action ~= "spell" then return end
-    local function IsSelected(rank) return (binding.rank or LATEST_RANK) == rank end
-    local function Select(rank)
+-- Shown only while the click casts a spell
+local function CreateRankPicker(card, row)
+  local function Binding() return ns.ActiveBindings()[row.click()] end
+  return UI.Dropdown(card, RANK_WIDTH,
+    function()
+      local rank = Binding().rank
+      return RankEntries(Binding().spell), rank or LATEST_RANK, rank and ("Rank " .. rank)
+    end,
+    function(rank)
       local chosen = rank ~= LATEST_RANK and rank or nil
-      ns.SetBinding(row.click(), { action = "spell", spell = binding.spell, rank = chosen })
+      ns.SetBinding(row.click(), { action = "spell", spell = Binding().spell, rank = chosen })
       Refresh()
-    end
-    root:CreateRadio("Latest rank", IsSelected, Select, LATEST_RANK)
-    for _, rank in ipairs(ns.ChoosableRanks(ns.Spellbook(), binding.spell)) do
-      root:CreateRadio("Rank " .. rank, IsSelected, Select, rank)
-    end
-  end)
+    end)
 end
 
 -- A row of the Mouse buttons table: a button's name, its action and its rank
@@ -209,15 +213,10 @@ local function CreateRow(card, index, button)
   label:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
   label:SetText(button.label)
 
-  row.action = CreateFrame("DropdownButton", nil, card, "WowStyle1DropdownTemplate")
-  row.action:SetWidth(ACTION_WIDTH)
+  row.action = CreateActionPicker(card, row)
   row.action:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING + LABEL_WIDTH, y)
-  SetUpActionMenu(row)
-
-  row.rank = CreateFrame("DropdownButton", nil, card, "WowStyle1DropdownTemplate")
-  row.rank:SetWidth(RANK_WIDTH)
+  row.rank = CreateRankPicker(card, row)
   row.rank:SetPoint("LEFT", row.action, "RIGHT", 8, 0)
-  SetUpRankMenu(row)
   return row
 end
 
@@ -264,6 +263,7 @@ end
 
 -- Builds the Clicks page and returns its Refresh
 function ns.CreateClicksPage(page)
+  confirm = UI.Confirm(page:GetParent())
   CreateSpecsCard(page)
   CreateMouseButtonsCard(page)
 

@@ -4,7 +4,7 @@ local M = {}
 M.ADDON = "HealWall"
 
 -- A frame that remembers its events, scripts and attributes. Any other method returns a
--- new frame, so textures, font strings and menu entries can be made and set up too.
+-- new frame, so textures and font strings can be made and set up too.
 local function NewFrame(frames, name)
   local frame = { scripts = {}, events = {}, attributes = {} }
   function frame:SetScript(script, fn) self.scripts[script] = fn end
@@ -23,16 +23,6 @@ local function NewFrame(frames, name)
       self.attributes[key] = NewFrame(frames)
     end
     return self.attributes[key]
-  end
-  -- A dropdown builds its menu at once, so the generator runs. The dropdown keeps the
-  -- menu's radio choices, each { text, select, value }, in order.
-  function frame:SetupMenu(generator)
-    local root = NewFrame(frames)
-    self.radios = {}
-    function root.CreateRadio(_, text, _, select, value)
-      self.radios[#self.radios + 1] = { text = text, select = select, value = value }
-    end
-    generator(self, root)
   end
   -- An aura container records its groups and slots, and builds one button for each
   local function AuraButton(container, options)
@@ -102,6 +92,7 @@ local function NewFrame(frames, name)
   frame.GetLeft, frame.GetRight, frame.GetTop, frame.GetBottom =
     Edge("left"), Edge("right"), Edge("top"), Edge("bottom")
   function frame:GetWidth() return rawget(self, "width") or 0 end
+  function frame.GetStringHeight() return 0 end
   function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
   function frame:SetSize(width, height) self.width, self.height = width, height end
   function frame:SetWidth(width) self.width = width end
@@ -303,6 +294,40 @@ function M.FramesOn(page, frameType)
   return found
 end
 
+-- The HealWall dropdowns on a page, in the order made
+function M.DropdownsOn(page)
+  local found = {}
+  for _, button in ipairs(M.FramesOn(page, "Button")) do
+    if rawget(button, "Entries") then found[#found + 1] = button end
+  end
+  return found
+end
+
+-- The open dropdown's list items, each { text, marked, choosable }, in order
+function M.ListShowing()
+  local list = _G.HealWallDropdownList
+  if not list:IsShown() then return nil end
+  local items = {}
+  for _, item in ipairs(list.items) do
+    if item:IsShown() then
+      items[#items + 1] = { item.label.text, item.marker:IsShown(), item.mouseEnabled }
+    end
+  end
+  return items
+end
+
+-- The confirm dialog showing, if one is, and its lines: the title, then any description
+function M.Question()
+  for _, frame in ipairs(M.frames) do
+    if rawget(frame, "Ask") and frame:IsShown() then
+      local lines = { frame.title.text }
+      if frame.description:IsShown() then lines[2] = frame.description.text end
+      return frame, lines
+    end
+  end
+  return nil
+end
+
 -- Files listed in the TOC, in load order
 function M.TocFiles()
   local files = {}
@@ -327,12 +352,6 @@ function M.Load()
     return frame
   end
   _G.SlashCmdList = {}
-  _G.StaticPopupDialogs = {}
-  M.popups = {}   -- the text of each popup showing, by its name
-  _G.StaticPopup_Show = function(name, ...)
-    M.popups[name] = _G.StaticPopupDialogs[name].text:format(...)
-  end
-  _G.StaticPopup_Hide = function(name) M.popups[name] = nil end
   _G.UIParent = NewFrame(frames)
   _G.Settings = SettingsStub()
   _G.SettingsPanel = NewFrame(frames)
