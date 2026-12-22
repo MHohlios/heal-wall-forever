@@ -26,6 +26,7 @@ read_globals = {
   "Minimap", "GameTooltip", "GetCursorPosition", "CreateColor", "IsInGroup", "C_Item", "UnitLevel",
   "UISpecialFrames", "HideUIPanel", "SettingsPanel", "STANDARD_TEXT_FONT", "BreakUpLargeNumbers",
   "GameTooltipDefaultContainer", "GetRealZoneText", "C_Map", "UnitCreatureFamily", "UnitCreatureType",
+  "UnitPowerType", "UnitHealthPercent", "UnitPowerPercent", "CurveConstants",
 }
 
 files["spec/"] = { std = "+busted" }

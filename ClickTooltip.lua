@@ -1,8 +1,9 @@
--- HealWall: the click tooltip. Hovering a bar shows who it is, then lists the active spec's
--- clicks, with the held modifier's group highlighted. It goes beside the display or where the
+-- HealWall: the click tooltip. Hovering a bar shows who it is, their health and mana, then
+-- lists the active spec's clicks, with the held modifier's group highlighted. It goes beside the display or where the
 -- game puts its own tooltips, as chosen. It is a plain frame of its own, laid
 -- out in columns like the approved mockup, so it works in combat without touching the
--- bars' secure click handling.
+-- bars' secure click handling. Health and power are secret in combat, so they go straight
+-- into SetFormattedText, which accepts them, with no arithmetic or comparison on them.
 local _, ns = ...
 
 local WIDTH = 300
@@ -13,6 +14,9 @@ local GROUP_HEIGHT = 16
 local ROW_HEIGHT = 18
 local ICON_SIZE = 16
 local BUTTON_WIDTH = 64
+local VITAL_HEIGHT = 14   -- the Health and Mana rows
+local LABEL_WIDTH = 58
+local PERCENT_WIDTH = 34
 local GAP = 6   -- between the display and the tooltip, and between a row's columns
 local TEXTURE = "Interface\\Buttons\\WHITE8x8"
 
@@ -20,6 +24,9 @@ local GROUP_COLOR = { r = 0.95, g = 0.79, b = 0.3 }
 local HELD_COLOR = { r = 0.5, g = 1, b = 0.69 }
 local INFO_GREY = 0.8
 local ZONE_COLOR = { r = 0.62, g = 0.83, b = 1 }
+local HEALTH_COLOR = { r = 0.5, g = 0.85, b = 0.56 }
+local MANA_COLOR = { r = 0.5, g = 0.66, b = 1 }
+local STATUS_COLOR = { r = 0.67, g = 0.67, b = 0.67 }
 local HELD_ROW_ALPHA = 0.12
 local RANK_GREY = 0.6
 
@@ -39,6 +46,28 @@ tooltip.Info = tooltip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 tooltip.Info:SetTextColor(INFO_GREY, INFO_GREY, INFO_GREY)
 tooltip.Zone = tooltip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 tooltip.Zone:SetTextColor(ZONE_COLOR.r, ZONE_COLOR.g, ZONE_COLOR.b)
+
+-- The Health and Mana rows: a label, "current / max" and the percentage
+local function NewVital(label)
+  local vital = {}
+  local function NewText() return tooltip:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall") end
+  vital.Label = NewText()
+  vital.Label:SetText(label)
+  vital.Label:SetTextColor(INFO_GREY, INFO_GREY, INFO_GREY)
+  vital.Label:SetWidth(LABEL_WIDTH)
+  vital.Label:SetJustifyH("LEFT")
+  vital.Percent = NewText()
+  vital.Percent:SetWidth(PERCENT_WIDTH)
+  vital.Percent:SetJustifyH("RIGHT")
+  vital.Numbers = NewText()
+  vital.Numbers:SetPoint("LEFT", vital.Label, "RIGHT", GAP, 0)
+  vital.Numbers:SetPoint("RIGHT", vital.Percent, "LEFT", -GAP, 0)
+  vital.Numbers:SetJustifyH("LEFT")
+  vital.Numbers:SetWordWrap(false)
+  return vital
+end
+
+tooltip.Health, tooltip.Mana = NewVital("Health"), NewVital("Mana")
 
 -- Group labels and rows, built as they are first needed and reused. Each remembers the
 -- prefix of the modifier group it shows, for the highlight.
@@ -161,6 +190,53 @@ local function FillInfo(bar)
   return y
 end
 
+-- Whether the unit has a mana pool: a player's class says so, as for the bar's mana strip;
+-- a pet has one when mana is its main power
+local function HasMana(bar)
+  if not bar.isPet then return bar.showsMana end
+  return Known(UnitPowerType(bar.unit)) == Enum.PowerType.Mana
+end
+
+local function ShowVital(vital, y, color)
+  vital.Label:SetPoint("TOPLEFT", PADDING, y)
+  vital.Percent:SetPoint("TOPRIGHT", -PADDING, y)
+  for _, text in ipairs({ vital.Label, vital.Numbers, vital.Percent }) do text:Show() end
+  vital.Numbers:SetTextColor(color.r, color.g, color.b)
+  vital.Percent:SetTextColor(color.r, color.g, color.b)
+end
+
+local function HideVital(vital)
+  for _, text in ipairs({ vital.Label, vital.Numbers, vital.Percent }) do text:Hide() end
+end
+
+-- The Health row, and the Mana row for a unit with mana, from y down, returning how far
+-- they reach. A dead, ghost or offline unit says so on the Health row and has no Mana row.
+local function FillVitals(bar, y)
+  local unit = bar.unit
+  local health, mana = tooltip.Health, tooltip.Mana
+  local status = ns.UnitStatus(UnitIsConnected(unit), UnitIsDead(unit), UnitIsGhost(unit))
+  ShowVital(health, y, status and STATUS_COLOR or HEALTH_COLOR)
+  y = y - VITAL_HEIGHT
+  if status then
+    health.Numbers:SetText(status)
+    health.Percent:SetText("")
+    HideVital(mana)
+    return y
+  end
+  health.Numbers:SetFormattedText("%s / %s", BreakUpLargeNumbers(UnitHealth(unit)),
+    BreakUpLargeNumbers(UnitHealthMax(unit)))
+  health.Percent:SetFormattedText("%.0f%%", UnitHealthPercent(unit, true, CurveConstants.ScaleTo100))
+  if not HasMana(bar) then
+    HideVital(mana)
+    return y
+  end
+  ShowVital(mana, y, MANA_COLOR)
+  mana.Numbers:SetFormattedText("%s / %s", BreakUpLargeNumbers(UnitPower(unit, Enum.PowerType.Mana)),
+    BreakUpLargeNumbers(UnitPowerMax(unit, Enum.PowerType.Mana)))
+  mana.Percent:SetFormattedText("%.0f%%", UnitPowerPercent(unit, Enum.PowerType.Mana, false, CurveConstants.ScaleTo100))
+  return y - VITAL_HEIGHT
+end
+
 local function FillRow(row, fill, prefix)
   row.prefix = prefix
   row.Icon:SetTexture(fill.spellID and C_Spell.GetSpellTexture(fill.spellID))
@@ -193,27 +269,42 @@ local function Fill(groups, y)
   tooltip:SetHeight(PADDING - y)
 end
 
+-- The bar being hovered and the clicks listed for it
+local hovered, hoveredGroups
+
+local function Render()
+  title:SetText(UnitName(hovered.unit))
+  Fill(hoveredGroups, FillVitals(hovered, FillInfo(hovered)))
+  Highlight()
+end
+
+-- The events that change what the Health and Mana rows say, for the hovered unit
+local VITAL_EVENTS = { "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }
+
 -- A bar's OnEnter
 function ns.ShowClickTooltip(bar)
   if not HealWallDB.clickTooltip then return end
   local groups = ns.ClickTooltipGroups(ns.AppliedClicks())
   if #groups == 0 then return end
-  title:SetText(UnitName(bar.unit))
-  Fill(groups, FillInfo(bar))
-  Highlight()
+  hovered, hoveredGroups = bar, groups
+  Render()
   Place()
+  tooltip:UnregisterAllEvents()
   tooltip:RegisterEvent("MODIFIER_STATE_CHANGED")
+  for _, event in ipairs(VITAL_EVENTS) do tooltip:RegisterUnitEvent(event, bar.unit) end
   tooltip:Show()
 end
 
 -- A bar's OnLeave, which also fires when the pointer moves onto a debuff icon, so the
 -- icon's own tooltip shows instead
 function ns.HideClickTooltip()
-  tooltip:UnregisterEvent("MODIFIER_STATE_CHANGED")
+  tooltip:UnregisterAllEvents()
   tooltip:Hide()
 end
 
-tooltip:SetScript("OnEvent", Highlight)
+tooltip:SetScript("OnEvent", function(_, event)
+  if event == "MODIFIER_STATE_CHANGED" then Highlight() else Render() end
+end)
 -- Each frame while shown, so it stays beside the display as columns fill or empty, and
 -- follows the default spot as Edit Mode moves it
 tooltip:SetScript("OnUpdate", Place)

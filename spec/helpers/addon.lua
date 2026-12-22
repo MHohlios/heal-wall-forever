@@ -63,7 +63,17 @@ local function NewFrame(frames, name)
   function frame:GetChecked() return rawget(self, "checked") or false end
   function frame:SetEnabled(enabled) self.enabled = enabled end
   function frame:SetText(text) self.text = text end
-  function frame:SetFormattedText(format, ...) self.text = format:format(...) end
+  -- A table stands in for a secret value, which the game formats without reading: keep the
+  -- arguments as they came
+  function frame:SetFormattedText(format, ...)
+    for index = 1, select("#", ...) do
+      if type(select(index, ...)) == "table" then
+        self.text, self.formatted = nil, { format, ... }
+        return
+      end
+    end
+    self.text, self.formatted = format:format(...), nil
+  end
   -- The latest anchor, and every anchor by its point
   function frame:SetPoint(point, ...)
     self.anchor = { point, ... }
@@ -377,6 +387,12 @@ function M.Load()
     WeaponSlot = { MainHand = 0, OffHand = 1, Ranged = 2 },
   }
   _G.Enum.UnitIncomingHealClampMode = { MissingHealth = 0, MaximumHealth = 1 }
+  _G.Enum.PowerType = { Mana = 0, Focus = 2 }
+  _G.CurveConstants = { ScaleTo100 = {} }
+  M.powerTypes = {}   -- a unit's main power type, mana unless a spec says otherwise
+  _G.UnitPowerType = function(unit) return M.powerTypes[unit] or _G.Enum.PowerType.Mana end
+  _G.UnitHealthPercent = function() return 0 end
+  _G.UnitPowerPercent = function() return 0 end
   M.incomingHeals = {}
   HealPredictionStub()
   M.threat = {}   -- a unit's threat status, nil while no monster has it on its list
@@ -424,6 +440,7 @@ function M.Load()
     return not tooLittle, tooLittle
   end
   _G.BreakUpLargeNumbers = function(number)
+    if type(number) == "table" then return number end   -- a secret in, a secret out
     local text = tostring(number)
     return (text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
   end

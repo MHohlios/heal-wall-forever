@@ -8,7 +8,7 @@ healers. Your own group is one column of big bars; in a raid the other groups si
 on its right or its left as you choose, on compact bars, four groups across and two rows down. Hover a bar and click, plain or with Shift,
 Ctrl or Alt, to cast the bound spell on that player, or to target, focus or open the menu on
 them. While you hover, a tooltip beside the frame, or where the game puts its own tooltips,
-gives the player's level, class and zone and lists what each click does, highlighting the
+gives the player's level, class and zone, their health and mana as numbers and a percentage, and lists what each click does, highlighting the
 modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
 the click tooltip and where it goes, the raid groups' side and layout, and scale), Clicks, Buffs and Consumables. Each card in it
