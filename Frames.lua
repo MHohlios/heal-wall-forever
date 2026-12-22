@@ -229,6 +229,7 @@ local function NewColumn(name, group, kind)
     players = players, pets = pets,
     width = isCompact and ns.COMPACT_WIDTH or ns.BAR_WIDTH,
     gap = isCompact and ns.COMPACT_COLUMN_GAP or ns.PANEL_GAP,
+    labelHeight = labelHeight,
     labelSpace = labelHeight + ns.ROW_GAP,
   }
   AddLabel(column, kind)
@@ -240,7 +241,7 @@ local function AddOtherColumn(others, name, group, kind)
   local column = NewColumn(name, group, kind)
   others[#others + 1] = column
   columns[#columns + 1] = column
-  ns.AddGroupTiles(root, column.players, column.label)
+  ns.AddGroupTiles(root, column.players, column.labelHeight)
 end
 
 -- A compact column in the first row hangs from the root, on the raid groups' side of my
