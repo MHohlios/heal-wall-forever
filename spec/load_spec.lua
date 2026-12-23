@@ -854,6 +854,16 @@ describe("logging in", function()
     assert.equal("A4", icon.dispelTextOptions.customDispelTextMap.Magic)
   end)
 
+  it("changes spec while no settings page was built", function()
+    local _
+    _, fire = addon.Load()
+    fire("ADDON_LOADED", addon.ADDON)
+    _G.UISpecialFrames = nil   -- stops the login before the settings window is built
+    pcall(fire, "PLAYER_LOGIN")
+    _G.HealWallSettings:Hide()
+    assert.has_no.errors(function() SwitchSpec(2) end)
+  end)
+
   it("keeps shared clicks, and changes to them, through a spec change", function()
     LogIn()
     _G.HealWall.SetBinding("1", { action = "spell", spell = "Renew" })
@@ -2039,16 +2049,6 @@ describe("logging in", function()
     local ring = _G.HealWallDragRing
     ring.Columns[1].mouseOver = true
     FirstBar().scripts.OnEnter(FirstBar())
-    assert.equal(1, ring.alpha)
-    assert.is_function(ring.scripts.OnUpdate)
-  end)
-
-  it("shows the ring on entering a bar's debuff icon straight from outside the display", function()
-    LogIn()
-    local ring = _G.HealWallDragRing
-    local icon = FirstBar().Auras.groups.curableDebuffs.button
-    ring.Columns[1].mouseOver = true
-    icon.scripts.OnEnter(icon)
     assert.equal(1, ring.alpha)
     assert.is_function(ring.scripts.OnUpdate)
   end)

@@ -106,6 +106,10 @@ do
     button.frameLevel = container:GetFrameLevel() + 1   -- a new child sits above its parent
     -- Like the game, which denies HealWall an aura button while auras are secret
     function button.CanBeAccessedInContext() return not M.secretAuras end
+    -- ...and forbids its scripts, so they can't be hooked
+    function button.HookScript(_, script)
+      error("Cannot assign script handler for '" .. script:lower() .. "' (cannot replace a forbidden script handler)")
+    end
     function button:SetDurationText(text, textOptions)
       assert(not M.secretAuras, "SetDurationText on an aura button while auras are secret")
       self.durationText = { text = text, options = textOptions }
