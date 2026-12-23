@@ -117,6 +117,71 @@ describe("missing buffs", function()
     return button.Name.text .. ", " .. button.Detail.text, button:GetAttribute("spell"), button:GetAttribute("unit")
   end
 
+  -- The frame that runs the missing buffs' refresh on the next frame
+  local function Updater()
+    for _, frame in ipairs(addon.frames) do
+      if frame.events.UNIT_SPELLCAST_SENT then return frame end
+    end
+  end
+
+  -- Runs the missing buffs' refresh alone, if it was asked for
+  local function Refresh()
+    local updater = Updater()
+    if updater:IsShown() then updater.scripts.OnUpdate(updater) end
+  end
+
+  -- Lets time pass, as Wait does, refreshing the missing buffs alone
+  local function WaitForRefresh(seconds)
+    addon.now = addon.now + seconds
+    for timer in pairs(addon.timers) do
+      if timer.due <= addon.now then
+        addon.timers[timer] = nil
+        timer.callback()
+      end
+    end
+    Refresh()
+  end
+
+  -- The widget writes run makes, on every frame, texture and font string but the updater
+  local WRITES = {
+    "SetTexture", "SetColorTexture", "SetText", "SetFormattedText", "SetTextColor", "SetAttribute", "SetShown",
+    "Show", "Hide", "SetAlpha", "SetDesaturated",
+  }
+  local function Writes(run)
+    local writes, updater = {}, Updater()
+    for _, frame in ipairs(addon.frames) do
+      for _, method in ipairs(frame ~= updater and WRITES or {}) do
+        local original = frame[method]
+        rawset(frame, method, function(...)
+          writes[#writes + 1] = method
+          return original(...)
+        end)
+      end
+    end
+    run()
+    return writes
+  end
+
+  -- The kilobytes run allocates, the collector stopped. The game's aura tables are its own,
+  -- so the aura reader here gives one table back each time.
+  local function Allocated(run)
+    local aura = {}
+    _G.C_UnitAuras.GetUnitAuraBySpellID = function(unit, spellID)
+      local expiration = addon.auras[unit] and addon.auras[unit][spellID]
+      if not expiration then return nil end
+      aura.expirationTime = expiration
+      return aura
+    end
+    run()   -- once first, for anything built once and kept
+    collectgarbage("collect")
+    collectgarbage("stop")
+    local before = collectgarbage("count")
+    run()
+    local allocated = collectgarbage("count") - before
+    collectgarbage("restart")
+    return allocated
+  end
+
   it("shows my own missing buffs alone, and casts the highest rank of the first on me", function()
     Join()
     assert.same({ "icon1244", "icon14752", "icon976", "icon588" }, Icons(Bar(1)))
@@ -323,7 +388,7 @@ describe("missing buffs", function()
       Buff("party2", SHADOW)
       units.party3 = { name = "Holly", class = "PRIEST" }
       Seat(Bar(4), "party3")
-      NextFrame()
+      Wait(0.5)   -- range is read again twice a second
       assert.equal("Fortitude, on Holly", (Shown()))   -- Mossy waits behind her
     end)
 
@@ -402,6 +467,14 @@ describe("missing buffs", function()
       tile.scripts.OnEnter(tile)
       return GameTooltip.lines
     end
+
+    it("shows the drag ring on entering it straight from outside the display", function()
+      local ring, tile = _G.HealWallDragRing, Tile(FORTITUDE)
+      ring.Columns[1].mouseOver = true
+      tile.scripts.OnEnter(tile)
+      assert.equal(1, ring.alpha)
+      assert.is_function(ring.scripts.OnUpdate)
+    end)
 
     before_each(function()
       Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
@@ -519,6 +592,32 @@ describe("missing buffs", function()
       assert.is_true(HasBadge())
       assert.same({ "Prayer of Fortitude on everyone near you", "3 need it · saves 1,685 mana",
         "Uses 1 Sacred Candle (14 left)" }, Hover())
+    end)
+
+    it("counts the candles once each time the bags change", function()
+      local counted, count = 0, _G.C_Item.GetItemCount
+      _G.C_Item.GetItemCount = function(itemID)
+        if itemID == SACRED then counted = counted + 1 end
+        return count(itemID)
+      end
+      BagsChanged()
+      Wait(0.5)
+      Wait(0.5)
+      Hover()
+      assert.equal(1, counted)
+      addon.bags[SACRED] = 0
+      BagsChanged()
+      Wait(0.5)
+      assert.equal(2, counted)
+      assert.is_false(HasBadge())
+    end)
+
+    it("allocates nothing to refresh a bar that changed nothing, the Prayer still chosen", function()
+      assert.equal(0, Allocated(function()
+        AurasChanged(Bar(2))
+        Refresh()
+      end))
+      assert.is_true(HasBadge())
     end)
 
     it("leaves the mana saved out while the game gives no costs", function()
@@ -783,6 +882,14 @@ describe("missing buffs", function()
       assert.same({ "[icon12443]", "icon9763" }, GroupTiles(1))
     end)
 
+    it("shows the drag ring on entering a group's tile straight from outside the display", function()
+      local ring, tile = _G.HealWallDragRing, GroupTile(1, 1)
+      ring.Columns[2].mouseOver = true
+      tile.scripts.OnEnter(tile)
+      assert.equal(1, ring.alpha)
+      assert.is_function(ring.scripts.OnUpdate)
+    end)
+
     describe("My raid groups", function()
       local function Toggles()
         local toggles = {}
@@ -983,6 +1090,92 @@ describe("missing buffs", function()
       fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
       NextFrame()
       assert.equal("Fortitude, on you", (Shown()))
+    end)
+  end)
+
+  describe("cheaply", function()
+    local PARTY = { { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } }
+
+    it("never wakes in combat, and reads every bar again once combat ends", function()
+      Join(PARTY)
+      addon.inCombat, addon.secretAuras = true, true
+      fire("PLAYER_REGEN_DISABLED")
+      NextFrame()
+      Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
+      Buff("party1", FORTITUDE)
+      AurasChanged(Bar(1))
+      AurasChanged(Bar(2))
+      Bar(3).scripts.OnEvent(Bar(3), "UNIT_IN_RANGE_UPDATE")
+      assert.is_false(Updater():IsShown())
+
+      addon.inCombat, addon.secretAuras = false, false
+      fire("PLAYER_REGEN_ENABLED")
+      NextFrame()
+      assert.same({}, Icons(Bar(1)))
+      assert.same({ "icon976" }, Icons(Bar(2)))
+      assert.same({ "Fortitude, on Mossy", FORTITUDE, "party2" }, { Shown() })
+    end)
+
+    it("never wakes while auras are secret out of combat, and reads every bar once they aren't", function()
+      Join(PARTY)
+      addon.secretAuras = true
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 1)
+      NextFrame()
+      Buff("party1", FORTITUDE)
+      AurasChanged(Bar(2))
+      assert.is_false(Updater():IsShown())
+
+      addon.secretAuras = false
+      fire("ADDON_RESTRICTION_STATE_CHANGED", 3, 0)
+      NextFrame()
+      assert.same({ "icon976" }, Icons(Bar(2)))
+    end)
+
+    it("writes no widget again when nothing it shows changed", function()
+      Join(PARTY)
+      Buff("party2", SPIRIT)
+      AurasChanged(Bar(3))
+      Refresh()
+      assert.same({}, Writes(function()
+        AurasChanged(Bar(2))
+        Refresh()
+        WaitForRefresh(0.5)   -- the range poll
+      end))
+      assert.same({ "icon1244", "icon976" }, Icons(Bar(3)))
+      assert.same({ "[icon1244×3]", "icon14752×1", "icon976×3", "icon588×1" }, Tiles())
+    end)
+
+    it("allocates nothing to refresh a bar that changed nothing", function()
+      Join(PARTY)
+      Buff("party2", SPIRIT)
+      assert.equal(0, Allocated(function()
+        AurasChanged(Bar(3))
+        Refresh()
+      end))
+      assert.same({ "icon1244", "icon976" }, Icons(Bar(3)))
+    end)
+
+    it("checks a buff due now a moment later, as an animation of no length may never finish", function()
+      Join()
+      Buff("player", SPIRIT, SHADOW, INNER_FIRE)
+      addon.auras.player[FORTITUDE] = addon.now + 120   -- just enough left to count
+      AurasChanged(Bar(1))
+      Refresh()
+      assert.same({}, Icons(Bar(1)))
+      local timer = next(addon.timers)
+      assert.equal(addon.now + 0.01, timer.due)
+      WaitForRefresh(0.01)
+      assert.same({ "icon1244" }, Icons(Bar(1)))
+    end)
+
+    it("allocates nothing to poll range twice a second while nothing changes", function()
+      Join(PARTY)
+      Buff("party2", SPIRIT)
+      assert.equal(0, Allocated(function()
+        WaitForRefresh(0.5)
+        WaitForRefresh(0.5)
+      end))
+      assert.same({ "[icon1244×3]", "icon14752×1", "icon976×3", "icon588×1" }, Tiles())
     end)
   end)
 

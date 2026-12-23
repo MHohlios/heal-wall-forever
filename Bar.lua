@@ -30,31 +30,45 @@ healPrediction:SetIncomingHealClampMode(Enum.UnitIncomingHealClampMode.MissingHe
 healPrediction:SetIncomingHealOverflowPercent(MAX_INCOMING_HEAL_OVERFLOW)
 
 local UNIT_EVENTS = {
-  "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER",
+  "UNIT_HEALTH", "UNIT_MAXHEALTH",
   "UNIT_CONNECTION", "UNIT_FLAGS", "UNIT_NAME_UPDATE", "UNIT_IN_RANGE_UPDATE", "UNIT_HEAL_PREDICTION",
   "UNIT_THREAT_SITUATION_UPDATE",
 }
+-- Only for bars that show mana, which depends on the unit's class
+local POWER_EVENTS = { "UNIT_POWER_UPDATE", "UNIT_MAXPOWER" }
+
+-- Each heal layer spans the whole health range, so its fill is to scale with the health fill
+local function UpdateMaxHealth(bar)
+  local maxHealth = UnitHealthMax(bar.unit)
+  bar.Health:SetMinMaxValues(0, maxHealth)
+  bar.MyHeals:SetMinMaxValues(0, maxHealth)
+  bar.OthersHeals:SetMinMaxValues(0, maxHealth)
+end
 
 local function UpdateHealth(bar)
-  bar.Health:SetMinMaxValues(0, UnitHealthMax(bar.unit))
   bar.Health:SetValue(UnitHealth(bar.unit))
 end
 
--- Each layer spans the whole health range, so its fill is to scale with the health fill
 local function UpdateHealPrediction(bar)
   UnitGetDetailedHealPrediction(bar.unit, "player", healPrediction)
   local _, mine, others = healPrediction:GetIncomingHeals()
-  local maxHealth = UnitHealthMax(bar.unit)
-  bar.MyHeals:SetMinMaxValues(0, maxHealth)
   bar.MyHeals:SetValue(mine)
-  bar.OthersHeals:SetMinMaxValues(0, maxHealth)
   bar.OthersHeals:SetValue(others)
 end
 
 local function UpdateMana(bar)
-  if not bar.showsMana then return end
-  bar.Mana:SetMinMaxValues(0, UnitPowerMax(bar.unit, Enum.PowerType.Mana))
   bar.Mana:SetValue(UnitPower(bar.unit, Enum.PowerType.Mana))
+end
+
+local function UpdateMaxMana(bar)
+  bar.Mana:SetMinMaxValues(0, UnitPowerMax(bar.unit, Enum.PowerType.Mana))
+  UpdateMana(bar)
+end
+
+local function RegisterPowerEvents(bar)
+  for _, event in ipairs(POWER_EVENTS) do
+    if bar.showsMana then bar:RegisterUnitEvent(event, bar.unit) else bar:UnregisterEvent(event) end
+  end
 end
 
 -- Aggro is status 2 or 3, tanking; 1 is only high threat. The corner is a status bar from
@@ -66,19 +80,28 @@ local function UpdateAggro(bar)
   bar.Aggro:SetValue(status)
 end
 
--- Class color while alive and connected; grey with a label when dead or offline
-local function UpdateStatus(bar)
+local function ReadStatus(bar)
   local unit = bar.unit
-  local status = ns.UnitStatus(UnitIsConnected(unit), UnitIsDead(unit), UnitIsGhost(unit))
+  return ns.UnitStatus(UnitIsConnected(unit), UnitIsDead(unit), UnitIsGhost(unit))
+end
+
+-- Class color while alive and connected; grey with a label when dead or offline
+local function PaintStatus(bar)
+  local status = bar.status
   local health = status and GREY or bar.healthColor
   local mana = status and GREY or MANA_COLOR
   bar.Health:SetStatusBarColor(health.r, health.g, health.b)
   bar.Mana:SetStatusBarColor(mana.r, mana.g, mana.b)
   bar.Status:SetText(status or "")
-  if status ~= bar.status then
-    bar.status = status
-    ns.BuffsChanged(bar)
-  end
+end
+
+-- Repaints only when the unit dies, releases, revives or goes on or offline
+local function UpdateStatus(bar)
+  local status = ReadStatus(bar)
+  if status == bar.status then return end
+  bar.status = status
+  PaintStatus(bar)
+  ns.BuffsChanged(bar)
 end
 
 -- UnitInRange's answer is secret, so the fade is applied without reading it.
@@ -98,9 +121,9 @@ local function LayOutBars(bar)
   bar.Mana:SetShown(bar.showsMana)
 end
 
-local function Refresh(bar)
+-- Who the unit is: its class, colors, mana bar and name
+local function UpdateIdentity(bar)
   local unit = bar.unit
-  if not unit then return end
   -- A pet takes its owner's muted class color, softened, and has no mana bar
   local owner = bar.isPet and ns.PetOwnerUnit(unit) or unit
   bar.classFile = select(2, UnitClass(owner))
@@ -108,6 +131,7 @@ local function Refresh(bar)
   local color = classColor and ns.MutedColor(classColor) or GREY
   bar.healthColor = bar.isPet and ns.SofterColor(color) or color
   bar.showsMana = not bar.isPet and ns.ShowsManaBar(bar.classFile)
+  RegisterPowerEvents(bar)
   -- Secret on addon-restricted maps, where the bar keeps what it last knew for this unit
   local isPlayer = UnitIsUnit(unit, "player")
   if not issecretvalue(isPlayer) then bar.isPlayer = isPlayer end
@@ -118,10 +142,22 @@ local function Refresh(bar)
   if bar.isPet and not bar.parts.isCompact then
     if UnitExists(owner) then bar.Owner:SetFormattedText("(%s)", UnitName(owner)) else bar.Owner:SetText("") end
   end
+  if bar.showsMana then UpdateMaxMana(bar) end
+end
+
+-- Who the unit is and how it is, read afresh: the token may now hold someone else
+local function UpdateOccupant(bar)
+  UpdateIdentity(bar)
+  UpdateMaxHealth(bar)
   UpdateHealth(bar)
   UpdateHealPrediction(bar)
-  UpdateMana(bar)
-  UpdateStatus(bar)
+  bar.status = ReadStatus(bar)
+  PaintStatus(bar)
+end
+
+local function Refresh(bar)
+  if not bar.unit then return end
+  UpdateOccupant(bar)
   UpdateRange(bar)
   UpdateAggro(bar)
   bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
@@ -130,14 +166,27 @@ end
 ns.RefreshBar = Refresh
 
 local function OnEvent(bar, event)
-  if event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
+  if event == "UNIT_HEALTH" then
     UpdateHealth(bar)
     UpdateHealPrediction(bar)   -- the clamp follows the missing health
     UpdateStatus(bar)           -- dying and releasing arrive as health changes
+  elseif event == "UNIT_MAXHEALTH" then
+    UpdateMaxHealth(bar)
+    UpdateHealth(bar)
+    UpdateHealPrediction(bar)
   elseif event == "UNIT_HEAL_PREDICTION" then
     UpdateHealPrediction(bar)
-  elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
+  elseif event == "UNIT_POWER_UPDATE" then
     UpdateMana(bar)
+  elseif event == "UNIT_MAXPOWER" then
+    UpdateMaxMana(bar)
+  elseif event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
+    UpdateStatus(bar)
+  elseif event == "UNIT_NAME_UPDATE" then
+    -- As Blizzard's raid frames expect, the game may only now know the unit's class, or a
+    -- new pet may have replaced the old one on the same token
+    UpdateOccupant(bar)
+    ns.BuffsChanged(bar)   -- the class and status decide which buffs are wanted
   elseif event == "UNIT_AURA" then
     ns.BuffsChanged(bar)
   elseif event == "UNIT_IN_RANGE_UPDATE" then
@@ -145,7 +194,7 @@ local function OnEvent(bar, event)
     ns.BuffsChanged(bar)   -- someone the client couldn't see may have come closer
   elseif event == "UNIT_THREAT_SITUATION_UPDATE" then
     UpdateAggro(bar)
-  else
+  elseif event == "UNIT_PET" then
     Refresh(bar)
   end
 end

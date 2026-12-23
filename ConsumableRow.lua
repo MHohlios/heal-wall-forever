@@ -31,7 +31,11 @@ local recheck   -- the timer for when a buff runs low
 local updater = CreateFrame("Frame")
 updater:Hide()
 
+local Refresh
+
+-- In combat the check waits for combat to end, so changes in combat never wake the updater
 local function RequestCheck()
+  if InCombatLockdown() then return ns.WhenOutOfCombat("consumables", Refresh) end
   updater:Show()
 end
 
@@ -156,7 +160,7 @@ local function HideSlot(slot)
 end
 
 -- Out of combat only
-local function Refresh()
+function Refresh()
   if recheck then recheck:Cancel() end
   recheck = nil
   if C_Secrets.ShouldAurasBeSecret() then

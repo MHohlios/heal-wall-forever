@@ -305,6 +305,12 @@ end
 tooltip:SetScript("OnEvent", function(_, event)
   if event == "MODIFIER_STATE_CHANGED" then Highlight() else Render() end
 end)
--- Each frame while shown, so it stays beside the display as columns fill or empty, and
--- follows the default spot as Edit Mode moves it
-tooltip:SetScript("OnUpdate", Place)
+
+-- Places it again while shown, as the display's edges change
+function ns.PlaceClickTooltip()
+  if tooltip:IsShown() then Place() end
+end
+
+-- Edit Mode places the default spot through its SetPoint, on a layout change, a snap or an
+-- arrow-key nudge. Dragging it takes the pointer off the bars, so the tooltip is hidden then.
+hooksecurefunc(GameTooltipDefaultContainer, "SetPoint", ns.PlaceClickTooltip)

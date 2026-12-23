@@ -1,4 +1,4 @@
-.PHONY: check lint test package-check
+.PHONY: check lint test bench package-check
 
 check: lint test
 
@@ -7,6 +7,10 @@ lint:
 
 test:
 	busted
+
+# Prints the benchmark's numbers: what each kind of work costs in a 40-player raid
+bench:
+	HEALWALL_BENCH=1 busted spec/benchmark_spec.lua
 
 # Lists the tracked files CurseForge would package: .pkgmeta's ignore list
 # applied to git ls-files, with dotfiles dropped as the packager does.
