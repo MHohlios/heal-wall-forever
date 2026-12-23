@@ -58,14 +58,16 @@ end
 
 -- When the buff runs out: 0 for a permanent one, nil when the player lacks it or has too
 -- little left. expirationOf(spellID) gives an aura's expiration time, nil without it.
-local function ExpirationOf(buff, now, expirationOf)
-  for _, spellIDs in ipairs({ buff.ranks, buff.prayers }) do
-    for _, spellID in ipairs(spellIDs) do
-      local expiration = expirationOf(spellID)
-      if expiration and (expiration == 0 or expiration - now >= ns.BUFF_RENEW_SECONDS) then return expiration end
-    end
+local function LastingExpiration(spellIDs, now, expirationOf)
+  for _, spellID in ipairs(spellIDs) do
+    local expiration = expirationOf(spellID)
+    if expiration and (expiration == 0 or expiration - now >= ns.BUFF_RENEW_SECONDS) then return expiration end
   end
   return nil
+end
+
+local function ExpirationOf(buff, now, expirationOf)
+  return LastingExpiration(buff.ranks, now, expirationOf) or LastingExpiration(buff.prayers, now, expirationOf)
 end
 
 local function CanHave(buff, member)
@@ -74,9 +76,12 @@ end
 
 -- The buffs a member misses, as a set, and when the next one they have starts to count as
 -- missing, nil if never. A member is { isMe, usesMana, isCounted }; one who isn't counted,
--- being dead, offline or unseen by the client, misses nothing.
-function ns.MissingBuffs(buffs, member, now, expirationOf)
-  local missing, nextDue = {}, nil
+-- being dead, offline or unseen by the client, misses nothing. Fills and returns missing
+-- when given, so a caller can reuse its set.
+function ns.MissingBuffs(buffs, member, now, expirationOf, missing)
+  missing = missing or {}
+  for buff in pairs(missing) do missing[buff] = nil end
+  local nextDue = nil
   if not member.isCounted then return missing, nextDue end
   for _, buff in ipairs(buffs) do
     if CanHave(buff, member) then
@@ -141,7 +146,8 @@ end
 
 -- The highest Prayer rank isKnown(spellID) accepts, { spellID, candle }, or nil
 function ns.HighestKnownPrayer(buff, isKnown)
-  local ranks = buff.prayerRanks or {}
+  local ranks = buff.prayerRanks
+  if not ranks then return nil end
   for index = #ranks, 1, -1 do
     if isKnown(ranks[index].spellID) then return ranks[index] end
   end
@@ -157,8 +163,9 @@ ns.PRAYER_MINIMUM = { three = 3, four = 4, everyone = 3 }
 -- Prayer's rank, how many need it and whether the bags hold its candle. In Forever a Prayer
 -- buffs every party and raid member within 100 yards of me, so every counted member missing
 -- the buff needs it: being counted means the client sees them, which is about as far.
--- countOf(itemID) is how many the bags hold.
-function ns.PrayerChoice(buff, members, when, isKnown, countOf)
+-- countOf(itemID) is how many the bags hold. Fills and returns choice when given, so a
+-- caller can reuse it.
+function ns.PrayerChoice(buff, members, when, isKnown, countOf, choice)
   local rank = ns.HighestKnownPrayer(buff, isKnown)
   local minimum = ns.PRAYER_MINIMUM[when]
   if not (rank and minimum) then return nil end
@@ -170,5 +177,7 @@ function ns.PrayerChoice(buff, members, when, isKnown, countOf)
     end
   end
   if need < minimum or when == "everyone" and need < canHave then return nil end
-  return { rank = rank, count = need, hasCandle = countOf(rank.candle.itemID) > 0 }
+  choice = choice or {}
+  choice.rank, choice.count, choice.hasCandle = rank, need, countOf(rank.candle.itemID) > 0
+  return choice
 end
