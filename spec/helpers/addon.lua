@@ -25,6 +25,17 @@ local function Counted(fn)
   end
 end
 
+-- Runs HealWall's own code that a stub calls, such as a script, as HealWall's: its calls
+-- are counted, and its allocations are taken back out of the stub's
+local function AsHealWall(fn, ...)
+  local wasInStub = inStub
+  inStub = false
+  local before = collectgarbage("count")
+  fn(...)
+  M.stubKB = M.stubKB - (collectgarbage("count") - before)
+  inStub = wasInStub
+end
+
 -- Counts calls to a game object's methods, its capitalized functions
 local function Count(object)
   for key, value in pairs(object) do
@@ -100,7 +111,7 @@ local function AuraButton(container, options)
     self.durationText = { text = text, options = textOptions }
   end
   Count(button)
-  if options.initializeFrame then options.initializeFrame(button) end
+  if options.initializeFrame then AsHealWall(options.initializeFrame, button) end
   return button
 end
 function frame:AddAuraGroup(key, filter, options)
@@ -219,7 +230,7 @@ function frame:SetMinMaxValues(min, max) self.range = { min, max } end
 function frame:SetValue(value)
   local changed = rawget(self, "value") ~= value
   self.value = value
-  if changed and self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
+  if changed and self.scripts.OnValueChanged then AsHealWall(self.scripts.OnValueChanged, self, value) end
 end
 function frame:GetStatusBarTexture()
   self.fill = rawget(self, "fill") or NewFrame()

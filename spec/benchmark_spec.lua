@@ -36,7 +36,7 @@ local LIMITS = {
     ["buff refresh, all buffed"] = { 264, 0, 1 },
     ["buff refresh, one missing"] = { 283, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },
-    ["hovered frame"] = { 0, 0, 0 },
+    ["hovered frame"] = { 1000, 0, 100 },
   },
   big = {
     ["UNIT_HEALTH, in combat"] = { 360, 0, 0 },
@@ -50,7 +50,7 @@ local LIMITS = {
     ["buff refresh, all buffed"] = { 264, 0, 1 },
     ["buff refresh, one missing"] = { 283, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },
-    ["hovered frame"] = { 0, 0, 0 },
+    ["hovered frame"] = { 1000, 0, 100 },
   },
 }
 
@@ -184,10 +184,13 @@ WORKS[#WORKS + 1] = {
 WORKS[#WORKS + 1] = { name = "idle frame", runs = FRAMES, run = Frames }
 WORKS[#WORKS + 1] = {
   name = "hovered frame", runs = FRAMES,
+  -- The pointer on my first bar is over its column's drag area too, so the ring shows
   setUp = function()
     local bar = _G.HealWallMyGroup:GetAttribute("child1")
+    _G.HealWallDragRing.Columns[1].mouseOver = true
     bar.scripts.OnEnter(bar)
     assert.is_true(_G.HealWallClickTooltip:IsShown())
+    assert.is_function(_G.HealWallDragRing.scripts.OnUpdate)
   end,
   run = Frames,
 }
@@ -210,6 +213,28 @@ local function PrintTable()
   end
   io.write(table.concat(out, "\n"), "\n")
 end
+
+describe("counting", function()
+  it("counts the calls and allocations of HealWall's script that a stub runs", function()
+    addon.Load()
+    _G.UnitHealth = function() return 1 end
+    addon.CountGameCalls()
+    local slider = _G.CreateFrame("Slider")
+    local made
+    slider:SetScript("OnValueChanged", function()
+      _G.UnitHealth("player")
+      made = {}
+    end)
+    local value = 1
+    local calls, bytes = addon.Measure(function()
+      value = 3 - value
+      slider:SetValue(value)
+    end)
+    assert.equal(2, calls)   -- SetValue, then UnitHealth from the script
+    assert.is_true(bytes > 0)
+    assert.is_table(made)
+  end)
+end)
 
 describe("the benchmark", function()
   for _, layout in ipairs({ "compact", "big" }) do
