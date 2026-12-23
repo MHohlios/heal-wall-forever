@@ -116,9 +116,10 @@ local function Refresh()
   end
 end
 
--- A question acts on the clicks it named, so it closes when the active spec changes
+-- A question acts on the clicks it named, so it closes when the active spec changes. Before
+-- the Clicks page is built there is no question to close.
 function ns.HideBindingsPopups()
-  confirm:Hide()
+  if confirm then confirm:Hide() end
 end
 
 -- Ticking separates the clicks at once. Unticking replaces the other spec's, so it asks
