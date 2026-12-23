@@ -58,10 +58,12 @@ local function AddTypeColor(button, texture)
 end
 
 -- Clicks fall through to the bar beneath, so they still cast on that player (D5). Hover
--- stays on only where the game's tooltip is wanted (D4).
+-- stays on only where the game's tooltip is wanted (D4), and there it shows the drag ring
+-- as the bar beneath would.
 local function PassClicksThrough(button, showsTooltip)
   button:SetMouseClickEnabled(false)
   button:SetMouseMotionEnabled(showsTooltip)
+  if showsTooltip then button:HookScript("OnEnter", ns.ShowRingWhilePointed) end
 end
 
 -- Plays once each time the button appears, such as a Prayer of Mending landing on this bar

@@ -94,14 +94,15 @@ local function HideRingOnceThePointerLeaves(self)
 end
 
 -- Shows the unlocked ring while the pointer is over the display, bars and their gaps
--- included. Entering a drag area or a bar starts it, and it watches each frame only until
--- the pointer leaves the display. Moving between areas or onto a bar keeps it watching,
--- so it never flickers.
+-- included. Entering a drag area, a bar or a bar's debuff icon starts it, and it watches
+-- each frame only until the pointer leaves the display. Moving between areas or onto a
+-- bar keeps it watching, so it never flickers.
 local function ShowRingWhilePointed()
   if not (ring:IsShown() and IsPointerOverDisplay()) then return end
   ring:SetAlpha(1)
   ring:SetScript("OnUpdate", HideRingOnceThePointerLeaves)
 end
+ns.ShowRingWhilePointed = ShowRingWhilePointed
 
 -- Where the display is dragged from. The ring stays a plain frame without the mouse, so
 -- the empty space under a short column still lets clicks through to the world.

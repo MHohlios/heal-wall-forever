@@ -1897,6 +1897,16 @@ describe("logging in", function()
     assert.is_function(ring.scripts.OnUpdate)
   end)
 
+  it("shows the ring on entering a bar's debuff icon straight from outside the display", function()
+    LogIn()
+    local ring = _G.HealWallDragRing
+    local icon = FirstBar().Auras.groups.curableDebuffs.button
+    ring.Columns[1].mouseOver = true
+    icon.scripts.OnEnter(icon)
+    assert.equal(1, ring.alpha)
+    assert.is_function(ring.scripts.OnUpdate)
+  end)
+
   it("watches nothing while locked, though the bars are hovered", function()
     LogIn()
     _G.HealWallDB.locked = true
