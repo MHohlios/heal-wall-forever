@@ -36,6 +36,7 @@ local rowOverhang = 0 -- how far a full consumable row reaches right of my colum
 local function PlaceRoot()
   root:ClearAllPoints()
   root:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", HealWallDB.x, HealWallDB.y)
+  ns.PlaceClickTooltip()   -- beside the display's new place or scale
 end
 
 local function SavePosition()
@@ -77,6 +78,31 @@ local function ColorRing(color)
   for _, edge in ipairs(ring.Edges) do edge.Fill:SetColorTexture(unpack(color)) end
 end
 
+local function IsPointerOverDisplay()
+  for _, areas in ipairs({ ring.Edges, ring.Columns }) do
+    for _, area in ipairs(areas) do
+      if area:IsShown() and area:IsMouseOver() then return true end
+    end
+  end
+  return false
+end
+
+local function HideRingOnceThePointerLeaves(self)
+  if IsPointerOverDisplay() then return end
+  self:SetAlpha(0)
+  self:SetScript("OnUpdate", nil)
+end
+
+-- Shows the unlocked ring while the pointer is over the display, bars and their gaps
+-- included. Entering a drag area or a bar starts it, and it watches each frame only until
+-- the pointer leaves the display. Moving between areas or onto a bar keeps it watching,
+-- so it never flickers.
+local function ShowRingWhilePointed()
+  if not (ring:IsShown() and IsPointerOverDisplay()) then return end
+  ring:SetAlpha(1)
+  ring:SetScript("OnUpdate", HideRingOnceThePointerLeaves)
+end
+
 -- Where the display is dragged from. The ring stays a plain frame without the mouse, so
 -- the empty space under a short column still lets clicks through to the world.
 local function NewDragArea()
@@ -90,6 +116,7 @@ local function NewDragArea()
     ns.WhenOutOfCombat("position", SavePosition)
   end)
   area:SetScript("OnEnter", function()
+    ShowRingWhilePointed()
     ColorRing(RING_POINTED)
     SetCursor("UI_MOVE_CURSOR")
   end)
@@ -126,7 +153,6 @@ end
 -- on the raid groups' side, so the thin gaps between bars drag too. The bars sit above it
 -- and keep their clicks.
 local function AddColumnAreas()
-  ring.Columns = {}
   for index in ipairs(columns) do
     ring.Columns[index] = NewDragArea()
   end
@@ -154,15 +180,7 @@ local function FitRing()
       area:SetSize(column.width + gap, players:GetTop() + column.labelSpace - ColumnBottom(column))
     end
   end
-end
-
-local function IsPointerOverDisplay()
-  for _, areas in ipairs({ ring.Edges, ring.Columns }) do
-    for _, area in ipairs(areas) do
-      if area:IsShown() and area:IsMouseOver() then return true end
-    end
-  end
-  return false
+  ns.PlaceClickTooltip()   -- beside the display's new edges
 end
 
 -- A thin ring around the display, and the gaps between its bars, are where it's dragged
@@ -174,21 +192,21 @@ local function CreateRing()
   ring:SetPoint("TOPLEFT", root, "TOPLEFT", -RING_WIDTH, RING_WIDTH)
   ring:SetFrameLevel(root:GetFrameLevel())
   AddRingEdges()
+  ring.Columns = {}   -- the columns' drag areas, added once the columns are built
   ColorRing(RING_RESTING)
   ring:SetAlpha(0)
-  -- Each frame, so it shows while the pointer is over the ring or a column, bars included
-  ring:SetScript("OnUpdate", function(self)
-    self:SetAlpha(IsPointerOverDisplay() and 1 or 0)
-  end)
 end
 
 -- Builds a header's five bars before combat, so no bar or aura container is ever created
 -- in combat. A starting index of 1 - GROUP_SIZE makes the header lay out GROUP_SIZE
 -- buttons whatever the group's size; the pet header lays out its buttons the same way.
+-- A bar sits over its column's drag area, so entering it shows the ring too.
 local function CreateBars(header, isPet, isCompact)
   header:SetAttribute("startingIndex", 1 - ns.GROUP_SIZE)
   for i = 1, ns.GROUP_SIZE do
-    ns.SetUpBar(header:GetAttribute("child" .. i), isPet, isCompact)
+    local bar = header:GetAttribute("child" .. i)
+    ns.SetUpBar(bar, isPet, isCompact)
+    bar:HookScript("OnEnter", ShowRingWhilePointed)
   end
   header:SetAttribute("startingIndex", 1)
 end
@@ -434,7 +452,9 @@ end
 
 -- The ring is a plain frame, so it shows and hides in combat too
 function ns.ApplyLock()
-  if ring then ring:SetShown(not HealWallDB.locked) end
+  if not ring then return end
+  ring:SetShown(not HealWallDB.locked)
+  ShowRingWhilePointed()   -- unlocked under the pointer
 end
 
 -- Moves the raid groups to the other side of my column now, or when combat ends. My column

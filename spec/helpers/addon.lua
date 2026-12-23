@@ -403,6 +403,11 @@ function M.Load()
   _G.GameTooltipDefaultContainer = NewFrame(frames)
   M.defaultTooltipAnchor = { "BOTTOMRIGHT", _G.UIParent, "BOTTOMRIGHT", -9, 85 }
   function _G.GameTooltipDefaultContainer.GetPoint() return unpack(M.defaultTooltipAnchor) end
+  -- Runs a hook after the function a table holds, with the same arguments
+  function _G.hooksecurefunc(target, name, hook)
+    local original = target[name]
+    target[name] = function(...) original(...) hook(...) end
+  end
   _G.Enum = {
     SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     CustomAuraButtonDispelTypeTextureStyle = { PreserveAsset = 3 },
