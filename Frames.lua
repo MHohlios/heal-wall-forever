@@ -78,13 +78,15 @@ local function ColorRing(color)
   for _, edge in ipairs(ring.Edges) do edge.Fill:SetColorTexture(unpack(color)) end
 end
 
-local function IsPointerOverDisplay()
-  for _, areas in ipairs({ ring.Edges, ring.Columns }) do
-    for _, area in ipairs(areas) do
-      if area:IsShown() and area:IsMouseOver() then return true end
-    end
+local function IsPointerOverAny(areas)
+  for _, area in ipairs(areas) do
+    if area:IsShown() and area:IsMouseOver() then return true end
   end
   return false
+end
+
+local function IsPointerOverDisplay()
+  return IsPointerOverAny(ring.Edges) or IsPointerOverAny(ring.Columns)
 end
 
 local function HideRingOnceThePointerLeaves(self)
