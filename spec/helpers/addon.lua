@@ -114,6 +114,29 @@ local function NewFrame(frames, name)
   function frame:SetAlpha(alpha) self.alpha = alpha end
   function frame:SetColorTexture(...) self.color = { ... } end
   function frame:SetVertexColor(...) self.vertexColor = { ... } end
+  -- A played animation group is a timer in M.timers, due once its longest animation ends
+  function frame.CreateAnimationGroup()
+    local group = NewFrame(frames)
+    group.animations = {}
+    function group:CreateAnimation()
+      local animation = NewFrame(frames)
+      function animation.SetDuration(_, seconds) animation.duration = seconds end
+      self.animations[#self.animations + 1] = animation
+      return animation
+    end
+    function group:Play()
+      local duration = 0
+      for _, animation in ipairs(self.animations) do duration = math.max(duration, animation.duration or 0) end
+      self.due = M.now + duration
+      M.timers[self] = true
+    end
+    function group:Stop() M.timers[self] = nil end
+    function group.callback()
+      M.timers[group] = nil
+      if group.scripts.OnFinished then group.scripts.OnFinished(group) end
+    end
+    return group
+  end
   -- The pointer is over a frame when a spec sets its mouseOver
   function frame:IsMouseOver() return rawget(self, "mouseOver") or false end
   function frame:EnableMouse(enabled) self.mouseEnabled = enabled end

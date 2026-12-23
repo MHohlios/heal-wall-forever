@@ -144,6 +144,25 @@ describe("the consumables row", function()
     assert.same({ "item13931 red item:item:13931" }, Row())
   end)
 
+  it("never wakes in combat, checking once combat ends", function()
+    LogIn()
+    local updater
+    for _, frame in ipairs(addon.frames) do
+      if frame.events.PLAYER_LEVEL_UP then updater = frame end
+    end
+    addon.inCombat, addon.secretAuras = true, true
+    fire("PLAYER_REGEN_DISABLED")
+    addon.bags[NIGHTFIN_SOUP] = 2
+    fire("BAG_UPDATE_DELAYED")
+    fire("UNIT_AURA", "player")
+    assert.is_false(updater:IsShown())
+
+    addon.inCombat, addon.secretAuras = false, false
+    fire("PLAYER_REGEN_ENABLED")
+    NextFrame()
+    assert.same({ "item13931 red item:item:13931" }, Row())
+  end)
+
   it("hides and disarms out of combat too while auras are secret, reading none", function()
     LogIn()
     addon.bags[NIGHTFIN_SOUP] = 2

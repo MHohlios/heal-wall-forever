@@ -58,6 +58,8 @@ local HOVER_ALPHA = 0.15
 local GLOW_ALPHA = 0.4
 
 local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
+-- The shortest wait for a check already due: an animation of no length may never finish
+local MIN_RECHECK_SECONDS = 0.01
 local FAILED_SECONDS = 5      -- how long a failed cast puts its player behind the others
 local UNSENT_SECONDS = 0.5    -- how long a click can wait to be sent or to fail
 
@@ -74,23 +76,104 @@ local castID = {}    -- each known buff's highest known rank
 local attempt
 local failedUntil = {}   -- when a unit's failed cast stops counting
 local prayerFailedUntil = {}   -- when a failed Prayer, by spell ID, may be cast again
-local recheck        -- the timer for the next check
+local recheckAt      -- when the next check runs
 local nextPoll = 0   -- when to read again the bars that miss something
 local isShowing = false
+local needsTiles = false   -- whether the button and tiles show again though no bar changed
+local candleCounts = {}    -- the candles in the bags, by item ID, until the bags change
+local textures = {}        -- each spell's icon, by spell ID
 
 -- Runs Refresh once on the next frame, however many changes come before it
 local updater = CreateFrame("Frame")
 updater:Hide()
 
+local function Clear(set)
+  for key in pairs(set) do set[key] = nil end
+end
+
+-- Wakes the updater unless all is hidden and auras are secret, in combat or not. The
+-- events that end that, PLAYER_REGEN_ENABLED and ADDON_RESTRICTION_STATE_CHANGED, read
+-- every bar again (AllBuffsChanged).
+local function Wake()
+  if not isShowing and (InCombatLockdown() or C_Secrets.ShouldAurasBeSecret()) then return end
+  updater:Show()
+end
+
+-- For a change that no bar shows, such as a setting or a failed cast
+local function InputsChanged()
+  needsTiles = true
+  Wake()
+end
+
 -- Reads this bar's buffs again. Bars without missing-buff icons, such as pets', never do.
 function ns.BuffsChanged(bar)
   if not bar.missingIcons then return end
   changed[bar] = true
+  Wake()
+end
+
+-- Also on the events that start and end combat or secrecy, so always wakes the updater
+local function AllBuffsChanged()
+  for _, bar in ipairs(bars) do changed[bar] = true end
   updater:Show()
 end
 
-local function AllBuffsChanged()
-  for _, bar in ipairs(bars) do ns.BuffsChanged(bar) end
+-- Widget writes. Each widget keeps the values it last got, so an unchanged one is never
+-- written again. The values are never secret: they are written only out of combat while
+-- auras aren't secret.
+local NOTHING = {}   -- stands for nil among the values kept
+
+local function IsNew(widget, key, value)
+  local written = widget.written
+  if not written then
+    written = {}
+    widget.written = written
+  end
+  if value == nil then value = NOTHING end
+  if written[key] == value then return false end
+  written[key] = value
+  return true
+end
+
+-- widget[method](widget, value), such as SetShown or SetTexture
+local function Set(widget, method, value)
+  if IsNew(widget, method, value) then widget[method](widget, value) end
+end
+
+local function SetColor(widget, method, color)
+  if IsNew(widget, method, color) then widget[method](widget, unpack(color)) end
+end
+
+-- Out of combat only, on a secure button
+local function SetAttribute(frame, key, value)
+  if IsNew(frame, key, value) then frame:SetAttribute(key, value) end
+end
+
+-- The text, formatted with one value, or none
+local function SetFormattedText(text, format, value)
+  local isNewFormat = IsNew(text, "format", format)
+  local isNewValue = IsNew(text, "value", value)
+  if not (isNewFormat or isNewValue) then return end
+  if value == nil then text:SetText(format) else text:SetFormattedText(format, value) end
+end
+
+local function SpellTexture(spellID)
+  local texture = textures[spellID]
+  if not texture then
+    texture = C_Spell.GetSpellTexture(spellID)
+    textures[spellID] = texture
+  end
+  return texture
+end
+
+-- Read once each bag change (BAG_UPDATE_DELAYED)
+local function CandleCount(itemID)
+  local count = candleCounts[itemID]
+  if not count then
+    count = C_Item.GetItemCount(itemID)
+    candleCounts[itemID] = count
+  end
+  return count
 end
 
 -- The buffs the character's class keeps up, nil for a class without any
@@ -118,8 +201,14 @@ function ns.PrayerCandles()
   return candles
 end
 
+-- The known buffs that are watched, and those of them others can have, kept until the
+-- known buffs or the choice of them change
+local watched, othersWatched = {}, {}
+local isWatchedStale = true
+
 local function ReadKnownBuffs()
   known, castID = {}, {}
+  isWatchedStale = true
   for _, buff in ipairs(ns.ClassBuffs()) do
     castID[buff] = ns.HighestKnownRank(buff, C_SpellBook.IsSpellKnown)
     if castID[buff] then known[#known + 1] = buff end
@@ -136,20 +225,34 @@ end
 function ns.SetBuffWatched(buff, isWatched)
   HealWallCharDB.ignoredBuffs = HealWallCharDB.ignoredBuffs or {}
   HealWallCharDB.ignoredBuffs[buff.name] = not isWatched or nil
+  isWatchedStale = true
   AllBuffsChanged()
 end
 
 -- Saved per character: "never", "three", "four" or "everyone" (ns.PRAYER_WHEN)
 function ns.SetPrayerWhen(when)
   HealWallCharDB.prayerWhen = when
-  updater:Show()
+  InputsChanged()
+end
+
+-- The buffs others can have: all but those only on me. A group's tiles show only these, so
+-- they never outnumber its tiles, even with my bar in a compact column.
+local function FillOthersBuffs(others, buffs)
+  Clear(others)
+  for _, buff in ipairs(buffs) do
+    if not buff.onlyMe then others[#others + 1] = buff end
+  end
+  return others
 end
 
 local function WatchedBuffs()
-  local watched = {}
+  if not isWatchedStale then return watched end
+  isWatchedStale = false
+  Clear(watched)
   for _, buff in ipairs(known) do
     if ns.IsBuffWatched(buff) then watched[#watched + 1] = buff end
   end
+  FillOthersBuffs(othersWatched, watched)
   return watched
 end
 
@@ -180,6 +283,7 @@ function ns.AddMissingIcons(bar)
   end
   bar.missingIcons = row
   bar.missing = {}
+  bar.inRange = {}   -- whether each buff reaches them, as read since the bar last changed
   bars[#bars + 1] = bar
 end
 
@@ -188,14 +292,14 @@ local function ShowMissingIcons(bar)
   for _, buff in ipairs(known) do
     if bar.missing[buff] then
       count = count + 1
-      row.Icons[count].icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
+      Set(row.Icons[count].icon, "SetTexture", SpellTexture(castID[buff]))
     end
   end
   for index, shown in ipairs(row.Icons) do
-    shown.outline:SetShown(index <= count)
-    shown.icon:SetShown(index <= count)
+    Set(shown.outline, "SetShown", index <= count)
+    Set(shown.icon, "SetShown", index <= count)
   end
-  row:SetShown(count > 0)
+  Set(row, "SetShown", count > 0)
 end
 
 -- The button and its tiles
@@ -304,7 +408,7 @@ local function OnCastEvent(event, castGUID, spellID)
     if attempt.unit then failedUntil[attempt.unit] = blamedUntil end
     if attempt.prayerID then prayerFailedUntil[attempt.prayerID] = blamedUntil end
     attempt = nil
-    updater:Show()
+    InputsChanged()
   end
 end
 
@@ -327,7 +431,7 @@ local function ShowPrayerTooltip(buff, choice)
   local candle = choice.rank.candle
   GameTooltip:AddLine(string.format("%s on everyone near you", buff.prayerName))
   GameTooltip:AddLine(string.format("%d need it%s", choice.count, ManaSaved(buff, choice)), unpack(NOTE_TEXT))
-  GameTooltip:AddLine(string.format("Uses 1 %s (%d left)", candle.name, C_Item.GetItemCount(candle.itemID)),
+  GameTooltip:AddLine(string.format("Uses 1 %s (%d left)", candle.name, CandleCount(candle.itemID)),
     unpack(GOLD))
 end
 
@@ -350,6 +454,12 @@ local function ShowTileTooltip(tile)
   GameTooltip:Show()
 end
 
+-- What a tile or the button casts (TileTarget), filled again at each refresh. prayer is
+-- the table its Prayer choice reuses.
+local function NewCast()
+  return { prayer = {} }
+end
+
 -- count tiles, left to right from anchor's point: each a secure button that casts its own
 -- buff, armed by ShowTiles. Out of combat only.
 local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
@@ -357,6 +467,7 @@ local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
   for index = 1, count do
     local tile = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
     tile.style = style
+    tile.cast = NewCast()
     tile:SetSize(style.width, style.height)
     tile:SetPoint(point, anchor, relativePoint, (index - 1) * (style.width + style.gap), y)
     -- Casts on the release, whatever the game's "cast on key down" setting
@@ -365,6 +476,7 @@ local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
     tile:SetAttribute("type", "spell")
     tile:SetScript("PreClick", OnTilePreClick)
     tile:SetScript("OnEnter", ShowTileTooltip)
+    tile:HookScript("OnEnter", ns.ShowRingWhilePointed)   -- Frames.lua's, loaded by now
     tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
     AddBox(tile, 1)
     tile.Icon:SetSize(style.icon, style.icon)
@@ -394,18 +506,19 @@ local function AddTiles()
   button.Tiles = NewTiles(button, #ns.ClassBuffs(), BUTTON_TILE, "TOPLEFT", button, "BOTTOMLEFT", -GAP)
 end
 
--- In a raid, the other groups' tiles beside their labels, each row { header, tiles }: the
--- group is the header's and its bars are the header's buttons
+-- In a raid, the other groups' tiles beside their labels, each row { header, tiles, bars }:
+-- the group is the header's and its bars are the header's buttons, which it builds once
 local groupRows = {}
+local inOtherRow = {}   -- the bars in any of those rows
 
--- The buffs others can have: all but those only on me. A group's tiles show only these, so
--- they never outnumber its tiles, even with my bar in a compact column.
-local function OthersBuffs(buffs)
-  local others = {}
-  for _, buff in ipairs(buffs) do
-    if not buff.onlyMe then others[#others + 1] = buff end
+-- My group's bars: those in no other group's column, as the other groups' bars are big too
+-- in the big raid layout. Found once the display is built.
+local myGroupBars = {}
+
+local function FindMyGroupBars()
+  for _, bar in ipairs(bars) do
+    if not inOtherRow[bar] then myGroupBars[#myGroupBars + 1] = bar end
   end
-  return others
 end
 
 -- Called once for each other group's column, compact or big, out of combat, as the display
@@ -419,16 +532,21 @@ function ns.AddGroupTiles(root, header, labelHeight)
   row:SetPoint("LEFT", header:GetAttribute("child1"), "TOPLEFT", GROUP_TILES_X, ns.ROW_GAP + labelHeight / 2)
   row:SetSize(ns.COMPACT_WIDTH - GROUP_TILES_X, GROUP_TILE.height)
   RegisterStateDriver(row, "visibility", "[combat] hide; show")
-  local tiles = NewTiles(row, #OthersBuffs(ns.ClassBuffs()), GROUP_TILE, "LEFT", row, "LEFT", 0)
+  local tiles = NewTiles(row, #FillOthersBuffs({}, ns.ClassBuffs()), GROUP_TILE, "LEFT", row, "LEFT", 0)
   for _, tile in ipairs(tiles) do tile:Hide() end
-  groupRows[#groupRows + 1] = { header = header, tiles = tiles }
+  local rowBars = {}
+  for index = 1, ns.GROUP_SIZE do
+    rowBars[index] = header:GetAttribute("child" .. index)
+    inOtherRow[rowBars[index]] = true
+  end
+  groupRows[#groupRows + 1] = { header = header, tiles = tiles, bars = rowBars }
 end
 
 -- Saved per character: nil for All, or the chosen groups as a set (ns.IsRaidGroupChosen)
 function ns.SetRaidGroups(chosen)
   HealWallCharDB.raidGroups = chosen
   ns.FadeUnchosenGroups()
-  updater:Show()
+  InputsChanged()
 end
 
 local function RowGroup(row)
@@ -437,12 +555,6 @@ end
 
 local function IsRowChosen(row)
   return ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, RowGroup(row))
-end
-
-local function RowBars(row)
-  local rowBars = {}
-  for index = 1, ns.GROUP_SIZE do rowBars[index] = row.header:GetAttribute("child" .. index) end
-  return rowBars
 end
 
 -- In combat: the battle buff
@@ -572,7 +684,7 @@ function ns.SizeBuffButton()
     battleButton.Glow:SetShown(isSmall)
     SizeCover()
   end
-  updater:Show()   -- the button's label changes with its size
+  InputsChanged()   -- the button's label changes with its size
   return holderRoom + height
 end
 
@@ -613,6 +725,7 @@ function ns.CreateBuffButton(root, rowRoom)
   AddFace(button)
   AddTiles()
   CreateBattleButton(root)
+  FindMyGroupBars()   -- every column and its tiles are built by now
 
   for _, event in ipairs({
     "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -633,76 +746,107 @@ end
 local function ShowButton(buff, cast)
   local bar, isInRange = cast.bar, cast.isInRange
   button.cast = cast
-  button:SetAttribute("unit", cast.unit)
-  button:SetAttribute("spell", isInRange and cast.spellID or nil)
-  button.Border:SetColorTexture(unpack(isInRange and GOLD or GREY))
-  button:SetAlpha(isInRange and 1 or TOO_FAR_ALPHA)
-  button.Icon:SetTexture(C_Spell.GetSpellTexture(cast.spellID))
-  button.Icon:SetDesaturated(not isInRange)
-  button.Name:SetText(cast.isPrayer and buff.prayerName or buff.short)
+  SetAttribute(button, "unit", cast.unit)
+  SetAttribute(button, "spell", isInRange and cast.spellID or nil)
+  SetColor(button.Border, "SetColorTexture", isInRange and GOLD or GREY)
+  Set(button, "SetAlpha", isInRange and 1 or TOO_FAR_ALPHA)
+  Set(button.Icon, "SetTexture", SpellTexture(cast.spellID))
+  Set(button.Icon, "SetDesaturated", not isInRange)
+  Set(button.Name, "SetText", cast.isPrayer and buff.prayerName or buff.short)
   button.buffName = cast.isPrayer and buff.prayerName or buff.name
   if cast.isPrayer then
-    button.Detail:SetFormattedText(isSmall and "×%d" or "%d need it", cast.choice.count)
+    SetFormattedText(button.Detail, isSmall and "×%d" or "%d need it", cast.choice.count)
   elseif isSmall then
-    button.Detail:SetFormattedText(isInRange and "%s" or "%s: too far", (UnitName(bar.unit)))
+    SetFormattedText(button.Detail, isInRange and "%s" or "%s: too far", (UnitName(bar.unit)))
   elseif bar.isMe then
-    button.Detail:SetText("on you")
+    SetFormattedText(button.Detail, "on you")
   else
-    button.Detail:SetFormattedText(isInRange and "on %s" or "%s: too far", (UnitName(bar.unit)))
+    SetFormattedText(button.Detail, isInRange and "on %s" or "%s: too far", (UnitName(bar.unit)))
   end
-  button:Show()
+  Set(button, "SetShown", true)
 end
 
 local function HideButton()
-  button:SetAttribute("spell", nil)
-  button:Hide()
+  SetAttribute(button, "spell", nil)
+  Set(button, "SetShown", false)
 end
 
 -- Keeping up to date
+
+-- The unit ReadBuffs reads, for AuraExpiration
+local readUnit
+
+local function AuraExpiration(spellID)
+  local aura = C_UnitAuras.GetUnitAuraBySpellID(readUnit, spellID)
+  return aura and aura.expirationTime
+end
 
 local function ReadBuffs(bar, buffs)
   local unit = bar.unit
   bar.isMe = bar.isPlayer
   bar.usesMana = bar.showsMana
   bar.isCounted = unit ~= nil and not bar.status and UnitIsVisible(unit)
-  bar.missing, bar.nextDue = ns.MissingBuffs(buffs, bar, GetTime(), function(spellID)
-    local aura = C_UnitAuras.GetUnitAuraBySpellID(unit, spellID)
-    return aura and aura.expirationTime
-  end)
+  readUnit = unit
+  bar.missing, bar.nextDue = ns.MissingBuffs(buffs, bar, GetTime(), AuraExpiration, bar.missing)
+  Clear(bar.inRange)
 end
 
--- My own spells always reach me; the game has no range for Inner Fire, which only I can have
+-- My own spells always reach me; the game has no range for Inner Fire, which only I can have.
+-- Others' range is read once each time their bar is read, which the poll does twice a second
+-- for everyone who misses something.
 local function IsInRange(buff, bar)
-  return bar.isMe or C_Spell.IsSpellInRange(castID[buff], bar.unit) == true
+  if bar.isMe then return true end
+  local isInRange = bar.inRange[buff]
+  if isInRange == nil then
+    isInRange = C_Spell.IsSpellInRange(castID[buff], bar.unit) == true
+    bar.inRange[buff] = isInRange
+  end
+  return isInRange
 end
 
 local function HasFailed(bar)
   return (failedUntil[bar.unit] or 0) > GetTime()
 end
 
--- My bar, then the rest in display order
-local function MeFirst(someBars)
-  local ordered = {}
+-- Fills ordered with my bar, then the rest of these in display order
+local function MeFirst(ordered, someBars)
+  Clear(ordered)
   for _, bar in ipairs(someBars) do
     if bar.isMe then table.insert(ordered, 1, bar) else ordered[#ordered + 1] = bar end
   end
   return ordered
 end
 
--- What a buff's tile casts: the single buff on the next-buff button's choice of player,
--- limited to this one buff (bar, its unit, and whether they are in range), or its Prayer on
--- me where enough need it (ns.PrayerChoice). choice is that choice; isPrayer says it is cast,
--- and whySingle why not: no candle, too little mana, or the Prayer just failed.
-local function TileTarget(buff, members)
-  local _, bar, isInRange = ns.NextBuff({ buff }, members, IsInRange, HasFailed)
-  local cast = { bar = bar, unit = bar.unit, isInRange = isInRange, spellID = castID[buff] }
+-- "No Sacred Candles: one at a time", by candle
+local noCandleNotes = {}
+
+local function NoCandleNote(candle)
+  local note = noCandleNotes[candle]
+  if not note then
+    note = string.format("No %ss: one at a time", candle.name)
+    noCandleNotes[candle] = note
+  end
+  return note
+end
+
+local oneBuff = {}   -- the list of one buff TileTarget asks ns.NextBuff about
+
+-- Fills cast with what a buff's tile casts: the single buff on the next-buff button's choice
+-- of player, limited to this one buff (bar, its unit, and whether they are in range), or its
+-- Prayer on me where enough need it (ns.PrayerChoice). choice is that choice; isPrayer says
+-- it is cast, and whySingle why not: no candle, too little mana, or the Prayer just failed.
+local function TileTarget(buff, members, cast)
+  oneBuff[1] = buff
+  local _, bar, isInRange = ns.NextBuff(oneBuff, members, IsInRange, HasFailed)
+  cast.bar, cast.unit, cast.isInRange, cast.spellID = bar, bar.unit, isInRange, castID[buff]
+  cast.isPrayer, cast.whySingle = nil, nil
   local choice = ns.PrayerChoice(buff, members, HealWallCharDB.prayerWhen, C_SpellBook.IsSpellKnown,
-    C_Item.GetItemCount)
+    CandleCount, cast.prayer)
   cast.choice = choice
   if not choice then return cast end
   local prayerID = choice.rank.spellID
   if not choice.hasCandle then
-    cast.whySingle = string.format("No %ss: one at a time", choice.rank.candle.name)
+    cast.whySingle = NoCandleNote(choice.rank.candle)
   elseif select(2, C_Spell.IsSpellUsable(prayerID)) then
     cast.whySingle = "Not enough mana for the Prayer: one at a time"
   elseif (prayerFailedUntil[prayerID] or 0) > GetTime() then
@@ -723,65 +867,51 @@ local function ShowTiles(tiles, buffs, castBuff, members)
     if missing > 0 then
       count = count + 1
       local tile = tiles[count]
-      local cast = TileTarget(buff, members)
+      local cast = TileTarget(buff, members, tile.cast)
       local isInRange = cast.isInRange
-      tile.buff, tile.cast = buff, cast
-      tile:SetAttribute("unit", cast.unit)
-      tile:SetAttribute("spell", isInRange and cast.spellID or nil)
-      tile.Badge:SetShown(cast.isPrayer)
-      tile.BadgeText:SetShown(cast.isPrayer)
+      tile.buff = buff
+      SetAttribute(tile, "unit", cast.unit)
+      SetAttribute(tile, "spell", isInRange and cast.spellID or nil)
+      Set(tile.Badge, "SetShown", cast.isPrayer)
+      Set(tile.BadgeText, "SetShown", cast.isPrayer)
       local isNext = buff == castBuff
-      tile.Border:SetColorTexture(unpack(isNext and GOLD or TILE_BORDER))
-      tile.Icon:SetTexture(C_Spell.GetSpellTexture(castID[buff]))
-      tile.Icon:SetDesaturated(not isInRange)
-      tile.Icon:SetAlpha(isInRange and 1 or DIM_ICON_ALPHA)
-      tile.Count:SetFormattedText(tile.style.count, missing)
-      tile.Count:SetTextColor(unpack(isNext and GOLD or isInRange and WHITE or DIM_TEXT))
+      SetColor(tile.Border, "SetColorTexture", isNext and GOLD or TILE_BORDER)
+      Set(tile.Icon, "SetTexture", SpellTexture(castID[buff]))
+      Set(tile.Icon, "SetDesaturated", not isInRange)
+      Set(tile.Icon, "SetAlpha", isInRange and 1 or DIM_ICON_ALPHA)
+      SetFormattedText(tile.Count, tile.style.count, missing)
+      SetColor(tile.Count, "SetTextColor", isNext and GOLD or isInRange and WHITE or DIM_TEXT)
       if GameTooltip:IsOwned(tile) then ShowTileTooltip(tile) end
     end
   end
-  for index, tile in ipairs(tiles) do tile:SetShown(index <= count) end
+  for index, tile in ipairs(tiles) do Set(tile, "SetShown", index <= count) end
 end
 
--- My group's bars: those in no other group's column, as the other groups' bars are big too
--- in the big raid layout
-local function MyGroupBars()
-  local others = {}
-  for _, row in ipairs(groupRows) do
-    for _, bar in ipairs(RowBars(row)) do others[bar] = true end
-  end
-  local mine = {}
-  for _, bar in ipairs(bars) do
-    if not others[bar] then mine[#mine + 1] = bar end
-  end
-  return mine
-end
+-- The bars the button buffs in a raid, in display order: my group's and the chosen groups'
+local raidBuffedBars = {}
 
--- The bars the button buffs: in a raid my group's and the chosen groups', otherwise all
-local function BuffedBars(inRaid)
-  if not inRaid then return bars end
-  local buffed = MyGroupBars()
+local function FillRaidBuffedBars()
+  Clear(raidBuffedBars)
+  for _, bar in ipairs(myGroupBars) do raidBuffedBars[#raidBuffedBars + 1] = bar end
   for _, row in ipairs(groupRows) do
     if IsRowChosen(row) then
-      for _, bar in ipairs(RowBars(row)) do buffed[#buffed + 1] = bar end
+      for _, bar in ipairs(row.bars) do raidBuffedBars[#raidBuffedBars + 1] = bar end
     end
   end
-  return buffed
+  return raidBuffedBars
 end
 
 local function HideGroupTiles(row)
-  for _, tile in ipairs(row.tiles) do tile:Hide() end
+  for _, tile in ipairs(row.tiles) do Set(tile, "SetShown", false) end
 end
 
 -- In a raid, each chosen group's tiles count that group alone, the gold one the buff it
 -- needs next
-local function ShowGroupTiles(buffs, inRaid)
-  buffs = OthersBuffs(buffs)
+local function ShowGroupTiles(inRaid)
   for _, row in ipairs(groupRows) do
     if inRaid and IsRowChosen(row) then
-      local members = RowBars(row)
-      local buff, _, isInRange = ns.NextBuff(buffs, members, IsInRange, HasFailed)
-      ShowTiles(row.tiles, buffs, isInRange and buff, members)
+      local buff, _, isInRange = ns.NextBuff(othersWatched, row.bars, IsInRange, HasFailed)
+      ShowTiles(row.tiles, othersWatched, isInRange and buff, row.bars)
     else
       HideGroupTiles(row)
     end
@@ -800,54 +930,91 @@ local function AddDueBars()
   end
 end
 
+-- The timer for the next check: an animation that only waits, played again each time, as
+-- a C_Timer is a new table each time. Its frame has no parent, so it is always visible and
+-- the animation always plays.
+local recheck = CreateFrame("Frame"):CreateAnimationGroup()
+local recheckWait = recheck:CreateAnimation("Animation")
+
+recheck:SetScript("OnFinished", function()
+  recheckAt = nil
+  Wake()
+end)
+
+local function CancelRecheck()
+  recheck:Stop()
+  recheckAt = nil
+end
+
+-- Keeps the timer already set for the same time
 local function ScheduleRecheck()
   local nextCheck
   for _, bar in ipairs(bars) do
     local due = next(bar.missing) and nextPoll or bar.nextDue
     if due then nextCheck = math.min(nextCheck or due, due) end
   end
+  if nextCheck == recheckAt then return end
+  CancelRecheck()
   if not nextCheck then return end
-  recheck = C_Timer.NewTimer(math.max(nextCheck - GetTime(), 0), function() updater:Show() end)
+  recheckAt = nextCheck
+  recheckWait:SetDuration(math.max(nextCheck - GetTime(), MIN_RECHECK_SECONDS))
+  recheck:Play()
 end
 
 -- Hides everything while auras are secret. In combat the game has hidden the button already.
 local function HideAll()
+  needsTiles = true   -- to show them again once auras aren't secret
   if not InCombatLockdown() then
     HideButton()
     for _, row in ipairs(groupRows) do HideGroupTiles(row) end
   end
   if not isShowing then return end
   isShowing = false
-  for _, bar in ipairs(bars) do bar.missingIcons:Hide() end
+  for _, bar in ipairs(bars) do Set(bar.missingIcons, "SetShown", false) end
+end
+
+local myBars, buffedBars = {}, {}   -- me first
+local buttonCast = NewCast()
+
+-- The button and every tile. In a raid the tiles under the button are my group's, beside
+-- the others' own.
+local function ShowButtonAndTiles(buffs)
+  local inRaid = IsInRaid()
+  local members = MeFirst(buffedBars, inRaid and FillRaidBuffedBars() or bars)
+  local buff = ns.NextBuff(buffs, members, IsInRange, HasFailed)
+  if buff then
+    local cast = TileTarget(buff, members, buttonCast)
+    ShowTiles(button.Tiles, buffs, cast.isInRange and buff, inRaid and MeFirst(myBars, myGroupBars) or members)
+    ShowButton(buff, cast)
+  else
+    HideButton()
+  end
+  ShowGroupTiles(inRaid)
 end
 
 local function Refresh()
   updater:Hide()
   if not button then return end
-  if recheck then recheck:Cancel() end
-  if InCombatLockdown() or C_Secrets.ShouldAurasBeSecret() then return HideAll() end
+  if InCombatLockdown() or C_Secrets.ShouldAurasBeSecret() then
+    CancelRecheck()
+    return HideAll()
+  end
 
   isShowing = true
   AddDueBars()
   local buffs = WatchedBuffs()
+  local isAnyChanged = next(changed) ~= nil
   for bar in pairs(changed) do
     ReadBuffs(bar, buffs)
     ShowMissingIcons(bar)
   end
-  changed = {}
+  Clear(changed)
 
-  -- In a raid the tiles under the button are my group's, beside the others' own
-  local inRaid = IsInRaid()
-  local members = MeFirst(BuffedBars(inRaid))
-  local buff = ns.NextBuff(buffs, members, IsInRange, HasFailed)
-  if buff then
-    local cast = TileTarget(buff, members)
-    ShowTiles(button.Tiles, buffs, cast.isInRange and buff, inRaid and MeFirst(MyGroupBars()) or members)
-    ShowButton(buff, cast)
-  else
-    HideButton()
+  -- Only once a bar was read again, by the range poll too, or another input they show moved
+  if isAnyChanged or needsTiles then
+    needsTiles = false
+    ShowButtonAndTiles(buffs)
   end
-  ShowGroupTiles(buffs, inRaid)
   ScheduleRecheck()
 end
 
@@ -861,7 +1028,8 @@ updater:SetScript("OnEvent", function(_, event, _, ...)
     ReadKnownBuffs()
     ArmBattleButton()
   elseif event == "BAG_UPDATE_DELAYED" then
-    updater:Show()   -- the next Refresh counts the candles again
+    Clear(candleCounts)
+    InputsChanged()
     ns.RefreshSettings("Buffs")
   else
     if event == "ADDON_RESTRICTION_STATE_CHANGED" and cover then ns.WhenOutOfCombat("cover", SizeCover) end
