@@ -521,6 +521,142 @@ describe("logging in", function()
     assert.equal(secret, bar.Aggro.value)
   end)
 
+  describe("on each combat event", function()
+    local bar, vitals, calls
+
+    -- Counts each call to these methods on a bar's widgets, from here on
+    local function CountCalls()
+      calls = {}
+      local widgets = { Health = bar.Health, MyHeals = bar.MyHeals, OthersHeals = bar.OthersHeals,
+        Mana = bar.Mana, Status = bar.Status, Name = bar.Name }
+      for widgetName, widget in pairs(widgets) do
+        for _, method in ipairs({ "SetMinMaxValues", "SetValue", "SetStatusBarColor", "SetText" }) do
+          local original = widget[method]
+          widget[method] = function(...)
+            local key = widgetName .. ":" .. method
+            calls[key] = (calls[key] or 0) + 1
+            return original(...)
+          end
+        end
+      end
+      local buffsChanged = _G.HealWall.BuffsChanged
+      _G.HealWall.BuffsChanged = function(...)
+        calls.BuffsChanged = (calls.BuffsChanged or 0) + 1
+        return buffsChanged(...)
+      end
+    end
+
+    local function Fire(event) bar.scripts.OnEvent(bar, event, "party1") end
+
+    before_each(function()
+      LogIn()
+      StubMember()
+      vitals = { connected = true, dead = false, ghost = false }
+      _G.UnitIsConnected = function() return vitals.connected end
+      _G.UnitIsDead = function() return vitals.dead end
+      _G.UnitIsGhost = function() return vitals.ghost end
+      _G.UnitHealth = function() return 600 end
+      _G.UnitPower = function() return 300 end
+      _G.UnitPowerMax = function() return 900 end
+      bar = FirstBar()
+      bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+      CountCalls()
+    end)
+
+    it("sets only the health and heal values on a health change", function()
+      addon.incomingHeals.party1 = { 100, 50 }
+      Fire("UNIT_HEALTH")
+      assert.same({ ["Health:SetValue"] = 1, ["MyHeals:SetValue"] = 1, ["OthersHeals:SetValue"] = 1 }, calls)
+      assert.equal(600, bar.Health.value)
+      assert.equal(100, bar.MyHeals.value)
+    end)
+
+    it("sets the health and heal ranges on a maximum health change", function()
+      _G.UnitHealthMax = function() return 1500 end
+      Fire("UNIT_MAXHEALTH")
+      for _, widget in ipairs({ "Health", "MyHeals", "OthersHeals" }) do
+        assert.equal(1, calls[widget .. ":SetMinMaxValues"])
+        assert.equal(1, calls[widget .. ":SetValue"])
+        assert.same({ 0, 1500 }, bar[widget].range)
+      end
+      assert.is_nil(calls["Health:SetStatusBarColor"])
+      assert.is_nil(calls["Status:SetText"])
+    end)
+
+    it("sets only the mana value on a power change, and its range too on a maximum change", function()
+      Fire("UNIT_POWER_UPDATE")
+      assert.same({ ["Mana:SetValue"] = 1 }, calls)
+
+      calls = {}
+      _G.UnitPowerMax = function() return 1200 end
+      Fire("UNIT_MAXPOWER")
+      assert.same({ ["Mana:SetMinMaxValues"] = 1, ["Mana:SetValue"] = 1 }, calls)
+      assert.same({ 0, 1200 }, bar.Mana.range)
+    end)
+
+    for _, case in ipairs({
+      { what = "dying", event = "UNIT_HEALTH", vital = "dead", value = true, label = "Dead" },
+      { what = "releasing", event = "UNIT_HEALTH", vital = "ghost", value = true, label = "Ghost" },
+      { what = "going offline", event = "UNIT_CONNECTION", vital = "connected", value = false, label = "Offline" },
+    }) do
+      it("repaints grey with a label on " .. case.what .. ", and in color when it ends", function()
+        vitals[case.vital] = case.value
+        Fire(case.event)
+        assert.same({ 0.5, 0.5, 0.5 }, bar.Health.color)
+        assert.same({ 0.5, 0.5, 0.5 }, bar.Mana.color)
+        assert.equal(case.label, bar.Status.text)
+        assert.equal(1, calls.BuffsChanged)
+
+        vitals[case.vital] = not case.value
+        Fire(case.event)
+        assert.same({ 0.184, 0.384, 0.722 }, bar.Mana.color)
+        assert.equal("", bar.Status.text)
+        assert.equal(2, calls.BuffsChanged)
+      end)
+    end
+
+    it("checks only the status on a connection or flags change that changes nothing", function()
+      Fire("UNIT_CONNECTION")
+      Fire("UNIT_FLAGS")
+      assert.same({}, calls)
+    end)
+
+    it("updates the name and color, not the health or auras, on a name update", function()
+      local updateAllAuras = spy.on(bar.Auras, "UpdateAllAuras")
+      _G.UnitName = function() return "Newname" end
+      Fire("UNIT_NAME_UPDATE")
+      assert.equal("Newname", bar.Name.text)
+      assert.equal(1, calls["Health:SetStatusBarColor"])
+      assert.is_nil(calls["Health:SetValue"])
+      assert.is_nil(calls["Health:SetMinMaxValues"])
+      assert.spy(updateAllAuras).was_not_called()
+    end)
+
+    it("registers power events only while the bar's unit shows mana", function()
+      assert.is_true(bar.events.UNIT_POWER_UPDATE)
+      assert.is_true(bar.events.UNIT_MAXPOWER)
+
+      addon.class = "WARRIOR"   -- someone without mana takes the slot
+      bar.scripts.OnAttributeChanged(bar, "unit", "party2")
+      assert.is_nil(bar.events.UNIT_POWER_UPDATE)
+      assert.is_nil(bar.events.UNIT_MAXPOWER)
+      assert.is_true(bar.events.UNIT_HEALTH)
+
+      addon.class = "PRIEST"
+      bar.scripts.OnAttributeChanged(bar, "unit", "party3")
+      assert.is_true(bar.events.UNIT_POWER_UPDATE)
+      assert.is_true(bar.events.UNIT_MAXPOWER)
+    end)
+
+    it("registers no power events on a pet's bar", function()
+      local pet = FirstPetBar()
+      pet.scripts.OnAttributeChanged(pet, "unit", "partypet1")
+      assert.is_true(pet.events.UNIT_HEALTH)
+      assert.is_nil(pet.events.UNIT_POWER_UPDATE)
+      assert.is_nil(pet.events.UNIT_MAXPOWER)
+    end)
+  end)
+
   it("binds the same clicks and cure labels onto pet bars, following a spec change", function()
     LogIn()
     local bar = FirstPetBar()
