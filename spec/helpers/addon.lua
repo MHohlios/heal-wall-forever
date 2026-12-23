@@ -78,171 +78,171 @@ local NewFrame
 -- method returns a new frame, so textures and font strings can be made and set up too.
 local frameMethods
 do
-local frame = {}
-function frame:SetScript(script, fn) self.scripts[script] = fn end
-function frame:HookScript(script, fn)
-  local original = self.scripts[script]
-  self.scripts[script] = original and function(...) original(...) fn(...) end or fn
-end
-function frame:RegisterEvent(event) self.events[event] = true end
-function frame:UnregisterEvent(event) self.events[event], self.unitEvents[event] = nil, nil end
--- The units it is for, to fire it for them alone with M.FireUnitEvent
-function frame:RegisterUnitEvent(event, ...)
-  self.events[event] = true
-  self.unitEvents[event] = { ... }
-end
-function frame:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
-function frame:SetAttribute(key, value) self.attributes[key] = value end
--- A group header makes its buttons as they are asked for
-function frame:GetAttribute(key)
-  if self.attributes[key] == nil and key:find("^child%d+$") then
-    self.attributes[key] = NewFrame()
+  local frame = {}
+  function frame:SetScript(script, fn) self.scripts[script] = fn end
+  function frame:HookScript(script, fn)
+    local original = self.scripts[script]
+    self.scripts[script] = original and function(...) original(...) fn(...) end or fn
   end
-  return self.attributes[key]
-end
--- An aura container records its groups and slots, and builds one button for each
-local function AuraButton(container, options)
-  local button = NewFrame()
-  button.frameLevel = container:GetFrameLevel() + 1   -- a new child sits above its parent
-  -- Like the game, which denies HealWall an aura button while auras are secret
-  function button.CanBeAccessedInContext() return not M.secretAuras end
-  function button:SetDurationText(text, textOptions)
-    assert(not M.secretAuras, "SetDurationText on an aura button while auras are secret")
-    self.durationText = { text = text, options = textOptions }
+  function frame:RegisterEvent(event) self.events[event] = true end
+  function frame:UnregisterEvent(event) self.events[event], self.unitEvents[event] = nil, nil end
+  -- The units it is for, to fire it for them alone with M.FireUnitEvent
+  function frame:RegisterUnitEvent(event, ...)
+    self.events[event] = true
+    self.unitEvents[event] = { ... }
   end
-  Count(button)
-  if options.initializeFrame then AsHealWall(options.initializeFrame, button) end
-  return button
-end
-function frame:AddAuraGroup(key, filter, options)
-  self.groups = rawget(self, "groups") or {}
-  self.groups[key] = { filter = filter, options = options, button = AuraButton(self, options) }
-end
-function frame:AddAuraSlot(key, filter, options)
-  self.slots = rawget(self, "slots") or {}
-  self.slots[key] = { filter = filter, options = options, button = AuraButton(self, options) }
-  return self.slots[key].button
-end
--- A button's textures, and those the game tints by dispel type with their options
-function frame:CreateTexture()
-  local texture = NewFrame()
-  texture.isRegion = true
-  self.textures = rawget(self, "textures") or {}
-  self.textures[#self.textures + 1] = texture
-  return texture
-end
-function frame.AddDispelTypeTexture(_, texture, options)
-  texture.dispelTypeOptions = options
-end
-function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
-function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
-function frame:SetUnit(unit) self.unit = unit end
-function frame:SetChecked(checked) self.checked = checked end
-function frame:GetChecked() return rawget(self, "checked") or false end
-function frame:SetEnabled(enabled) self.enabled = enabled end
-function frame:SetText(text) self.text = text end
--- A table stands in for a secret value, which the game formats without reading: keep the
--- arguments as they came
-function frame:SetFormattedText(format, ...)
-  for index = 1, select("#", ...) do
-    if type(select(index, ...)) == "table" then
-      self.text, self.formatted = nil, { format, ... }
-      return
+  function frame:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
+  function frame:SetAttribute(key, value) self.attributes[key] = value end
+  -- A group header makes its buttons as they are asked for
+  function frame:GetAttribute(key)
+    if self.attributes[key] == nil and key:find("^child%d+$") then
+      self.attributes[key] = NewFrame()
+    end
+    return self.attributes[key]
+  end
+  -- An aura container records its groups and slots, and builds one button for each
+  local function AuraButton(container, options)
+    local button = NewFrame()
+    button.frameLevel = container:GetFrameLevel() + 1   -- a new child sits above its parent
+    -- Like the game, which denies HealWall an aura button while auras are secret
+    function button.CanBeAccessedInContext() return not M.secretAuras end
+    function button:SetDurationText(text, textOptions)
+      assert(not M.secretAuras, "SetDurationText on an aura button while auras are secret")
+      self.durationText = { text = text, options = textOptions }
+    end
+    Count(button)
+    if options.initializeFrame then AsHealWall(options.initializeFrame, button) end
+    return button
+  end
+  function frame:AddAuraGroup(key, filter, options)
+    self.groups = rawget(self, "groups") or {}
+    self.groups[key] = { filter = filter, options = options, button = AuraButton(self, options) }
+  end
+  function frame:AddAuraSlot(key, filter, options)
+    self.slots = rawget(self, "slots") or {}
+    self.slots[key] = { filter = filter, options = options, button = AuraButton(self, options) }
+    return self.slots[key].button
+  end
+  -- A button's textures, and those the game tints by dispel type with their options
+  function frame:CreateTexture()
+    local texture = NewFrame()
+    texture.isRegion = true
+    self.textures = rawget(self, "textures") or {}
+    self.textures[#self.textures + 1] = texture
+    return texture
+  end
+  function frame.AddDispelTypeTexture(_, texture, options)
+    texture.dispelTypeOptions = options
+  end
+  function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
+  function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
+  function frame:SetUnit(unit) self.unit = unit end
+  function frame:SetChecked(checked) self.checked = checked end
+  function frame:GetChecked() return rawget(self, "checked") or false end
+  function frame:SetEnabled(enabled) self.enabled = enabled end
+  function frame:SetText(text) self.text = text end
+  -- A table stands in for a secret value, which the game formats without reading: keep the
+  -- arguments as they came
+  function frame:SetFormattedText(format, ...)
+    for index = 1, select("#", ...) do
+      if type(select(index, ...)) == "table" then
+        self.text, self.formatted = nil, { format, ... }
+        return
+      end
+    end
+    self.text, self.formatted = format:format(...), nil
+  end
+  -- The latest anchor, and every anchor by its point
+  function frame:SetPoint(point, ...)
+    self.anchor = { point, ... }
+    self.points = rawget(self, "points") or {}
+    self.points[point] = { ... }
+  end
+  function frame:SetAllPoints(target) self.allPoints = target end
+  function frame:ClearAllPoints() self.anchor, self.points = nil, nil end
+  function frame:SetMouseClickEnabled(enabled) self.clicksEnabled = enabled end
+  function frame:SetTextColor(...) self.textColor = { ... } end
+  function frame:SetTexture(texture) self.texture = texture end
+  -- Shown until hidden, as in the game. Parents are ignored here, so visible means shown.
+  function frame:Show() self.hidden = false end
+  function frame:Hide() self.hidden = true end
+  function frame:SetShown(shown) self.hidden = not shown end
+  function frame:IsShown() return not rawget(self, "hidden") end
+  function frame:IsVisible() return self:IsShown() end
+  -- Edges and size in its own scale, as a spec sets them, 0 otherwise. A frame whose
+  -- layout is unresolved, as mid-layout in the game, reports no edges.
+  local function Edge(field)
+    return function(self)
+      if rawget(self, "unresolved") then return nil end
+      return rawget(self, field) or 0
     end
   end
-  self.text, self.formatted = format:format(...), nil
-end
--- The latest anchor, and every anchor by its point
-function frame:SetPoint(point, ...)
-  self.anchor = { point, ... }
-  self.points = rawget(self, "points") or {}
-  self.points[point] = { ... }
-end
-function frame:SetAllPoints(target) self.allPoints = target end
-function frame:ClearAllPoints() self.anchor, self.points = nil, nil end
-function frame:SetMouseClickEnabled(enabled) self.clicksEnabled = enabled end
-function frame:SetTextColor(...) self.textColor = { ... } end
-function frame:SetTexture(texture) self.texture = texture end
--- Shown until hidden, as in the game. Parents are ignored here, so visible means shown.
-function frame:Show() self.hidden = false end
-function frame:Hide() self.hidden = true end
-function frame:SetShown(shown) self.hidden = not shown end
-function frame:IsShown() return not rawget(self, "hidden") end
-function frame:IsVisible() return self:IsShown() end
--- Edges and size in its own scale, as a spec sets them, 0 otherwise. A frame whose
--- layout is unresolved, as mid-layout in the game, reports no edges.
-local function Edge(field)
-  return function(self)
-    if rawget(self, "unresolved") then return nil end
-    return rawget(self, field) or 0
+  frame.GetLeft, frame.GetRight, frame.GetTop, frame.GetBottom =
+    Edge("left"), Edge("right"), Edge("top"), Edge("bottom")
+  function frame:GetWidth() return rawget(self, "width") or 0 end
+  function frame.GetStringHeight() return 0 end
+  function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
+  function frame:SetSize(width, height) self.width, self.height = width, height end
+  function frame:SetWidth(width) self.width = width end
+  function frame:SetHeight(height) self.height = height end
+  function frame:RegisterForClicks(...) self.clicks = { ... } end
+  function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
+  function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
+  function frame:SetAlpha(alpha) self.alpha = alpha end
+  function frame:SetColorTexture(...) self.color = { ... } end
+  function frame:SetVertexColor(...) self.vertexColor = { ... } end
+  -- A played animation group is a timer in M.timers, due once its longest animation ends
+  function frame.CreateAnimationGroup()
+    local group = NewFrame()
+    group.animations = {}
+    function group:CreateAnimation()
+      local animation = NewFrame()
+      function animation.SetDuration(_, seconds) animation.duration = seconds end
+      self.animations[#self.animations + 1] = animation
+      return Count(animation)
+    end
+    function group:Play()
+      local duration = 0
+      for _, animation in ipairs(self.animations) do duration = math.max(duration, animation.duration or 0) end
+      self.due = M.now + duration
+      M.timers[self] = true
+    end
+    function group:Stop() M.timers[self] = nil end
+    function group.callback()
+      M.timers[group] = nil
+      if group.scripts.OnFinished then group.scripts.OnFinished(group) end
+    end
+    return Count(group)
   end
-end
-frame.GetLeft, frame.GetRight, frame.GetTop, frame.GetBottom =
-  Edge("left"), Edge("right"), Edge("top"), Edge("bottom")
-function frame:GetWidth() return rawget(self, "width") or 0 end
-function frame.GetStringHeight() return 0 end
-function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
-function frame:SetSize(width, height) self.width, self.height = width, height end
-function frame:SetWidth(width) self.width = width end
-function frame:SetHeight(height) self.height = height end
-function frame:RegisterForClicks(...) self.clicks = { ... } end
-function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
-function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
-function frame:SetAlpha(alpha) self.alpha = alpha end
-function frame:SetColorTexture(...) self.color = { ... } end
-function frame:SetVertexColor(...) self.vertexColor = { ... } end
--- A played animation group is a timer in M.timers, due once its longest animation ends
-function frame.CreateAnimationGroup()
-  local group = NewFrame()
-  group.animations = {}
-  function group:CreateAnimation()
-    local animation = NewFrame()
-    function animation.SetDuration(_, seconds) animation.duration = seconds end
-    self.animations[#self.animations + 1] = animation
-    return Count(animation)
+  -- The pointer is over a frame when a spec sets its mouseOver
+  function frame:IsMouseOver() return rawget(self, "mouseOver") or false end
+  function frame:EnableMouse(enabled) self.mouseEnabled = enabled end
+  function frame:StartMoving() self.moving = true end
+  function frame:StopMovingOrSizing() self.moving = false end
+  function frame:GetEffectiveScale() return rawget(self, "scale") or 1 end
+  function frame:SetFrameLevel(level) self.frameLevel = level end
+  function frame:GetFrameLevel() return rawget(self, "frameLevel") or 0 end
+  -- A status bar remembers its texture, color, range and value
+  function frame:SetStatusBarTexture(texture) self.texture = texture end
+  function frame:SetStatusBarColor(...) self.color = { ... } end
+  function frame:SetMinMaxValues(min, max) self.range = { min, max } end
+  -- A slider, like the game's, runs its OnValueChanged when the value changes
+  function frame:SetValue(value)
+    local changed = rawget(self, "value") ~= value
+    self.value = value
+    if changed and self.scripts.OnValueChanged then AsHealWall(self.scripts.OnValueChanged, self, value) end
   end
-  function group:Play()
-    local duration = 0
-    for _, animation in ipairs(self.animations) do duration = math.max(duration, animation.duration or 0) end
-    self.due = M.now + duration
-    M.timers[self] = true
+  function frame:GetStatusBarTexture()
+    self.fill = rawget(self, "fill") or NewFrame()
+    self.fill.isRegion = true
+    return self.fill
   end
-  function group:Stop() M.timers[self] = nil end
-  function group.callback()
-    M.timers[group] = nil
-    if group.scripts.OnFinished then group.scripts.OnFinished(group) end
+  function frame.CreateFontString()
+    local fontString = NewFrame()
+    fontString.isRegion = true
+    return fontString
   end
-  return Count(group)
-end
--- The pointer is over a frame when a spec sets its mouseOver
-function frame:IsMouseOver() return rawget(self, "mouseOver") or false end
-function frame:EnableMouse(enabled) self.mouseEnabled = enabled end
-function frame:StartMoving() self.moving = true end
-function frame:StopMovingOrSizing() self.moving = false end
-function frame:GetEffectiveScale() return rawget(self, "scale") or 1 end
-function frame:SetFrameLevel(level) self.frameLevel = level end
-function frame:GetFrameLevel() return rawget(self, "frameLevel") or 0 end
--- A status bar remembers its texture, color, range and value
-function frame:SetStatusBarTexture(texture) self.texture = texture end
-function frame:SetStatusBarColor(...) self.color = { ... } end
-function frame:SetMinMaxValues(min, max) self.range = { min, max } end
--- A slider, like the game's, runs its OnValueChanged when the value changes
-function frame:SetValue(value)
-  local changed = rawget(self, "value") ~= value
-  self.value = value
-  if changed and self.scripts.OnValueChanged then AsHealWall(self.scripts.OnValueChanged, self, value) end
-end
-function frame:GetStatusBarTexture()
-  self.fill = rawget(self, "fill") or NewFrame()
-  self.fill.isRegion = true
-  return self.fill
-end
-function frame.CreateFontString()
-  local fontString = NewFrame()
-  fontString.isRegion = true
-  return fontString
-end
-frameMethods = Count(frame)
+  frameMethods = Count(frame)
 end
 
 -- WoW's methods are capitalized; a lowercase key is a field, such as a bar's unit, unset
