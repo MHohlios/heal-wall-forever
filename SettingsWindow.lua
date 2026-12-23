@@ -49,8 +49,11 @@ function ns.OpenSettings()
   if window:IsShown() then window:Hide() else ns.ShowSettings() end
 end
 
+-- /healwall opens the settings; /healwall perf prints what HealWall costs a frame
 SLASH_HEALWALL1 = "/healwall"
-SlashCmdList.HEALWALL = ns.OpenSettings
+SlashCmdList.HEALWALL = function(command)
+  if command:lower():match("^%s*perf%s*$") then ns.PrintPerf() else ns.OpenSettings() end
+end
 
 -- Shows a new spec or spell while the window is open: in the header, and on the named page
 -- if it's showing. Only that page, since refreshing the Frame page in combat would undo a

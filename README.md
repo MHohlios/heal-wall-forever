@@ -13,7 +13,9 @@ modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
 the click tooltip and where it goes, the raid groups' side and layout, and scale), Clicks, Buffs and Consumables. Each card in it
 says whether it applies to all your characters or only this one, and the footer says whether
-changes apply now or once combat ends. On the Clicks page, each button's Spell and Rank are
+changes apply now or once combat ends. `/healwall perf` prints HealWall's own time a frame from
+the game's add-on profiler (now, this session and the last boss fight), its slowest frame and
+the three busiest other add-ons, so you can check what it costs. On the Clicks page, each button's Spell and Rank are
 HealWall's own dropdowns, and resetting or sharing clicks asks Yes or No in a small dialog
 over the window. Drag the window by its header; Escape closes it, or only the open list or
 question.
@@ -142,7 +144,13 @@ package.
 - `Bindings.xml` adds the key binding. The game loads it by name, so it isn't in the TOC.
 - `spec/` holds the busted tests. `spec/helpers/addon.lua` stubs just enough WoW API to
   load every file in `HealWall.toc`, in order, and returns the addon's namespace. A spec
-  can fire events through it, such as `PLAYER_LOGIN`, to smoke-test the real files.
+  can fire events through it, such as `PLAYER_LOGIN`, to smoke-test the real files. It
+  also counts every call HealWall makes to the stubbed API and widgets.
+- `spec/benchmark_spec.lua` guards performance. It builds a priest's display in a 40-player
+  raid, in both raid layouts, replays combat events, roster and buff changes, idle frames and
+  a hovered bar, and fails if the game calls, Lua bytes allocated or OnUpdate handlers of any
+  of them rise above its limits. The counts are exact, so lower a limit when a change makes
+  the work cheaper. `make bench` prints the numbers.
 - The tests cover logic only. The in-game check is still the real test for each change.
 
 ## Releasing

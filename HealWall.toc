@@ -21,6 +21,7 @@ Frames.lua
 Clicks.lua
 ClickTooltip.lua
 UIKit.lua
+Perf.lua
 SettingsWindow.lua
 Settings.lua
 BindingsScreen.lua
