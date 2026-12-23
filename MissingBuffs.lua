@@ -58,6 +58,8 @@ local HOVER_ALPHA = 0.15
 local GLOW_ALPHA = 0.4
 
 local RECHECK_SECONDS = 0.5   -- how often range is checked again while something is missing
+-- The shortest wait for a check already due: an animation of no length may never finish
+local MIN_RECHECK_SECONDS = 0.01
 local FAILED_SECONDS = 5      -- how long a failed cast puts its player behind the others
 local UNSENT_SECONDS = 0.5    -- how long a click can wait to be sent or to fail
 
@@ -555,7 +557,6 @@ local function IsRowChosen(row)
   return ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, RowGroup(row))
 end
 
-
 -- In combat: the battle buff
 --
 -- Auras are secret in combat, so HealWall can't know whether the battle buff is up. In
@@ -956,7 +957,7 @@ local function ScheduleRecheck()
   CancelRecheck()
   if not nextCheck then return end
   recheckAt = nextCheck
-  recheckWait:SetDuration(math.max(nextCheck - GetTime(), 0))
+  recheckWait:SetDuration(math.max(nextCheck - GetTime(), MIN_RECHECK_SECONDS))
   recheck:Play()
 end
 
@@ -972,11 +973,11 @@ local function HideAll()
   for _, bar in ipairs(bars) do Set(bar.missingIcons, "SetShown", false) end
 end
 
--- The button and every tile. In a raid the tiles under the button are my group's, beside
--- the others' own.
 local myBars, buffedBars = {}, {}   -- me first
 local buttonCast = NewCast()
 
+-- The button and every tile. In a raid the tiles under the button are my group's, beside
+-- the others' own.
 local function ShowButtonAndTiles(buffs)
   local inRaid = IsInRaid()
   local members = MeFirst(buffedBars, inRaid and FillRaidBuffedBars() or bars)
