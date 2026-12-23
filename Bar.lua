@@ -145,14 +145,19 @@ local function UpdateIdentity(bar)
   if bar.showsMana then UpdateMaxMana(bar) end
 end
 
-local function Refresh(bar)
-  if not bar.unit then return end
+-- Who the unit is and how it is, read afresh: the token may now hold someone else
+local function UpdateOccupant(bar)
   UpdateIdentity(bar)
   UpdateMaxHealth(bar)
   UpdateHealth(bar)
   UpdateHealPrediction(bar)
   bar.status = ReadStatus(bar)
   PaintStatus(bar)
+end
+
+local function Refresh(bar)
+  if not bar.unit then return end
+  UpdateOccupant(bar)
   UpdateRange(bar)
   UpdateAggro(bar)
   bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
@@ -178,10 +183,10 @@ local function OnEvent(bar, event)
   elseif event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
     UpdateStatus(bar)
   elseif event == "UNIT_NAME_UPDATE" then
-    -- The game may only now know the unit's class, as Blizzard's raid frames expect
-    UpdateIdentity(bar)
-    PaintStatus(bar)
-    ns.BuffsChanged(bar)   -- the class decides which buffs are wanted
+    -- As Blizzard's raid frames expect, the game may only now know the unit's class, or a
+    -- new pet may have replaced the old one on the same token
+    UpdateOccupant(bar)
+    ns.BuffsChanged(bar)   -- the class and status decide which buffs are wanted
   elseif event == "UNIT_AURA" then
     ns.BuffsChanged(bar)
   elseif event == "UNIT_IN_RANGE_UPDATE" then

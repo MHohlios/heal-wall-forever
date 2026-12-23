@@ -621,14 +621,24 @@ describe("logging in", function()
       assert.same({}, calls)
     end)
 
-    it("updates the name and color, not the health or auras, on a name update", function()
-      local updateAllAuras = spy.on(bar.Auras, "UpdateAllAuras")
-      _G.UnitName = function() return "Newname" end
-      Fire("UNIT_NAME_UPDATE")
-      assert.equal("Newname", bar.Name.text)
-      assert.equal(1, calls["Health:SetStatusBarColor"])
-      assert.is_nil(calls["Health:SetValue"])
-      assert.is_nil(calls["Health:SetMinMaxValues"])
+    it("reads a replacement pet's name, health and status on a name update, not its auras", function()
+      local pet = FirstPetBar()
+      vitals.dead = true
+      pet.scripts.OnAttributeChanged(pet, "unit", "partypet1")
+      assert.equal("Dead", pet.Status.text)
+
+      local updateAllAuras = spy.on(pet.Auras, "UpdateAllAuras")
+      _G.UnitName = function() return "New pet" end
+      _G.UnitHealth = function() return 800 end
+      _G.UnitHealthMax = function() return 2000 end
+      vitals.dead = false
+      pet.scripts.OnEvent(pet, "UNIT_NAME_UPDATE", "partypet1")
+      assert.equal("New pet", pet.Name.text)
+      assert.equal(800, pet.Health.value)
+      assert.same({ 0, 2000 }, pet.Health.range)
+      assert.same({ 0, 2000 }, pet.MyHeals.range)
+      assert.equal("", pet.Status.text)
+      assert.is_nil(pet.status)
       assert.spy(updateAllAuras).was_not_called()
     end)
 
