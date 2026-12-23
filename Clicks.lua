@@ -64,6 +64,8 @@ end
 -- Called once per bar as it is built, out of combat
 function ns.AddClickBar(bar)
   bars[#bars + 1] = bar
+  -- The bar acts on the release it registers for, whatever the game's cast on key down setting
+  bar:SetAttribute("useOnKeyDown", false)
   ApplyTo(bar)
 end
 

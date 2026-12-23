@@ -88,7 +88,9 @@ function ns.HeaderAttributes(group, kind)
     unitsPerColumn = ns.GROUP_SIZE,
     maxColumns = 1,
     minWidth = 0.1,   -- an empty group's column collapses
-    template = "SecureUnitButtonTemplate",
+    -- Not SecureUnitButtonTemplate: its click drops Target and Menu on any click the game's
+    -- own Click Casting doesn't bind to them, which by default is all but plain left and right
+    template = "SecureActionButtonTemplate",
   }
   SizeBars(attributes, false, isCompact)
   return attributes
