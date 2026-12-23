@@ -45,6 +45,11 @@ describe("group display layout", function()
       end
     end)
 
+    it("make player and pet bars secure action buttons, whose clicks Click Casting can't drop", function()
+      assert.equal("SecureActionButtonTemplate", ns.HeaderAttributes(3, "mine").template)
+      assert.equal("SecureActionButtonTemplate", ns.PetHeaderAttributes(3, "mine").template)
+    end)
+
     it("make my group's and big bars 130 by 40 and compact bars 66 by 20", function()
       assert.equal("self:SetWidth(130) self:SetHeight(40)", ns.HeaderAttributes(3, "mine").initialConfigFunction)
       assert.equal("self:SetWidth(130) self:SetHeight(40)", ns.HeaderAttributes(3, "big").initialConfigFunction)
