@@ -468,6 +468,14 @@ describe("missing buffs", function()
       return GameTooltip.lines
     end
 
+    it("shows the drag ring on entering it straight from outside the display", function()
+      local ring, tile = _G.HealWallDragRing, Tile(FORTITUDE)
+      ring.Columns[1].mouseOver = true
+      tile.scripts.OnEnter(tile)
+      assert.equal(1, ring.alpha)
+      assert.is_function(ring.scripts.OnUpdate)
+    end)
+
     before_each(function()
       Join({ { name = "Yolo", class = "WARRIOR" }, { name = "Mossy", class = "DRUID" } })
       Buff("player", FORTITUDE, SPIRIT, SHADOW, INNER_FIRE)
@@ -874,6 +882,14 @@ describe("missing buffs", function()
       assert.same({ "[icon12443]", "icon9763" }, GroupTiles(1))
     end)
 
+    it("shows the drag ring on entering a group's tile straight from outside the display", function()
+      local ring, tile = _G.HealWallDragRing, GroupTile(1, 1)
+      ring.Columns[2].mouseOver = true
+      tile.scripts.OnEnter(tile)
+      assert.equal(1, ring.alpha)
+      assert.is_function(ring.scripts.OnUpdate)
+    end)
+
     describe("My raid groups", function()
       local function Toggles()
         local toggles = {}
@@ -1137,6 +1153,16 @@ describe("missing buffs", function()
         Refresh()
       end))
       assert.same({ "icon1244", "icon976" }, Icons(Bar(3)))
+    end)
+
+    it("allocates nothing to poll range twice a second while nothing changes", function()
+      Join(PARTY)
+      Buff("party2", SPIRIT)
+      assert.equal(0, Allocated(function()
+        WaitForRefresh(0.5)
+        WaitForRefresh(0.5)
+      end))
+      assert.same({ "[icon1244×3]", "icon14752×1", "icon976×3", "icon588×1" }, Tiles())
     end)
   end)
 

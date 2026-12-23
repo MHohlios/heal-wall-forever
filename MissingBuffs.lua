@@ -74,8 +74,7 @@ local castID = {}    -- each known buff's highest known rank
 local attempt
 local failedUntil = {}   -- when a unit's failed cast stops counting
 local prayerFailedUntil = {}   -- when a failed Prayer, by spell ID, may be cast again
-local recheck        -- the timer for the next check
-local recheckAt      -- when it runs
+local recheckAt      -- when the next check runs
 local nextPoll = 0   -- when to read again the bars that miss something
 local isShowing = false
 local needsTiles = false   -- whether the button and tiles show again though no bar changed
@@ -475,6 +474,7 @@ local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
     tile:SetAttribute("type", "spell")
     tile:SetScript("PreClick", OnTilePreClick)
     tile:SetScript("OnEnter", ShowTileTooltip)
+    tile:HookScript("OnEnter", ns.ShowRingWhilePointed)   -- Frames.lua's, loaded by now
     tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
     AddBox(tile, 1)
     tile.Icon:SetSize(style.icon, style.icon)
@@ -929,14 +929,20 @@ local function AddDueBars()
   end
 end
 
-local function OnRecheck()
-  recheck, recheckAt = nil, nil
+-- The timer for the next check: an animation that only waits, played again each time, as
+-- a C_Timer is a new table each time. Its frame has no parent, so it is always visible and
+-- the animation always plays.
+local recheck = CreateFrame("Frame"):CreateAnimationGroup()
+local recheckWait = recheck:CreateAnimation("Animation")
+
+recheck:SetScript("OnFinished", function()
+  recheckAt = nil
   Wake()
-end
+end)
 
 local function CancelRecheck()
-  if recheck then recheck:Cancel() end
-  recheck, recheckAt = nil, nil
+  recheck:Stop()
+  recheckAt = nil
 end
 
 -- Keeps the timer already set for the same time
@@ -950,7 +956,8 @@ local function ScheduleRecheck()
   CancelRecheck()
   if not nextCheck then return end
   recheckAt = nextCheck
-  recheck = C_Timer.NewTimer(math.max(nextCheck - GetTime(), 0), OnRecheck)
+  recheckWait:SetDuration(math.max(nextCheck - GetTime(), 0))
+  recheck:Play()
 end
 
 -- Hides everything while auras are secret. In combat the game has hidden the button already.
