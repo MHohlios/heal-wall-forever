@@ -1353,8 +1353,10 @@ describe("logging in", function()
     local tooltip = _G.HealWallClickTooltip
     assert.equal(176, tooltip.anchor[4])
 
+    assert.is_nil(tooltip.scripts.OnUpdate)   -- placed once, not every frame
+
     _G.HealWallCompact1.right = 244
-    tooltip.scripts.OnUpdate(tooltip)
+    _G.HealWallCompact1.scripts.OnSizeChanged(_G.HealWallCompact1)
     assert.equal(250, tooltip.anchor[4])
   end)
 
@@ -1386,7 +1388,7 @@ describe("logging in", function()
     assert.same({ "BOTTOMRIGHT", _G.GameTooltipDefaultContainer }, tooltip.anchor)
 
     addon.defaultTooltipAnchor = { "TOP", _G.UIParent, "TOP", -20, -40 }
-    tooltip.scripts.OnUpdate(tooltip)
+    _G.GameTooltipDefaultContainer:SetPoint(unpack(addon.defaultTooltipAnchor))
     assert.same({ "TOPLEFT", _G.GameTooltipDefaultContainer }, tooltip.anchor)
   end)
 
@@ -2000,27 +2002,65 @@ describe("logging in", function()
     local ring = _G.HealWallDragRing
     local edge, column = ring.Edges[4], ring.Columns[1]
     assert.is_true(ring:IsShown())
-    ring.scripts.OnUpdate(ring)
     assert.equal(0, ring.alpha)
+    assert.is_nil(ring.scripts.OnUpdate)   -- nothing runs while the pointer is away
     assert.same({ 0, 0, 0, 0.35 }, ring.Edges[1].Fill.color)
 
-    column.mouseOver = true   -- over a bar, or a gap between bars
-    ring.scripts.OnUpdate(ring)
-    assert.equal(1, ring.alpha)
-    column.mouseOver = false
     edge.mouseOver = true
-    ring.scripts.OnUpdate(ring)
-    assert.equal(1, ring.alpha)
-
     edge.scripts.OnEnter(edge)
+    assert.equal(1, ring.alpha)
     assert.same({ 1, 1, 1, 0.55 }, ring.Edges[1].Fill.color)
     assert.equal("UI_MOVE_CURSOR", addon.cursor)
+
+    -- On to the column beside: the edge's leave comes before the column's enter
+    edge.mouseOver, column.mouseOver = false, true
     edge.scripts.OnLeave(edge)
     assert.same({ 0, 0, 0, 0.35 }, ring.Edges[1].Fill.color)
     assert.is_nil(addon.cursor)
-
-    edge.mouseOver = false
+    assert.equal(1, ring.alpha)
+    column.scripts.OnEnter(column)
     ring.scripts.OnUpdate(ring)
+    assert.equal(1, ring.alpha)
+
+    -- On to a bar over the column, which takes the pointer from the column's drag area
+    column.scripts.OnLeave(column)
+    FirstBar().scripts.OnEnter(FirstBar())
+    ring.scripts.OnUpdate(ring)
+    assert.equal(1, ring.alpha)
+
+    column.mouseOver = false   -- off the display
+    ring.scripts.OnUpdate(ring)
+    assert.equal(0, ring.alpha)
+    assert.is_nil(ring.scripts.OnUpdate)
+  end)
+
+  it("shows the ring on entering a bar straight from outside the display", function()
+    LogIn()
+    local ring = _G.HealWallDragRing
+    ring.Columns[1].mouseOver = true
+    FirstBar().scripts.OnEnter(FirstBar())
+    assert.equal(1, ring.alpha)
+    assert.is_function(ring.scripts.OnUpdate)
+  end)
+
+  it("shows the ring on entering a bar's debuff icon straight from outside the display", function()
+    LogIn()
+    local ring = _G.HealWallDragRing
+    local icon = FirstBar().Auras.groups.curableDebuffs.button
+    ring.Columns[1].mouseOver = true
+    icon.scripts.OnEnter(icon)
+    assert.equal(1, ring.alpha)
+    assert.is_function(ring.scripts.OnUpdate)
+  end)
+
+  it("watches nothing while locked, though the bars are hovered", function()
+    LogIn()
+    _G.HealWallDB.locked = true
+    _G.HealWall.ApplyLock()
+    local ring = _G.HealWallDragRing
+    ring.Columns[1].mouseOver = true
+    FirstBar().scripts.OnEnter(FirstBar())
+    assert.is_nil(ring.scripts.OnUpdate)
     assert.equal(0, ring.alpha)
   end)
 
