@@ -298,8 +298,14 @@ end
 -- A bar's OnLeave, which also fires when the pointer moves onto a debuff icon, so the
 -- icon's own tooltip shows instead
 function ns.HideClickTooltip()
+  hovered = nil
   tooltip:UnregisterAllEvents()
   tooltip:Hide()
+end
+
+-- Lays it out again while shown, as when the hovered member's role changes
+function ns.RefreshClickTooltip()
+  if hovered then Render() end
 end
 
 tooltip:SetScript("OnEvent", function(_, event)

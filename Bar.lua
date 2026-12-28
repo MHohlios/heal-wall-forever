@@ -138,30 +138,28 @@ local function ReadRole(unit)
   return ns.GroupRole(Known(UnitGroupRolesAssigned(unit)), raidRole)
 end
 
--- The role letter right after the name. The name is as wide as its text, up to the room
--- the letter leaves, so a long name is cut short and the letter stays whole. A secret
--- name can't be measured, so it takes all that room, the letter at its end.
-local function ShowRole(bar)
-  local tag = ns.RoleTag(bar.role)
-  bar.Role:SetText(tag)
-  local width = bar.nameRoom
-  if tag then
-    width = width - bar.roleRoom
-    local textWidth = bar.nameKnown and Known(bar.Name:GetUnboundedStringWidth())
-    if textWidth then width = math.min(textWidth, width) end
-  end
+-- With a role letter, the name is as wide as its text, up to the room the letter leaves,
+-- so a long name is cut short and the letter, right after it, stays whole. A secret name
+-- can't be measured, so it takes all that room, the letter at its end.
+local function FitNameBeforeTag(bar, name)
+  local width = bar.nameRoom - bar.roleRoom
+  local textWidth = not issecretvalue(name) and Known(bar.Name:GetUnboundedStringWidth())
+  if textWidth then width = math.min(textWidth, width) end
   bar.Name:SetWidth(width)
 end
 
--- A player's role, read afresh: roles changed, or the token holds someone else
+-- A player's role, read afresh: roles changed, or the token holds someone else. Without
+-- a letter the name has all its room.
 local function UpdateRole(bar)
   if bar.isPet or not bar.unit then return end
   bar.role = ReadRole(bar.unit)
-  ShowRole(bar)
+  local tag = ns.RoleTag(bar.role)
+  bar.Role:SetText(tag)
+  if tag then FitNameBeforeTag(bar, UnitName(bar.unit)) else bar.Name:SetWidth(bar.nameRoom) end
 end
 ns.UpdateBarRole = UpdateRole
 
--- Who the unit is: its class, colors, mana bar, name and role
+-- Who the unit is: its class, colors, mana bar and name
 local function UpdateIdentity(bar)
   local unit = bar.unit
   -- A pet takes its owner's muted class color, softened, and has no mana bar
@@ -178,10 +176,8 @@ local function UpdateIdentity(bar)
   LayOutBars(bar)
   local name = UnitName(unit)
   bar.Name:SetText(name)
-  if not bar.isPet then
-    bar.nameKnown = not issecretvalue(name)
-    UpdateRole(bar)
-  end
+  -- A new name moves the letter after it; a bar without one has nothing to fit
+  if ns.RoleTag(bar.role) then FitNameBeforeTag(bar, name) end
   -- A hidden header leaves a departed owner's pet token on its bar until it next updates.
   -- A compact pet's bar has no room for its owner's name.
   if bar.isPet and not bar.parts.isCompact then
@@ -203,6 +199,7 @@ end
 local function Refresh(bar)
   if not bar.unit then return end
   UpdateOccupant(bar)
+  UpdateRole(bar)
   UpdateRange(bar)
   UpdateAggro(bar)
   bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
@@ -346,7 +343,8 @@ end
 -- Measured now, out of combat, with nothing secret on the bar.
 local function AddRoleTag(bar, size, gap, nameRoom)
   local role = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  role:SetFont(GameFontHighlightSmall:GetFont(), size)
+  -- The game has no bold Latin face, so an outline makes the letter heavier than the name
+  role:SetFont(GameFontHighlightSmall:GetFont(), size, "OUTLINE")
   role:SetTextColor(1, 1, 1, ROLE_ALPHA)
   role:SetPoint("BOTTOMLEFT", bar.Name, "BOTTOMRIGHT", gap, 0)
   local widest = 0

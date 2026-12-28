@@ -583,6 +583,15 @@ describe("logging in", function()
       assert.same({ "H", BIG_ROOM - 9 }, { Seat(bar, "party2") })
     end)
 
+    it("moves the letter after a tank's new name", function()
+      addon.roles.party1 = "TANK"
+      local bar = FirstBar()
+      Seat(bar, "party1")
+      _G.UnitName = function() return "Yolotank" end
+      bar.scripts.OnEvent(bar, "UNIT_NAME_UPDATE", "party1")
+      assert.same({ "T", 40 }, { bar.Role.text, bar.Name.width })
+    end)
+
     it("counts the raid leader's Main Tank as a tank", function()
       LogIn(nil, 1)
       StubMember()
@@ -1531,6 +1540,25 @@ describe("logging in", function()
       bar.scripts.OnAttributeChanged(bar, "unit", "party1")
       assert.same({ line }, InfoLines(bar))
     end
+  end)
+
+  it("follows a role change while hovered", function()
+    LogIn()
+    StubMember()
+    local bar = FirstBar()
+    addon.levels.party1 = 60
+    addon.roles.party1 = "TANK"
+    bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+    assert.same({ "Level 60 Priest · Tank" }, InfoLines(bar))
+
+    addon.roles.party1 = "HEALER"
+    fire("PLAYER_ROLES_ASSIGNED")
+    assert.equal("Level 60 Priest · Healer", _G.HealWallClickTooltip.Info.text)
+
+    bar.scripts.OnLeave(bar)
+    addon.roles.party1 = "DAMAGER"
+    fire("PLAYER_ROLES_ASSIGNED")
+    assert.equal("Level 60 Priest · Healer", _G.HealWallClickTooltip.Info.text)   -- hidden, so left alone
   end)
 
   it("names a pet's creature family, else its type, with no zone", function()

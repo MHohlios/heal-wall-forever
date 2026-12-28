@@ -407,10 +407,11 @@ end
 local function OnEvent(_, event)
   if event == "PLAYER_ROLES_ASSIGNED" then
     ForEachBar(ns.UpdateBarRole)
-    return
+  else
+    ForEachBar(ns.RefreshBar)
+    ns.WhenOutOfCombat("myGroup", ApplyMyGroup)
   end
-  ForEachBar(ns.RefreshBar)
-  ns.WhenOutOfCombat("myGroup", ApplyMyGroup)
+  ns.RefreshClickTooltip()   -- the hovered member's role may have changed
 end
 
 -- Called once at login, out of combat
