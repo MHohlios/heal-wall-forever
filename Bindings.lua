@@ -340,10 +340,23 @@ function ns.ClickTooltipSide(displayLeft, displayRight, tooltipWidth, screenWidt
   return "left"
 end
 
+local ROLE_NAMES = { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS" }
+local ROLE_TAGS = { TANK = "T", HEALER = "H" }
+
+-- A member's role, "TANK", "HEALER" or "DAMAGER", from the role they set or a role check
+-- gave them, nil for none. The raid leader's Main Tank mark counts as tank.
+function ns.GroupRole(assigned, raidRole)
+  if raidRole == "MAINTANK" then return "TANK" end
+  return ROLE_NAMES[assigned] and assigned or nil
+end
+
+-- The letter a bar shows after the name: T for a tank, H for a healer, else nil
+function ns.RoleTag(role) return ROLE_TAGS[role] end
+
 -- The click tooltip's lines under the name: "Level 60 Priest", with "??" for a level the
--- game doesn't give, or only "Level 60" without a class or creature kind; then the zone.
--- Either is nil when unknown.
-function ns.ClickTooltipInfo(level, kind, zone)
+-- game doesn't give, or only "Level 60" without a class or creature kind, then " · Tank"
+-- with a role; then the zone. Either is nil when unknown.
+function ns.ClickTooltipInfo(level, kind, zone, role)
   local knownLevel = level and level > 0 and level
   local info
   if kind then
@@ -351,6 +364,7 @@ function ns.ClickTooltipInfo(level, kind, zone)
   elseif knownLevel then
     info = "Level " .. knownLevel
   end
+  if info and ROLE_NAMES[role] then info = info .. " · " .. ROLE_NAMES[role] end
   if zone == "" then zone = nil end
   return info, zone
 end

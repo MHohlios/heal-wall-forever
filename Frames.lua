@@ -392,20 +392,26 @@ local function ApplyMyGroup()
   ns.FadeUnchosenGroups()
 end
 
--- The header keeps a unit token on a bar when someone else takes that slot
-local function RefreshAllBars()
+local function ForEachBar(update)
   for _, column in ipairs(columns) do
     for _, header in ipairs({ column.players, column.pets }) do
       for i = 1, ns.GROUP_SIZE do
-        ns.RefreshBar(header:GetAttribute("child" .. i))
+        update(header:GetAttribute("child" .. i))
       end
     end
   end
 end
 
-local function OnRosterUpdate()
-  RefreshAllBars()
-  ns.WhenOutOfCombat("myGroup", ApplyMyGroup)
+-- The header keeps a unit token on a bar when someone else takes that slot. A roster
+-- update also brings the raid leader's Main Tank marks, as Blizzard's raid frames expect.
+local function OnEvent(_, event)
+  if event == "PLAYER_ROLES_ASSIGNED" then
+    ForEachBar(ns.UpdateBarRole)
+  else
+    ForEachBar(ns.RefreshBar)
+    ns.WhenOutOfCombat("myGroup", ApplyMyGroup)
+  end
+  ns.RefreshClickTooltip()   -- the hovered member's role may have changed
 end
 
 -- Called once at login, out of combat
@@ -442,7 +448,8 @@ function ns.CreateDisplay()
   ClampToScreen(IsInRaid())
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
-  root:SetScript("OnEvent", OnRosterUpdate)
+  root:RegisterEvent("PLAYER_ROLES_ASSIGNED")
+  root:SetScript("OnEvent", OnEvent)
 end
 
 -- The display's left, right and top edges in screen pixels, nothing while unresolved

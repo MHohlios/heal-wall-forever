@@ -176,7 +176,7 @@ end
 
 -- Shows each line under the name the game gives, and returns how far down they reach
 local function FillInfo(bar)
-  local infoText, zoneText = ns.ClickTooltipInfo(UnitLevel(bar.unit), KindOf(bar), ZoneOf(bar))
+  local infoText, zoneText = ns.ClickTooltipInfo(UnitLevel(bar.unit), KindOf(bar), ZoneOf(bar), bar.role)
   local y = -PADDING - TITLE_HEIGHT
   for _, line in ipairs({ { tooltip.Info, infoText }, { tooltip.Zone, zoneText } }) do
     local fontString, text = line[1], line[2]
@@ -298,8 +298,14 @@ end
 -- A bar's OnLeave, which also fires when the pointer moves onto a debuff icon, so the
 -- icon's own tooltip shows instead
 function ns.HideClickTooltip()
+  hovered = nil
   tooltip:UnregisterAllEvents()
   tooltip:Hide()
+end
+
+-- Lays it out again while shown, as when the hovered member's role changes
+function ns.RefreshClickTooltip()
+  if hovered then Render() end
 end
 
 tooltip:SetScript("OnEvent", function(_, event)

@@ -185,6 +185,12 @@ do
     Edge("left"), Edge("right"), Edge("top"), Edge("bottom")
   function frame:GetWidth() return rawget(self, "width") or 0 end
   function frame.GetStringHeight() return 0 end
+  -- 5 pixels a character; a secret text's width is secret too
+  function frame:GetUnboundedStringWidth()
+    local text = rawget(self, "text")
+    if type(text) ~= "string" then return text or 0 end
+    return #text * 5
+  end
   function frame:GetCenter() return rawget(self, "centerX") or 0, rawget(self, "centerY") or 0 end
   function frame:SetSize(width, height) self.width, self.height = width, height end
   function frame:SetWidth(width) self.width = width end
@@ -639,10 +645,17 @@ function M.Load()
     if unit == "player" then return M.raidIndex end
     return tonumber(unit:match("^raid(%d+)$"))
   end
+  -- M.raidRoles gives a member's raid role, such as "MAINTANK", by raid index
+  M.raidRoles = {}
   _G.GetRaidRosterInfo = function(index)
-    if index == M.raidIndex then return "Me", 0, M.raidGroup, M.level, "Priest", M.class, M.zone end
-    return "Member", 0, 1, 60, "Priest", "PRIEST", M.raidZones[index]
+    local raidRole = M.raidRoles[index]
+    if index == M.raidIndex then
+      return "Me", 0, M.raidGroup, M.level, "Priest", M.class, M.zone, true, false, raidRole
+    end
+    return "Member", 0, 1, 60, "Priest", "PRIEST", M.raidZones[index], true, false, raidRole
   end
+  M.roles = {}   -- a unit's assigned role, "NONE" unless a spec says otherwise
+  _G.UnitGroupRolesAssigned = function(unit) return M.roles[unit] or "NONE" end
   _G.issecretvalue = function() return false end
   _G.HealWallDB, _G.HealWallCharDB = nil, nil   -- SavedVariables arrive empty on a first login
   M.CountGameCalls()
