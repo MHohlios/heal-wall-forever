@@ -176,7 +176,7 @@ end
 
 -- Shows each line under the name the game gives, and returns how far down they reach
 local function FillInfo(bar)
-  local infoText, zoneText = ns.ClickTooltipInfo(UnitLevel(bar.unit), KindOf(bar), ZoneOf(bar))
+  local infoText, zoneText = ns.ClickTooltipInfo(UnitLevel(bar.unit), KindOf(bar), ZoneOf(bar), bar.role)
   local y = -PADDING - TITLE_HEIGHT
   for _, line in ipairs({ { tooltip.Info, infoText }, { tooltip.Zone, zoneText } }) do
     local fontString, text = line[1], line[2]

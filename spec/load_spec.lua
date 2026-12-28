@@ -521,6 +521,92 @@ describe("logging in", function()
     assert.equal(secret, bar.Aggro.value)
   end)
 
+  describe("the role letter", function()
+    -- The stand-in measures 5 pixels a character: "Yolo" is 20, a letter 5
+    local BIG_ROOM, COMPACT_ROOM = 92, 46
+
+    local function Seat(bar, unit)
+      bar.scripts.OnAttributeChanged(bar, "unit", unit)
+      return bar.Role.text, bar.Name.width
+    end
+
+    before_each(function()
+      LogIn()
+      StubMember()
+      _G.UnitName = function() return "Yolo" end
+    end)
+
+    it("shows a dim T after a tank's name and an H after a healer's, big and compact", function()
+      addon.roles.party1, addon.roles.party2 = "TANK", "HEALER"
+      for _, bar in ipairs({ FirstBar(), CompactBar() }) do
+        assert.same({ "T", 20 }, { Seat(bar, "party1") })
+        assert.same({ "BOTTOMLEFT", bar.Name, "BOTTOMRIGHT", bar.parts.isCompact and 2 or 4, 0 }, bar.Role.anchor)
+        assert.same({ 1, 1, 1, 0.55 }, bar.Role.textColor)
+        assert.same({ "H", 20 }, { Seat(bar, "party2") })
+      end
+    end)
+
+    it("shows nothing for DPS or no role, leaving the name all its room", function()
+      addon.roles.party1, addon.roles.party2 = "DAMAGER", "NONE"
+      for bar, room in pairs({ [FirstBar()] = BIG_ROOM, [CompactBar()] = COMPACT_ROOM }) do
+        assert.same({ nil, room }, { Seat(bar, "party1") })
+        assert.same({ nil, room }, { Seat(bar, "party2") })
+      end
+    end)
+
+    it("puts no letter on a pet's bar", function()
+      addon.roles.partypet1 = "TANK"
+      local pet = FirstPetBar()
+      pet.scripts.OnAttributeChanged(pet, "unit", "partypet1")
+      assert.is_nil(rawget(pet, "Role"))
+      assert.is_nil(pet.role)
+    end)
+
+    it("cuts a long name short of the letter, which stays whole", function()
+      _G.UnitName = function() return string.rep("W", 30) end
+      addon.roles.party1 = "TANK"
+      assert.same({ "T", BIG_ROOM - 9 }, { Seat(FirstBar(), "party1") })
+      assert.same({ "T", COMPACT_ROOM - 7 }, { Seat(CompactBar(), "party1") })
+    end)
+
+    it("shows nothing for a secret role, and leaves a secret name unmeasured", function()
+      local secret = {}
+      _G.issecretvalue = function(value) return value == secret end
+      addon.roles.party1 = secret
+      local bar = FirstBar()
+      assert.same({ nil, BIG_ROOM }, { Seat(bar, "party1") })
+      assert.is_nil(bar.role)
+
+      _G.UnitName = function() return secret end
+      bar.Name.GetUnboundedStringWidth = function() error("measured a secret name") end
+      addon.roles.party2 = "HEALER"
+      assert.same({ "H", BIG_ROOM - 9 }, { Seat(bar, "party2") })
+    end)
+
+    it("counts the raid leader's Main Tank as a tank", function()
+      LogIn(nil, 1)
+      StubMember()
+      addon.roles.raid5 = "DAMAGER"
+      addon.raidRoles[5] = "MAINTANK"
+      assert.same({ "T", 40 }, { Seat(FirstBar(), "raid5") })
+      assert.equal("TANK", FirstBar().role)
+    end)
+
+    it("follows role changes on every bar, once for the display", function()
+      local bar, compact = FirstBar(), CompactBar()
+      Seat(bar, "party1")
+      Seat(compact, "party2")
+      assert.is_nil(bar.events.PLAYER_ROLES_ASSIGNED)
+      addon.roles.party1, addon.roles.party2 = "HEALER", "TANK"
+      fire("PLAYER_ROLES_ASSIGNED")
+      assert.same({ "H", "T" }, { bar.Role.text, compact.Role.text })
+
+      addon.roles.party1 = nil   -- as a new member taking the slot
+      fire("GROUP_ROSTER_UPDATE")
+      assert.is_nil(bar.Role.text)
+    end)
+  end)
+
   describe("on each combat event", function()
     local bar, vitals, calls
 
@@ -1431,6 +1517,20 @@ describe("logging in", function()
     bar.scripts.OnAttributeChanged(bar, "unit", "player")
     bar.unit = "player"
     assert.same({ "Level 60 Priest", "Stormwind City" }, InfoLines(bar))
+  end)
+
+  it("ends the class line with the role in words, and adds nothing without one", function()
+    LogIn()
+    StubMember()
+    local bar = FirstBar()
+    addon.levels.party1 = 60
+    for role, line in pairs({ TANK = "Level 60 Priest · Tank", HEALER = "Level 60 Priest · Healer",
+      DAMAGER = "Level 60 Priest · DPS", NONE = "Level 60 Priest" }) do
+      addon.roles.party1 = role
+      bar.scripts.OnAttributeChanged(bar, "unit", nil)
+      bar.scripts.OnAttributeChanged(bar, "unit", "party1")
+      assert.same({ line }, InfoLines(bar))
+    end
   end)
 
   it("names a pet's creature family, else its type, with no zone", function()

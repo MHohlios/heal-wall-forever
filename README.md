@@ -36,6 +36,8 @@ shows on every class color. Crowd-control and boss debuffs light a thicker edge 
 once. A Priest also sees their own Renew, Weakened Soul and any Prayer of
 Mending on the left.
 
+Tanks, the raid leader's Main Tanks included, get a small dim "T" after their name and healers an "H", on big and compact bars; the click tooltip ends the class line with "· Tank", "· Healer" or "· DPS".
+
 Pets show under their group's players on half-height bars. A big pet bar is named with its
 owner, such as "Wolfie (Huntard)", and shows Prayer of Mending and one curable debuff.
 

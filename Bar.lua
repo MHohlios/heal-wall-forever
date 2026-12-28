@@ -18,6 +18,10 @@ local MENDING_MARK = 7
 local COMPACT_TEXT_SIZE = 7
 local COMPACT_EDGE_CLEARANCE = 3   -- the compact lit edge and its keyline
 local LABEL_DROP = 2   -- lowers a big bar's labels from the Mending icon's top into the 4-pixel lit edge
+-- The role letter after a player's name: dim white, a little smaller than the name
+local ROLE_TEXT_SIZE, COMPACT_ROLE_TEXT_SIZE = 8, 6
+local ROLE_GAP, COMPACT_ROLE_GAP = 4, 2
+local ROLE_ALPHA = 0.55
 local MY_HEAL_COLOR = { r = 0.2, g = 0.75, b = 0.45, a = 0.5 }
 local OTHERS_HEAL_COLOR = { r = 0.15, g = 0.55, b = 0.35, a = 0.4 }
 local MAX_INCOMING_HEAL_OVERFLOW = 1.05   -- incoming heals may run 5% of the bar past full, as Blizzard's
@@ -121,7 +125,43 @@ local function LayOutBars(bar)
   bar.Mana:SetShown(bar.showsMana)
 end
 
--- Who the unit is: its class, colors, mana bar and name
+local function Known(value)
+  if issecretvalue(value) then return nil end
+  return value
+end
+
+-- The member's role, nil for none or while the game keeps it secret. The Main Tank mark
+-- comes from the raid roster, as Blizzard's raid frames read it (UnitFrameUtil.lua).
+local function ReadRole(unit)
+  local raidIndex = Known(UnitInRaid(unit))
+  local raidRole = raidIndex and Known((select(10, GetRaidRosterInfo(raidIndex))))
+  return ns.GroupRole(Known(UnitGroupRolesAssigned(unit)), raidRole)
+end
+
+-- The role letter right after the name. The name is as wide as its text, up to the room
+-- the letter leaves, so a long name is cut short and the letter stays whole. A secret
+-- name can't be measured, so it takes all that room, the letter at its end.
+local function ShowRole(bar)
+  local tag = ns.RoleTag(bar.role)
+  bar.Role:SetText(tag)
+  local width = bar.nameRoom
+  if tag then
+    width = width - bar.roleRoom
+    local textWidth = bar.nameKnown and Known(bar.Name:GetUnboundedStringWidth())
+    if textWidth then width = math.min(textWidth, width) end
+  end
+  bar.Name:SetWidth(width)
+end
+
+-- A player's role, read afresh: roles changed, or the token holds someone else
+local function UpdateRole(bar)
+  if bar.isPet or not bar.unit then return end
+  bar.role = ReadRole(bar.unit)
+  ShowRole(bar)
+end
+ns.UpdateBarRole = UpdateRole
+
+-- Who the unit is: its class, colors, mana bar, name and role
 local function UpdateIdentity(bar)
   local unit = bar.unit
   -- A pet takes its owner's muted class color, softened, and has no mana bar
@@ -136,7 +176,12 @@ local function UpdateIdentity(bar)
   local isPlayer = UnitIsUnit(unit, "player")
   if not issecretvalue(isPlayer) then bar.isPlayer = isPlayer end
   LayOutBars(bar)
-  bar.Name:SetText(UnitName(unit))
+  local name = UnitName(unit)
+  bar.Name:SetText(name)
+  if not bar.isPet then
+    bar.nameKnown = not issecretvalue(name)
+    UpdateRole(bar)
+  end
   -- A hidden header leaves a departed owner's pet token on its bar until it next updates.
   -- A compact pet's bar has no room for its owner's name.
   if bar.isPet and not bar.parts.isCompact then
@@ -297,10 +342,29 @@ local function ReserveAuraAreas(bar)
   bar.AuraAreas = areas
 end
 
+-- The role letter, after the name's text, and the room the letter takes from the name.
+-- Measured now, out of combat, with nothing secret on the bar.
+local function AddRoleTag(bar, size, gap, nameRoom)
+  local role = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  role:SetFont(GameFontHighlightSmall:GetFont(), size)
+  role:SetTextColor(1, 1, 1, ROLE_ALPHA)
+  role:SetPoint("BOTTOMLEFT", bar.Name, "BOTTOMRIGHT", gap, 0)
+  local widest = 0
+  for _, tag in ipairs({ ns.RoleTag("TANK"), ns.RoleTag("HEALER") }) do
+    role:SetText(tag)
+    widest = math.max(widest, role:GetUnboundedStringWidth())
+  end
+  role:SetText(nil)
+  bar.Role, bar.roleRoom, bar.nameRoom = role, gap + widest, nameRoom
+  bar.Name:SetWidth(nameRoom)
+end
+
+-- The name runs from after the Mending icon to the bar's right inset
 local function PlacePlayerLabels(bar)
   local areas = bar.AuraAreas
   bar.Name:SetPoint("TOPLEFT", areas.PrayerOfMending, "TOPRIGHT", INSET, -LABEL_DROP)
-  bar.Name:SetPoint("RIGHT", -INSET, 0)
+  local nameLeft = INSET + SMALL_ICON + INSET + MENDING_ICON + INSET
+  AddRoleTag(bar, ROLE_TEXT_SIZE, ROLE_GAP, bar.parts.width - nameLeft - INSET)
   bar.Status:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET - LABEL_DROP)
   bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
 end
@@ -363,7 +427,9 @@ local function PlaceCompactLabels(bar)
     -- Inside the lit edge, which runs round the health bar
     local clear = COMPACT_EDGE_CLEARANCE
     bar.Name:SetPoint("TOPLEFT", clear, -clear)
-    bar.Name:SetPoint("RIGHT", areas.Renew, "LEFT", -1, 0)
+    -- Up to the Renew square, 1 pixel before it
+    local squares = INSET + MENDING_MARK + 1 + RENEW_MARK
+    AddRoleTag(bar, COMPACT_ROLE_TEXT_SIZE, COMPACT_ROLE_GAP, bar.parts.width - clear - squares - 1)
     bar.Status:SetPoint("BOTTOMLEFT", clear, clear)
     bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
   end
