@@ -3,9 +3,11 @@
 -- groups sit beside it as compact columns, right of it or, mirrored, left of it, four across
 -- and two rows down in group-number order. In the "big" raid layout (ns.RaidLayout) they
 -- are as big as my group instead, four to a row with mine first. Each column is a secure
--- group header with a pet header under it.
+-- group header with a pet header under it. The second row starts under the lowest bar of
+-- the first, pets included, so its labels line up.
 --
--- Headers can only be refiltered or moved out of combat, so each column keeps its place
+-- Headers can only be refiltered or moved out of combat, except by secure code as the
+-- second row is when pets and players come and go. So each column keeps its slot
 -- and only its group filter changes: when I move to another group, my column takes the
 -- new group and the other columns take the rest, once combat ends. Each other group has a
 -- compact column and a big one, both always placed; the layout not in use shows nobody, as
@@ -265,29 +267,110 @@ local function AddOtherColumn(others, name, group, kind)
   ns.AddGroupTiles(root, column.players, column.labelHeight)
 end
 
+-- Places a second row under the lowest bar of the row above it, pets included, so the
+-- row's labels line up. Each second-row column hangs from the column above it. Restricted
+-- code, run by the row's handler as self, so it moves the row in combat too. The game
+-- refuses restricted code with the word "function" anywhere in it, comments included. The
+-- handler's attributes: frame refs "abovePlayersN", "abovePetsN" and "belowN", each column
+-- above's "aboveTopN" under the root's top, each column below's "belowLabelSpaceN", the
+-- "barGap" between bars and the "rowGap" between the rows. An empty column takes no height.
+local PLACE_ROW = [[
+  local barGap = self:GetAttribute("barGap")
+  local lowest, column = 0, 1
+  while self:GetFrameRef("abovePlayers" .. column) do
+    local bottom = self:GetAttribute("aboveTop" .. column) + barGap
+    for part = 1, 2 do
+      local header = self:GetFrameRef((part == 1 and "abovePlayers" or "abovePets") .. column)
+      local shown, index = 0, 1
+      local bar = header:GetFrameRef("child1")
+      while bar do
+        if bar:IsShown() then
+          bottom = bottom + bar:GetHeight() + (shown > 0 and barGap or 0)
+          shown = shown + 1
+        end
+        index = index + 1
+        bar = header:GetFrameRef("child" .. index)
+      end
+    end
+    lowest = max(lowest, bottom)
+    column = column + 1
+  end
+  column = 1
+  local below = self:GetFrameRef("below1")
+  while below do
+    local labelTop = lowest + self:GetAttribute("rowGap") - self:GetAttribute("aboveTop" .. column)
+    below:SetPoint("TOPLEFT", self:GetFrameRef("abovePlayers" .. column), "TOPLEFT", 0,
+      -(labelTop + self:GetAttribute("belowLabelSpace" .. column)))
+    column = column + 1
+    below = self:GetFrameRef("below" .. column)
+  end
+]]
+
+-- Run by a bar above as it shows or hides, with the row's handler as control
+local MOVE_ROW = [[control:RunAttribute("placeRow")]]
+
+local secondRows = {}   -- the compact and the big layout's
+
+-- A row of columns under the row above, its columns in the same places. A secure handler
+-- places it, again whenever a bar above shows or hides as players and pets come and go,
+-- so it follows them in combat too. Out of combat only.
+local function AddSecondRow(above, below, rowGap)
+  local handler = CreateFrame("Frame", nil, root, "SecureHandlerBaseTemplate")
+  handler:SetAttribute("placeRow", PLACE_ROW)
+  handler:SetAttribute("barGap", ns.ROW_GAP)
+  handler:SetAttribute("rowGap", rowGap)
+  for index, column in ipairs(above) do
+    handler:SetFrameRef("abovePlayers" .. index, column.players)
+    handler:SetFrameRef("abovePets" .. index, column.pets)
+    for _, header in ipairs({ column.players, column.pets }) do
+      for i = 1, ns.GROUP_SIZE do
+        local bar = header:GetAttribute("child" .. i)
+        handler:WrapScript(bar, "OnShow", MOVE_ROW)
+        handler:WrapScript(bar, "OnHide", MOVE_ROW)
+      end
+    end
+  end
+  for index, column in ipairs(below) do
+    handler:SetFrameRef("below" .. index, column.players)
+    handler:SetAttribute("belowLabelSpace" .. index, column.labelSpace)
+  end
+  secondRows[#secondRows + 1] = { handler = handler, above = above }
+end
+
+-- Places the second rows under where the columns above start now. Out of combat only.
+local function PlaceSecondRows()
+  for _, row in ipairs(secondRows) do
+    for index, column in ipairs(row.above) do
+      row.handler:SetAttribute("aboveTop" .. index, column.labelSpace)
+    end
+    row.handler:Execute(PLACE_ROW)
+  end
+end
+
+-- The compact layout's second row under its first; the big layout's under my column and
+-- the first three others
+local function AddSecondRows()
+  local perRow = ns.COMPACT_COLUMNS
+  AddSecondRow({ unpack(compactColumns, 1, perRow) }, { unpack(compactColumns, perRow + 1) }, ns.COMPACT_ROW_GAP)
+  AddSecondRow({ columns[1], unpack(bigColumns, 1, perRow - 1) }, { unpack(bigColumns, perRow) }, ns.PANEL_GAP)
+end
+
 -- A compact column in the first row hangs from the root, on the raid groups' side of my
--- column. One in the second row hangs under the column above it, so it moves down as that
--- column's pets come out, in combat too. An empty column above takes no height.
+-- column. One in the second row hangs from the column above it, as AddSecondRow places it.
 local function PlaceCompactColumn(index)
   local column = compactColumns[index]
   local row, place = ns.CompactSlot(index)
   if row == 0 then
     column.players:SetPoint("TOPLEFT", root, "TOPLEFT", ns.CompactColumnX(place, raidSide), -column.labelSpace)
-  else
-    local above = compactColumns[index - ns.COMPACT_COLUMNS]
-    column.players:SetPoint("TOPLEFT", above.pets, "BOTTOMLEFT", 0, -(ns.COMPACT_ROW_GAP + column.labelSpace))
   end
 end
 
--- A big column hangs the same way, the second row's first under my column
+-- A big column hangs the same way, the second row's first from my column
 local function PlaceBigColumn(index)
   local column = bigColumns[index]
   local row, x = ns.BigSlot(index, raidSide)
   if row == 0 then
     column.players:SetPoint("TOPLEFT", root, "TOPLEFT", x, -column.labelSpace)
-  else
-    local above = bigColumns[index - ns.COMPACT_COLUMNS] or columns[1]
-    column.players:SetPoint("TOPLEFT", above.pets, "BOTTOMLEFT", 0, -(ns.PANEL_GAP + column.labelSpace))
   end
 end
 
@@ -346,10 +429,15 @@ local function ClampToScreen(inRaid)
   root:SetClampRectInsets(left, right, buttonRoom, 0)
 end
 
--- My column starts at the root's top, or under its label in a raid
+-- My column starts at the root's top, or under its label in a raid, and the big layout's
+-- second row under it
 local function PlaceMyColumn(inRaid)
   local column = columns[1]
-  column.labelSpace = inRaid and ns.LABEL_HEIGHT + ns.ROW_GAP or 0
+  local labelSpace = inRaid and ns.LABEL_HEIGHT + ns.ROW_GAP or 0
+  if labelSpace ~= column.labelSpace then
+    column.labelSpace = labelSpace
+    PlaceSecondRows()
+  end
   column.players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -column.labelSpace)
   ClampToScreen(inRaid)
   FitRing()
@@ -434,6 +522,8 @@ function ns.CreateDisplay()
     AddOtherColumn(bigColumns, "Big" .. index, group, "big")
   end
   PlaceOtherColumns()
+  AddSecondRows()
+  PlaceSecondRows()
   AddColumnAreas()
   ApplyMyGroup()   -- places my column and fits the ring
   -- A header resizes after showing or hiding its bars, in combat too

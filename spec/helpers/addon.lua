@@ -72,7 +72,7 @@ function M.Measure(fn)
   return M.calls - calls, math.floor(kb * 1024 + 0.5)
 end
 
-local NewFrame
+local NewFrame, RunRestricted
 
 -- Every frame's methods. A frame remembers its events, scripts and attributes. Any other
 -- method returns a new frame, so textures and font strings can be made and set up too.
@@ -93,10 +93,17 @@ do
   end
   function frame:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
   function frame:SetAttribute(key, value) self.attributes[key] = value end
-  -- A group header makes its buttons as they are asked for
+  -- A group header makes its buttons as they are asked for, each with a frame ref, and
+  -- sizes them by its initial config, as the game's does
   function frame:GetAttribute(key)
+    local child = key:match("^frameref%-(child%d+)$")
+    if child then return self.attributes[child] end
     if self.attributes[key] == nil and key:find("^child%d+$") then
-      self.attributes[key] = NewFrame()
+      local button = NewFrame()
+      button.isProtected = true
+      self.attributes[key] = button
+      local config = self.attributes.initialConfigFunction
+      if config then RunRestricted(config, button) end
     end
     return self.attributes[key]
   end
@@ -184,6 +191,7 @@ do
   frame.GetLeft, frame.GetRight, frame.GetTop, frame.GetBottom =
     Edge("left"), Edge("right"), Edge("top"), Edge("bottom")
   function frame:GetWidth() return rawget(self, "width") or 0 end
+  function frame:GetHeight() return rawget(self, "height") or 0 end
   function frame.GetStringHeight() return 0 end
   -- 5 pixels a character; a secret text's width is secret too
   function frame:GetUnboundedStringWidth()
@@ -283,6 +291,7 @@ end
 -- Like the game, refuses an addon's changes to a protected frame in combat, and its anchors
 -- to regions
 local function Protect(frame)
+  frame.isProtected = true
   local setPoint, setAllPoints = frame.SetPoint, frame.SetAllPoints
   function frame:SetPoint(point, relativeTo, ...)
     RefuseRegionAnchor("SetPoint", relativeTo)
@@ -299,6 +308,84 @@ local function Protect(frame)
       return original(...)
     end
   end
+end
+
+-- A protected frame as restricted code sees it, through the handle methods HealWall uses,
+-- as Blizzard_RestrictedAddOnEnvironment/RestrictedFrames.lua defines them. Secure code
+-- may change a protected frame in combat. Here it anchors only to another handle, which
+-- must be protected too.
+local function Handle(frame)
+  assert(rawget(frame, "isProtected"), "Invalid frame handle")
+  local handle = {}
+  function handle.IsShown() return frame:IsShown() end
+  function handle.GetHeight() return frame:GetHeight() end
+  function handle.GetAttribute(_, name)
+    local value = frame:GetAttribute(name)
+    if type(value) ~= "table" then return value end
+  end
+  function handle.GetFrameRef(_, label)
+    local target = frame:GetAttribute("frameref-" .. label)
+    return target and Handle(target)
+  end
+  function handle.SetWidth(_, width) frameMethods.SetWidth(frame, width) end
+  function handle.SetHeight(_, height) frameMethods.SetHeight(frame, height) end
+  function handle.SetPoint(_, point, relative, relativePoint, x, y)
+    assert(type(relative) == "table" and relative.frame, "Invalid relative frame handle")
+    frameMethods.SetPoint(frame, point, relative.frame, relativePoint, x, y)
+  end
+  function handle.RunAttribute(_, name) RunRestricted(frame:GetAttribute(name), frame) end
+  handle.frame = frame
+  return handle
+end
+
+-- Like Blizzard_RestrictedAddOnEnvironment, runs a snippet with self and control as
+-- handles, refusing any "function" in it and any global its environment lacks.
+function RunRestricted(body, selfFrame, controlFrame)
+  assert(not body:find("function"), "The function keyword is not permitted")
+  local env = setmetatable({ max = math.max, min = math.min, floor = math.floor, ceil = math.ceil },
+    { __index = function(_, name) error("restricted code has no " .. name) end })
+  env.control = Handle(controlFrame or selfFrame)
+  local chunk = assert(loadstring("local self = ...\n" .. body))
+  setfenv(chunk, env)
+  chunk(Handle(selfFrame))
+end
+
+-- Shows or hides a frame whose scripts a handler wraps, running the wrapping snippet as
+-- its visibility changes
+local function ShowWrapped(frame, shown)
+  shown = not not shown
+  if shown == frame:IsShown() then return end
+  frameMethods.SetShown(frame, shown)
+  for _, wrap in ipairs(frame.wraps[shown and "OnShow" or "OnHide"] or {}) do
+    RunRestricted(wrap.body, frame, wrap.handler)
+  end
+end
+
+-- SecureHandlerBaseTemplate's methods, as SecureHandlers.lua defines them, out of combat only
+local function MakeSecureHandler(handler)
+  local function OutOfCombat(method)
+    assert(not M.inCombat, method .. ": Cannot use SecureHandlers API during combat")
+  end
+  function handler:SetFrameRef(label, frame)
+    OutOfCombat("SetFrameRef")
+    self.attributes["frameref-" .. label] = frame
+  end
+  function handler:Execute(body)
+    OutOfCombat("Execute")
+    RunRestricted(body, self)
+  end
+  function handler:WrapScript(frame, script, preBody)
+    OutOfCombat("WrapScript")
+    if not rawget(frame, "wraps") then
+      frame.wraps = {}
+      function frame.Show() ShowWrapped(frame, true) end
+      function frame.Hide() ShowWrapped(frame, false) end
+      function frame.SetShown(_, shown) ShowWrapped(frame, shown) end
+    end
+    frame.wraps[script] = frame.wraps[script] or {}
+    table.insert(frame.wraps[script], { handler = self, body = preBody })
+  end
+  Count(handler)
 end
 
 -- Auras, spells and time for the missing buffs. A spec sets M.auras[unit][spellID] to an
@@ -505,6 +592,7 @@ function M.Load()
     made.parent = parent
     made.template = template
     if template and template:find("^Secure") then Protect(made) end
+    if template == "SecureHandlerBaseTemplate" then MakeSecureHandler(made) end
     return made
   end
   _G.SlashCmdList = {}
