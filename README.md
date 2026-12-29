@@ -56,6 +56,7 @@ or fewer players ("My group big" or "Both big") and bigger raids ("My group big"
 big"), for all your characters. Big, every group shows on bars like your own group's, four
 groups to a row with yours first, on the side you chose. HealWall switches layout by itself
 as the raid crosses 10 players, once combat ends. Outside a raid nothing changes.
+"All small", for either raid size, shows every group compact, yours first with a gold "G6 (you)" label.
 
 A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only
@@ -151,7 +152,7 @@ package.
   can fire events through it, such as `PLAYER_LOGIN`, to smoke-test the real files. It
   also counts every call HealWall makes to the stubbed API and widgets.
 - `spec/benchmark_spec.lua` guards performance. It builds a priest's display in a 40-player
-  raid, in both raid layouts, replays combat events, roster and buff changes, idle frames and
+  raid, in each raid layout, replays combat events, roster and buff changes, idle frames and
   a hovered bar, and fails if the game calls, Lua bytes allocated or OnUpdate handlers of any
   of them rise above its limits. The counts are exact, so lower a limit when a change makes
   the work cheaper. `make bench` prints the numbers.

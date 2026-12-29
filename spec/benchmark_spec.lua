@@ -19,7 +19,16 @@ local COMBAT_EVENTS = {
   "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_HEAL_PREDICTION", "UNIT_AURA",
   "UNIT_IN_RANGE_UPDATE", "UNIT_THREAT_SITUATION_UPDATE",
 }
-local LAYOUTS = { compact = "mine", big = "all" }   -- each layout's bigRaidLayout choice
+local LAYOUT_ORDER = { "compact", "big", "small" }
+local LAYOUTS = { compact = "mine", big = "all", small = "small" }   -- each layout's bigRaidLayout choice
+-- Each layout's columns, my group's first
+local COLUMNS = { compact = { "MyGroup" }, big = { "MyGroup" }, small = { "MyGroupSmall" } }
+local OTHERS = { compact = "Compact", big = "Big", small = "Small" }
+for layout, columns in pairs(COLUMNS) do
+  for index = 1, 7 do columns[#columns + 1] = OTHERS[layout] .. index end
+end
+-- My column's drag area, among the ring's columns: my big column's first, my compact one's next
+local MY_AREA = { compact = 1, big = 1, small = 2 }
 
 -- The most each work may cost over its whole run, set from the numbers measured:
 -- { game calls, bytes allocated, OnUpdate handlers run }
@@ -32,9 +41,9 @@ local LIMITS = {
     ["UNIT_AURA, in combat"] = { 40, 0, 0 },
     ["UNIT_IN_RANGE_UPDATE, in combat"] = { 119, 0, 0 },
     ["UNIT_THREAT_SITUATION_UPDATE, in combat"] = { 120, 0, 0 },
-    ["GROUP_ROSTER_UPDATE"] = { 2652, 17376, 2 },
-    ["buff refresh, all buffed"] = { 264, 0, 1 },
-    ["buff refresh, one missing"] = { 283, 0, 1 },
+    ["GROUP_ROSTER_UPDATE"] = { 2658, 15936, 2 },
+    ["buff refresh, all buffed"] = { 278, 0, 1 },
+    ["buff refresh, one missing"] = { 297, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },
     ["hovered frame"] = { 1000, 0, 100 },
   },
@@ -46,11 +55,25 @@ local LIMITS = {
     ["UNIT_AURA, in combat"] = { 40, 0, 0 },
     ["UNIT_IN_RANGE_UPDATE, in combat"] = { 119, 0, 0 },
     ["UNIT_THREAT_SITUATION_UPDATE, in combat"] = { 120, 0, 0 },
-    ["GROUP_ROSTER_UPDATE"] = { 2652, 17376, 2 },
-    ["buff refresh, all buffed"] = { 264, 0, 1 },
-    ["buff refresh, one missing"] = { 283, 0, 1 },
+    ["GROUP_ROSTER_UPDATE"] = { 2658, 15936, 2 },
+    ["buff refresh, all buffed"] = { 278, 0, 1 },
+    ["buff refresh, one missing"] = { 297, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },
     ["hovered frame"] = { 1000, 0, 100 },
+  },
+  small = {
+    ["UNIT_HEALTH, in combat"] = { 360, 0, 0 },
+    ["UNIT_MAXHEALTH, in combat"] = { 400, 0, 0 },
+    ["UNIT_POWER_UPDATE, in combat"] = { 60, 0, 0 },
+    ["UNIT_HEAL_PREDICTION, in combat"] = { 160, 0, 0 },
+    ["UNIT_AURA, in combat"] = { 40, 0, 0 },
+    ["UNIT_IN_RANGE_UPDATE, in combat"] = { 119, 0, 0 },
+    ["UNIT_THREAT_SITUATION_UPDATE, in combat"] = { 120, 0, 0 },
+    ["GROUP_ROSTER_UPDATE"] = { 2658, 15936, 2 },
+    ["buff refresh, all buffed"] = { 278, 0, 1 },
+    ["buff refresh, one missing"] = { 297, 0, 1 },
+    ["idle frame"] = { 0, 0, 0 },
+    ["hovered frame"] = { 1200, 0, 100 },   -- my compact column's drag area is the second looked at
   },
 }
 
@@ -113,10 +136,7 @@ end
 
 -- Seats each group's members on the column showing that group, as its header does
 local function SeatRaid(layout)
-  local others = layout == "big" and "Big" or "Compact"
-  local columns = { "MyGroup" }
-  for index = 1, 7 do columns[#columns + 1] = others .. index end
-  for _, name in ipairs(columns) do
+  for _, name in ipairs(COLUMNS[layout]) do
     local header = _G["HealWall" .. name]
     local group = tonumber(header:GetAttribute("groupFilter"))
     for slot = 1, 5 do
@@ -185,9 +205,9 @@ WORKS[#WORKS + 1] = { name = "idle frame", runs = FRAMES, run = Frames }
 WORKS[#WORKS + 1] = {
   name = "hovered frame", runs = FRAMES,
   -- The pointer on my first bar is over its column's drag area too, so the ring shows
-  setUp = function()
-    local bar = _G.HealWallMyGroup:GetAttribute("child1")
-    _G.HealWallDragRing.Columns[1].mouseOver = true
+  setUp = function(_, layout)
+    local bar = _G["HealWall" .. COLUMNS[layout][1]]:GetAttribute("child1")
+    _G.HealWallDragRing.Columns[MY_AREA[layout]].mouseOver = true
     bar.scripts.OnEnter(bar)
     assert.is_true(_G.HealWallClickTooltip:IsShown())
     assert.is_function(_G.HealWallDragRing.scripts.OnUpdate)
@@ -200,7 +220,7 @@ local measured = {}   -- by layout, each work's { calls, bytes, OnUpdate handler
 -- One section a layout: each work's runs, its totals, and its calls a run
 local function PrintTable()
   local out = { "", "HealWall benchmark: a priest in a 40-player raid, totals for each work's runs" }
-  for _, layout in ipairs({ "compact", "big" }) do
+  for _, layout in ipairs(LAYOUT_ORDER) do
     out[#out + 1] = ("%-40s %5s %8s %9s %8s %10s"):format(layout .. " layout", "runs", "calls", "calls/run", "bytes",
       "OnUpdates")
     for _, work in ipairs(WORKS) do
@@ -237,13 +257,13 @@ describe("counting", function()
 end)
 
 describe("the benchmark", function()
-  for _, layout in ipairs({ "compact", "big" }) do
+  for _, layout in ipairs(LAYOUT_ORDER) do
     measured[layout] = {}
     describe("in the " .. layout .. " layout", function()
       for _, work in ipairs(WORKS) do
         it("keeps " .. work.name .. " within its limits", function()
           local fire = JoinRaid(layout)
-          if work.setUp then work.setUp(fire) end
+          if work.setUp then work.setUp(fire, layout) end
           local handlers   -- of the measured run
           local calls, bytes = addon.Measure(function()
             local before = onUpdates

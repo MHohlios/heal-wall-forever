@@ -860,7 +860,7 @@ describe("missing buffs", function()
     end)
 
     it("builds a secure row for each other group, anchored to a bar, as the game requires", function()
-      assert.equal(14, #GroupRows())   -- seven compact columns and seven big
+      assert.equal(21, #GroupRows())   -- seven compact columns, seven big and seven small
       for _, row in ipairs(GroupRows()) do
         assert.is_not_true(rawget(row[1].parent.anchor[2], "isRegion"))
       end
@@ -884,7 +884,7 @@ describe("missing buffs", function()
 
     it("shows the drag ring on entering a group's tile straight from outside the display", function()
       local ring, tile = _G.HealWallDragRing, GroupTile(1, 1)
-      ring.Columns[2].mouseOver = true
+      ring.Columns[3].mouseOver = true   -- the first compact column's
       tile.scripts.OnEnter(tile)
       assert.equal(1, ring.alpha)
       assert.is_function(ring.scripts.OnUpdate)

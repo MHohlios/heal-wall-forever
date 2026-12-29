@@ -247,6 +247,7 @@ I don't know the campfire debuff's dispel type yet. Milestone 0 finds out.
   "G1" to "G8" at my label's size; their buff tiles and fading work as on compact columns.
   The raid's player count picks the choice, so the layout switches by itself as the raid
   crosses 10 players, once combat ends. Outside a raid nothing changes.
+- **All small:** either choice can also be "small": every group, mine included, on compact bars, four to a row with mine first and the rest in group-number order, mirrored on the left side, my label a gold "G6 (you)"; my group's compact column is a header set of its own, shown only then.
 
 Each column is its own secure group header, with a pet header under it. A column keeps its
 place and only its group filter changes, out of combat. Each compact column keeps its
