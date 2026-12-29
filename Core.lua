@@ -6,8 +6,8 @@ HealWall = ns
 -- minimapAngle places the minimap button, in degrees anticlockwise from the right.
 -- raidSide puts the raid's other groups "right" or "left" of my group.
 -- smallRaidLayout shows the other groups of a raid of up to 10 players compact beside my big
--- group, "mine", or as big, "both"; bigRaidLayout does the same in bigger raids, "mine" or
--- "all".
+-- group, "mine", as big, "both", or every group compact with mine first, "small";
+-- bigRaidLayout does the same in bigger raids, "mine", "all" or "small".
 -- buffButtonSize makes the buff buttons "large", as wide as a bar, or "small", one icon.
 -- clickTooltipPlace puts the click tooltip "beside" the display, or at the game's "default"
 -- tooltip spot.
