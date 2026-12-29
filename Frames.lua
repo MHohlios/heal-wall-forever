@@ -13,7 +13,7 @@
 -- new group and the other columns take the rest, once combat ends. A header sizes its bars
 -- only as it creates them, so each other group has a column in each layout, and my group a
 -- big one and a compact one, all always placed; the columns of the layouts not in use show
--- nobody, as an empty group's, so no bar ever changes size or parts.
+-- nobody, as an empty group's, and hide, so no bar ever changes size or parts.
 local _, ns = ...
 
 local RING_WIDTH = 4
@@ -417,20 +417,22 @@ local function PlaceOtherColumns()
   end
 end
 
-local function SetShows(column, key, shown)
-  column.players:SetAttribute(key, shown)
-  column.pets:SetAttribute(key, shown)
-end
-
-local function ShowInRaid(column, shown)
-  SetShows(column, "showRaid", shown)
-end
-
+local IN_RAID = { "showRaid" }
 -- In a raid a header that doesn't show the raid shows my party, or me alone, if it may
 -- (GetGroupHeaderType in SecureGroupHeaders.lua), so only one of my columns may show any.
 -- The one that does shows them all, so I stay shown if the raid ends in combat.
-local function ShowMine(column, shown)
-  for _, key in ipairs({ "showRaid", "showParty", "showPlayer", "showSolo" }) do SetShows(column, key, shown) end
+local EVERYWHERE = { "showRaid", "showParty", "showPlayer", "showSolo" }
+
+-- Shows whom the keys name in a column, or nobody. A column showing nobody hides its
+-- headers once they have emptied their bars, as the game lays out only visible headers
+-- again on each roster, name or pet event (SecureGroupHeader_OnEvent).
+local function ShowColumn(column, keys, shown)
+  local headers = { column.players, column.pets }
+  for _, header in ipairs(headers) do
+    if shown then header:Show() end
+    for _, key in ipairs(keys) do header:SetAttribute(key, shown) end
+    if not shown then header:Hide() end
+  end
 end
 
 -- Shows the other groups in the columns of the layout that applies, and nobody in the
@@ -441,12 +443,12 @@ local function ApplyRaidLayout(inRaid)
   if layout == raidLayout then return end
   raidLayout = layout
   for index = 1, #compactColumns do
-    ShowInRaid(compactColumns[index], layout == "mine")
-    ShowInRaid(bigColumns[index], layout == "big")
-    ShowInRaid(smallColumns[index], layout == "small")
+    ShowColumn(compactColumns[index], IN_RAID, layout == "mine")
+    ShowColumn(bigColumns[index], IN_RAID, layout == "big")
+    ShowColumn(smallColumns[index], IN_RAID, layout == "small")
   end
-  ShowMine(columns[1], layout ~= "small")
-  ShowMine(mySmallColumn, layout == "small")
+  ShowColumn(columns[1], EVERYWHERE, layout ~= "small")
+  ShowColumn(mySmallColumn, EVERYWHERE, layout == "small")
 end
 
 -- My group in a raid, from the roster; group 1, the whole party, otherwise. Nil when the

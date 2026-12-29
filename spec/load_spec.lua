@@ -2039,7 +2039,8 @@ describe("logging in", function()
     local function AllShowRaid(names, shows)
       for _, name in ipairs(names) do
         for _, header in ipairs({ _G["HealWall" .. name], _G["HealWall" .. name .. "Pets"] }) do
-          if header:GetAttribute("showRaid") ~= shows then return false end
+          -- A header showing nobody hides too, so the game doesn't lay it out on each event
+          if header:GetAttribute("showRaid") ~= shows or header:IsShown() ~= shows then return false end
         end
       end
       return true
@@ -2064,6 +2065,7 @@ describe("logging in", function()
         for _, key in ipairs({ "showRaid", "showParty", "showPlayer", "showSolo" }) do
           if header:GetAttribute(key) ~= shows then return "mixed" end
         end
+        if header:IsShown() ~= shows then return "mixed" end
       end
       return shows
     end
