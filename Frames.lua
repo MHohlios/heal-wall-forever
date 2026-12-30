@@ -2,16 +2,18 @@
 -- one column of big bars, and the root is its size and place. In a raid the other seven
 -- groups sit beside it as compact columns, right of it or, mirrored, left of it, four across
 -- and two rows down in group-number order. In the "big" raid layout (ns.RaidLayout) they
--- are as big as my group instead, four to a row with mine first. Each column is a secure
--- group header with a pet header under it. The second row starts under the lowest bar of
--- the first, pets included, so its labels line up.
+-- are as big as my group instead, four to a row with mine first. In the "small" layout every
+-- group is compact, mine too, four to a row with mine first. Each column is a secure group
+-- header with a pet header under it. The second row starts under the lowest bar of the
+-- first, pets included, so its labels line up.
 --
 -- Headers can only be refiltered or moved out of combat, except by secure code as the
 -- second row is when pets and players come and go. So each column keeps its slot
 -- and only its group filter changes: when I move to another group, my column takes the
--- new group and the other columns take the rest, once combat ends. Each other group has a
--- compact column and a big one, both always placed; the layout not in use shows nobody, as
--- an empty group, so no bar ever changes size or parts.
+-- new group and the other columns take the rest, once combat ends. A header sizes its bars
+-- only as it creates them, so each other group has a column in each layout, and my group a
+-- big one and a compact one, all always placed; the columns of the layouts not in use show
+-- nobody, as an empty group's, and hide, so no bar ever changes size or parts.
 local _, ns = ...
 
 local RING_WIDTH = 4
@@ -24,13 +26,16 @@ local OTHERS_LABEL_COLOR = { 0.91, 0.91, 0.91 }
 local UNCHOSEN_LABEL_ALPHA = 0.45   -- a raid group I don't buff
 
 local root, ring
--- My group's column first, then the compact columns and the big ones, each in slot order.
--- Each has its players' and pets' headers, the label above its first bar, its width, the
--- gap beside it on the raid groups' side and the room its label takes above the players.
+-- My group's column first, then my compact column, the compact columns, the big ones and the
+-- small layout's, each in slot order.
+-- Each has its players' and pets' headers and bars, the label above its first bar, its
+-- width, the gap beside it on the raid groups' side and the room its label takes above the
+-- players.
 local columns = {}
-local compactColumns, bigColumns = {}, {}   -- the other groups' columns in each layout
+local compactColumns, bigColumns, smallColumns = {}, {}, {}   -- the other groups' columns in each layout
+local mySmallColumn  -- my group's compact column, in the "small" layout
 local appliedGroup   -- the group my column was last set to show
-local raidLayout     -- the layout last applied, "mine" or "big"
+local raidLayout     -- the layout last applied, "mine", "big" or "small"
 local raidSide       -- the side the other columns were last placed on, "right" or "left"
 local buttonRoom = 0 -- the room the buff button and consumable row take above the display
 local rowOverhang = 0 -- how far a full consumable row reaches right of my column
@@ -56,23 +61,27 @@ local function ColumnBottom(column)
   return (IsFilled(column.pets) and column.pets or column.players):GetBottom()
 end
 
--- The display's edges in its own units: the root's top, the outer edges of the columns
--- with anyone in them and the bottom of the tallest column, pets included. Empty columns and
--- pet rows take no room. A header fits its height to its shown bars. Returns nothing while
--- a rect is unresolved, as a header's is mid-layout.
+-- The display's edges in its own units: the root's top and left, the outer edges of the
+-- columns with anyone in them and the bottom of the tallest column, pets included, or the
+-- root's own while none has anyone. Empty columns and pet rows take no room, nor does the
+-- root past my compact column in the "small" layout. A header fits its height to its shown
+-- bars. Returns nothing while a rect is unresolved, as a header's is mid-layout.
 local function DisplayBounds()
-  local left, right, top, bottom = root:GetLeft(), root:GetRight(), root:GetTop(), root:GetBottom()
-  if not (left and right and top and bottom) then return end
+  local left, top = root:GetLeft(), root:GetTop()
+  if not (left and top) then return end
+  local right, bottom
   for _, column in ipairs(columns) do
     if IsFilled(column.players) then
       local columnLeft, columnRight = column.players:GetLeft(), column.players:GetRight()
       local columnTop, columnBottom = column.players:GetTop(), ColumnBottom(column)
       if not (columnLeft and columnRight and columnTop and columnBottom) then return end
       left = math.min(left, columnLeft)
-      right = math.max(right, columnRight)
-      bottom = math.min(bottom, columnBottom)
+      right = math.max(right or columnRight, columnRight)
+      bottom = math.min(bottom or columnBottom, columnBottom)
     end
   end
+  if not right then right, bottom = root:GetRight(), root:GetBottom() end
+  if not (right and bottom) then return end
   return left, right, top, bottom
 end
 
@@ -205,13 +214,15 @@ end
 -- Builds a header's five bars before combat, so no bar or aura container is ever created
 -- in combat. A starting index of 1 - GROUP_SIZE makes the header lay out GROUP_SIZE
 -- buttons whatever the group's size; the pet header lays out its buttons the same way.
--- A bar sits over its column's drag area, so entering it shows the ring too.
-local function CreateBars(header, isPet, isCompact)
+-- A bar sits over its column's drag area, so entering it shows the ring too. Adds them to
+-- bars, so they are found without asking the header.
+local function CreateBars(header, isPet, isCompact, bars)
   header:SetAttribute("startingIndex", 1 - ns.GROUP_SIZE)
   for i = 1, ns.GROUP_SIZE do
     local bar = header:GetAttribute("child" .. i)
     ns.SetUpBar(bar, isPet, isCompact)
     bar:HookScript("OnEnter", ShowRingWhilePointed)
+    bars[#bars + 1] = bar
   end
   header:SetAttribute("startingIndex", 1)
 end
@@ -245,11 +256,12 @@ local function NewColumn(name, group, kind)
   pets:SetPoint("TOPLEFT", players, "BOTTOMLEFT", 0, -ns.ROW_GAP)
   players:Show()
   pets:Show()
-  CreateBars(players, false, isCompact)
-  CreateBars(pets, true, isCompact)
+  local bars = {}
+  CreateBars(players, false, isCompact, bars)
+  CreateBars(pets, true, isCompact, bars)
   local labelHeight = isCompact and ns.COMPACT_LABEL_HEIGHT or ns.LABEL_HEIGHT
   local column = {
-    players = players, pets = pets,
+    players = players, pets = pets, bars = bars,
     width = isCompact and ns.COMPACT_WIDTH or ns.BAR_WIDTH,
     gap = isCompact and ns.COMPACT_COLUMN_GAP or ns.PANEL_GAP,
     labelHeight = labelHeight,
@@ -265,6 +277,16 @@ local function AddOtherColumn(others, name, group, kind)
   others[#others + 1] = column
   columns[#columns + 1] = column
   ns.AddGroupTiles(root, column.players, column.labelHeight)
+end
+
+-- My group compact, first in the small layout's grid at the root's top left, its label
+-- gold as my big column's. ApplyRaidLayout decides whom it shows.
+local function AddMySmallColumn(group)
+  local column = NewColumn("MyGroupSmall", group, "compact")
+  column.label:SetTextColor(unpack(MY_LABEL_COLOR))
+  column.players:SetPoint("TOPLEFT", root, "TOPLEFT", 0, -column.labelSpace)
+  columns[#columns + 1] = column
+  mySmallColumn = column
 end
 
 -- Places a second row under the lowest bar of the row above it, pets included, so the
@@ -309,7 +331,7 @@ local PLACE_ROW = [[
 -- Run by a bar above as it shows or hides, with the row's handler as control
 local MOVE_ROW = [[control:RunAttribute("placeRow")]]
 
-local secondRows = {}   -- the compact and the big layout's
+local secondRows = {}   -- the compact, the big and the small layout's
 
 -- A row of columns under the row above, its columns in the same places. A secure handler
 -- places it, again whenever a bar above shows or hides as players and pets come and go,
@@ -348,11 +370,13 @@ local function PlaceSecondRows()
 end
 
 -- The compact layout's second row under its first; the big layout's under my column and
--- the first three others
+-- the first three others, and the small layout's under my compact column and its first three
 local function AddSecondRows()
   local perRow = ns.COMPACT_COLUMNS
   AddSecondRow({ unpack(compactColumns, 1, perRow) }, { unpack(compactColumns, perRow + 1) }, ns.COMPACT_ROW_GAP)
   AddSecondRow({ columns[1], unpack(bigColumns, 1, perRow - 1) }, { unpack(bigColumns, perRow) }, ns.PANEL_GAP)
+  AddSecondRow({ mySmallColumn, unpack(smallColumns, 1, perRow - 1) }, { unpack(smallColumns, perRow) },
+    ns.COMPACT_ROW_GAP)
 end
 
 -- A compact column in the first row hangs from the root, on the raid groups' side of my
@@ -374,30 +398,57 @@ local function PlaceBigColumn(index)
   end
 end
 
+-- And a small one, the second row's first from my compact column
+local function PlaceSmallColumn(index)
+  local column = smallColumns[index]
+  local row, x = ns.SmallSlot(index, raidSide)
+  if row == 0 then
+    column.players:SetPoint("TOPLEFT", root, "TOPLEFT", x, -column.labelSpace)
+  end
+end
+
 -- Out of combat only
 local function PlaceOtherColumns()
   raidSide = HealWallDB.raidSide
   for index = 1, #compactColumns do
     PlaceCompactColumn(index)
     PlaceBigColumn(index)
+    PlaceSmallColumn(index)
   end
 end
 
-local function ShowInRaid(column, shown)
-  column.players:SetAttribute("showRaid", shown)
-  column.pets:SetAttribute("showRaid", shown)
+local IN_RAID = { "showRaid" }
+-- In a raid a header that doesn't show the raid shows my party, or me alone, if it may
+-- (GetGroupHeaderType in SecureGroupHeaders.lua), so only one of my columns may show any.
+-- The one that does shows them all, so I stay shown if the raid ends in combat.
+local EVERYWHERE = { "showRaid", "showParty", "showPlayer", "showSolo" }
+
+-- Shows whom the keys name in a column, or nobody. A column showing nobody hides its
+-- headers once they have emptied their bars, as the game lays out only visible headers
+-- again on each roster, name or pet event (SecureGroupHeader_OnEvent).
+local function ShowColumn(column, keys, shown)
+  local headers = { column.players, column.pets }
+  for _, header in ipairs(headers) do
+    if shown then header:Show() end
+    for _, key in ipairs(keys) do header:SetAttribute(key, shown) end
+    if not shown then header:Hide() end
+  end
 end
 
 -- Shows the other groups in the columns of the layout that applies, and nobody in the
--- other layout's, as in an empty group's. Out of combat only.
+-- other layouts', as in an empty group's. In the small layout my compact column shows my
+-- group instead of my big one. Out of combat only.
 local function ApplyRaidLayout(inRaid)
   local layout = ns.RaidLayout(inRaid, GetNumGroupMembers(), HealWallDB.smallRaidLayout, HealWallDB.bigRaidLayout)
   if layout == raidLayout then return end
   raidLayout = layout
   for index = 1, #compactColumns do
-    ShowInRaid(compactColumns[index], layout == "mine")
-    ShowInRaid(bigColumns[index], layout == "big")
+    ShowColumn(compactColumns[index], IN_RAID, layout == "mine")
+    ShowColumn(bigColumns[index], IN_RAID, layout == "big")
+    ShowColumn(smallColumns[index], IN_RAID, layout == "small")
   end
+  ShowColumn(columns[1], EVERYWHERE, layout ~= "small")
+  ShowColumn(mySmallColumn, EVERYWHERE, layout == "small")
 end
 
 -- My group in a raid, from the roster; group 1, the whole party, otherwise. Nil when the
@@ -417,15 +468,22 @@ end
 
 -- Keeps my column and the room above it for the buff button and consumables on screen,
 -- including a full consumable row's overhang on the right and, in a raid on the left side,
--- the raid groups' first row too. In the big layout that row is kept on screen on the right
--- side as well. Out of combat only.
+-- the raid groups' first row too. In the big and small layouts that row is kept on screen on
+-- the right side as well: its last column's right edge past the root's, which is as wide as
+-- my big column. Out of combat only.
 local function ClampToScreen(inRaid)
   local lastPlace = ns.COMPACT_COLUMNS - 1
-  local isBig = inRaid and raidLayout == "big"
-  local firstRowLeft = isBig and select(2, ns.BigSlot(lastPlace, "left")) or ns.CompactColumnX(lastPlace, "left")
-  local left = inRaid and raidSide == "left" and firstRowLeft or 0
-  local right = rowOverhang
-  if isBig and raidSide == "right" then right = math.max(right, select(2, ns.BigSlot(lastPlace, "right"))) end
+  local layout = inRaid and raidLayout
+  local left, right = 0, rowOverhang
+  if layout == "big" then
+    local _, x = ns.BigSlot(lastPlace, raidSide)
+    if raidSide == "left" then left = x else right = math.max(right, x) end
+  elseif layout == "small" then
+    local _, x = ns.SmallSlot(lastPlace, raidSide)
+    if raidSide == "left" then left = x else right = math.max(right, x + ns.COMPACT_WIDTH - ns.BAR_WIDTH) end
+  elseif inRaid and raidSide == "left" then
+    left = ns.CompactColumnX(lastPlace, "left")
+  end
   root:SetClampRectInsets(left, right, buttonRoom, 0)
 end
 
@@ -453,7 +511,8 @@ function ns.FadeUnchosenGroups()
   for index = 2, #columns do
     local column = columns[index]
     local group = tonumber(column.players:GetAttribute("groupFilter"))
-    column.label:SetAlpha(ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, group) and 1 or UNCHOSEN_LABEL_ALPHA)
+    column.label:SetAlpha(ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, group, appliedGroup) and 1
+      or UNCHOSEN_LABEL_ALPHA)   -- my compact column's is never faded
   end
 end
 
@@ -471,8 +530,10 @@ local function ApplyMyGroup()
   if myGroup == appliedGroup then return end
   appliedGroup = myGroup
   ShowGroup(columns[1], myGroup)
+  ShowGroup(mySmallColumn, myGroup)
+  mySmallColumn.label:SetText(ns.MyCompactGroupLabel(myGroup))
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
-    for _, others in ipairs({ compactColumns, bigColumns }) do
+    for _, others in ipairs({ compactColumns, bigColumns, smallColumns }) do
       ShowGroup(others[index], group)
       others[index].label:SetText("G" .. group)
     end
@@ -482,11 +543,7 @@ end
 
 local function ForEachBar(update)
   for _, column in ipairs(columns) do
-    for _, header in ipairs({ column.players, column.pets }) do
-      for i = 1, ns.GROUP_SIZE do
-        update(header:GetAttribute("child" .. i))
-      end
-    end
+    for _, bar in ipairs(column.bars) do update(bar) end
   end
 end
 
@@ -515,11 +572,15 @@ function ns.CreateDisplay()
 
   local myGroup = MyGroup() or 1
   columns[1] = NewColumn("MyGroup", myGroup, "mine")
+  AddMySmallColumn(myGroup)
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
     AddOtherColumn(compactColumns, "Compact" .. index, group, "compact")
   end
   for index, group in ipairs(ns.CompactGroups(myGroup)) do
     AddOtherColumn(bigColumns, "Big" .. index, group, "big")
+  end
+  for index, group in ipairs(ns.CompactGroups(myGroup)) do
+    AddOtherColumn(smallColumns, "Small" .. index, group, "compact")
   end
   PlaceOtherColumns()
   AddSecondRows()

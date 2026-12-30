@@ -89,6 +89,8 @@ describe("logging in", function()
   local COLUMNS = { "MyGroup", "Compact1", "Compact2", "Compact3", "Compact4", "Compact5", "Compact6", "Compact7" }
   -- The other groups' columns in the big raid layout
   local BIG_COLUMNS = { "Big1", "Big2", "Big3", "Big4", "Big5", "Big6", "Big7" }
+  -- My group's and the other groups' columns in the small raid layout
+  local SMALL_COLUMNS = { "MyGroupSmall", "Small1", "Small2", "Small3", "Small4", "Small5", "Small6", "Small7" }
 
   local function SortedKeys(map)
     local keys = {}
@@ -1223,24 +1225,43 @@ describe("logging in", function()
       LogIn()
       local page = addon.OpenSettingsPage("Frame")
       assert.is_true(Shows("Raids of 10 or fewer") and Shows("Bigger raids"))
-      local myGroupBig = {}   -- the small raids' switch's, then the bigger raids'
+      local myGroupBig, allSmall = {}, {}   -- the small raids' switch's, then the bigger raids'
       for _, button in ipairs(addon.FramesOn(page, "Button")) do
-        if rawget(button, "text") == "My group big" then myGroupBig[#myGroupBig + 1] = button end
+        local text = rawget(button, "text")
+        if text == "My group big" then myGroupBig[#myGroupBig + 1] = button end
+        if text == "All small" then allSmall[#allSmall + 1] = button end
       end
       local buttons = ButtonsOn(page)
       local both, all = buttons["Both big"], buttons["All big"]
       local function Chosen()
-        return { myGroupBig[1].fill:IsShown(), both.fill:IsShown(), myGroupBig[2].fill:IsShown(), all.fill:IsShown() }
+        return {
+          myGroupBig[1].fill:IsShown(), both.fill:IsShown(), allSmall[1].fill:IsShown(),
+          myGroupBig[2].fill:IsShown(), all.fill:IsShown(), allSmall[2].fill:IsShown(),
+        }
       end
-      assert.same({ true, false, true, false }, Chosen())
+      assert.same({ true, false, false, true, false, false }, Chosen())
 
       Click(both)
       assert.same({ "both", "mine" }, { _G.HealWallDB.smallRaidLayout, _G.HealWallDB.bigRaidLayout })
       Click(all)
       assert.same({ "both", "all" }, { _G.HealWallDB.smallRaidLayout, _G.HealWallDB.bigRaidLayout })
-      assert.same({ false, true, false, true }, Chosen())
+      assert.same({ false, true, false, false, true, false }, Chosen())
       Click(myGroupBig[1])
       assert.same({ "mine", "all" }, { _G.HealWallDB.smallRaidLayout, _G.HealWallDB.bigRaidLayout })
+      Click(allSmall[1])
+      Click(allSmall[2])
+      assert.same({ "small", "small" }, { _G.HealWallDB.smallRaidLayout, _G.HealWallDB.bigRaidLayout })
+      assert.same({ false, false, true, false, false, true }, Chosen())
+
+      -- The saved choices show again when the page opens anew
+      LogIn()
+      _G.HealWallDB.smallRaidLayout, _G.HealWallDB.bigRaidLayout = "small", "small"
+      page = addon.OpenSettingsPage("Frame")
+      allSmall = {}
+      for _, button in ipairs(addon.FramesOn(page, "Button")) do
+        if rawget(button, "text") == "All small" then allSmall[#allSmall + 1] = button end
+      end
+      assert.same({ true, true }, { allSmall[1].fill:IsShown(), allSmall[2].fill:IsShown() })
     end)
 
     it("chooses where the click tooltip goes, beside the frame until changed, dim while it's off", function()
@@ -1836,6 +1857,7 @@ describe("logging in", function()
     _G.HealWallFrame.right, _G.HealWallFrame.bottom = 170, 556
     local names = { unpack(COLUMNS) }
     for _, name in ipairs(BIG_COLUMNS) do names[#names + 1] = name end
+    for _, name in ipairs(SMALL_COLUMNS) do names[#names + 1] = name end
     for _, name in ipairs(names) do
       local players, pets = _G["HealWall" .. name], _G["HealWall" .. name .. "Pets"]
       local column = columns[name]
@@ -1843,7 +1865,7 @@ describe("logging in", function()
       pets:GetAttribute("child1"):SetShown(column ~= nil and column.pets ~= nil)
       if column then
         players.right, players.top, players.bottom = column.right, column.top, column.players
-        players.left = name == "MyGroup" and 40 or column.right - (name:find("^Compact") and 66 or 130)
+        players.left = name == "MyGroup" and 40 or column.right - (name:find("^Big") and 130 or 66)
         pets.bottom = column.pets
       end
     end
@@ -1943,7 +1965,7 @@ describe("logging in", function()
     assert.is_nil(rawget(ring, "mouseEnabled"))
     for _, edge in ipairs(ring.Edges) do assert.is_true(edge.mouseEnabled) end
 
-    local short, empty = ring.Columns[2], ring.Columns[3]
+    local short, empty = ring.Columns[3], ring.Columns[4]   -- after my big and compact columns'
     assert.is_true(short.mouseEnabled)
     assert.same({ "TOPLEFT", _G.HealWallCompact1, "TOPLEFT", 0, 12 }, short.anchor)
     assert.same({ 66, 34 }, { short.width, short.height })   -- its label and one bar, the rightmost
@@ -1977,10 +1999,10 @@ describe("logging in", function()
     -- Each column's drag area takes the gap on its left, but the leftmost's stops inside the ring
     assert.same({ "TOPLEFT", _G.HealWallMyGroup, "TOPLEFT", -8, 14 }, ring.Columns[1].anchor)
     assert.equal(138, ring.Columns[1].width)
-    assert.same({ "TOPLEFT", _G.HealWallCompact1, "TOPLEFT", -3, 12 }, ring.Columns[2].anchor)
-    assert.equal(69, ring.Columns[2].width)
-    assert.same({ "TOPLEFT", _G.HealWallCompact4, "TOPLEFT", 0, 12 }, ring.Columns[5].anchor)
-    assert.equal(66, ring.Columns[5].width)
+    assert.same({ "TOPLEFT", _G.HealWallCompact1, "TOPLEFT", -3, 12 }, ring.Columns[3].anchor)
+    assert.equal(69, ring.Columns[3].width)
+    assert.same({ "TOPLEFT", _G.HealWallCompact4, "TOPLEFT", 0, 12 }, ring.Columns[6].anchor)
+    assert.equal(66, ring.Columns[6].width)
 
     _G.HealWall.SetRaidSide("right")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
@@ -2017,15 +2039,37 @@ describe("logging in", function()
     local function AllShowRaid(names, shows)
       for _, name in ipairs(names) do
         for _, header in ipairs({ _G["HealWall" .. name], _G["HealWall" .. name .. "Pets"] }) do
-          if header:GetAttribute("showRaid") ~= shows then return false end
+          -- A header showing nobody hides too, so the game doesn't lay it out on each event
+          if header:GetAttribute("showRaid") ~= shows or header:IsShown() ~= shows then return false end
         end
       end
       return true
     end
-    local compact = { unpack(COLUMNS, 2) }
-    if AllShowRaid(compact, true) and AllShowRaid(BIG_COLUMNS, false) then return "compact" end
-    if AllShowRaid(compact, false) and AllShowRaid(BIG_COLUMNS, true) then return "big" end
+    local others = { compact = { unpack(COLUMNS, 2) }, big = BIG_COLUMNS, small = { unpack(SMALL_COLUMNS, 2) } }
+    for layout, names in pairs(others) do
+      local onlyThese = AllShowRaid(names, true)
+      for otherLayout, otherNames in pairs(others) do
+        if otherLayout ~= layout then onlyThese = onlyThese and AllShowRaid(otherNames, false) end
+      end
+      if onlyThese then return layout end
+    end
     return "mixed"
+  end
+
+  -- Whether each of my columns shows my raid group, my party and me alone, true, or none of
+  -- them, false. In a raid a header that doesn't show the raid would still show my party.
+  local function MyColumnsShown()
+    local function Shows(name)
+      local shows = _G["HealWall" .. name]:GetAttribute("showRaid")
+      for _, header in ipairs({ _G["HealWall" .. name], _G["HealWall" .. name .. "Pets"] }) do
+        for _, key in ipairs({ "showRaid", "showParty", "showPlayer", "showSolo" }) do
+          if header:GetAttribute(key) ~= shows then return "mixed" end
+        end
+        if header:IsShown() ~= shows then return "mixed" end
+      end
+      return shows
+    end
+    return { big = Shows("MyGroup"), small = Shows("MyGroupSmall") }
   end
 
   it("keeps the other groups compact by default, alone, in a party and in raids of every size", function()
@@ -2088,8 +2132,8 @@ describe("logging in", function()
     })
     local ring = _G.HealWallDragRing
     assert.same({ 552, 460 }, RingSize())
-    assert.same({ "TOPLEFT", _G.HealWallBig3, "TOPLEFT", 0, 14 }, ring.Columns[11].anchor)
-    assert.equal(130, ring.Columns[11].width)   -- the rightmost, its area inside the ring
+    assert.same({ "TOPLEFT", _G.HealWallBig3, "TOPLEFT", 0, 14 }, ring.Columns[12].anchor)
+    assert.equal(130, ring.Columns[12].width)   -- the rightmost, its area inside the ring
     assert.equal(138, ring.Columns[1].width)
 
     _G.HealWall.SetRaidSide("left")
@@ -2098,6 +2142,95 @@ describe("logging in", function()
     assert.equal(_G.HealWallMyGroup, _G.HealWallBig4.anchor[2])
     -- The screen keeps room for the big first row, and for the buff button above
     assert.same({ -414, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+  end)
+
+  it("lays a raid out all small, four to a row with mine first, on either side", function()
+    LogIn(nil, 3)
+    addon.members = 25
+    _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
+    assert.equal("small", OtherColumnsShown())
+    assert.same({ big = false, small = true }, MyColumnsShown())
+    local filters = {}
+    for _, name in ipairs(SMALL_COLUMNS) do
+      filters[#filters + 1] = _G["HealWall" .. name]:GetAttribute("groupFilter")
+    end
+    assert.same({ "3", "1", "2", "4", "5", "6", "7", "8" }, filters)
+    -- My compact column at the root's top left under its label, then every 66 plus 3, the
+    -- second row under my column and the first two others
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, -12 }, _G.HealWallMyGroupSmall.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 69, -12 }, _G.HealWallSmall1.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 207, -12 }, _G.HealWallSmall3.anchor)
+    assert.equal(_G.HealWallMyGroupSmall, _G.HealWallSmall4.anchor[2])
+    assert.equal(_G.HealWallSmall3, _G.HealWallSmall7.anchor[2])
+    -- The screen keeps room for the first row on the right: its last column's right edge,
+    -- 207 plus 66, is 143 past the root's 130
+    assert.same({ 0, 143, 83, 0 }, _G.HealWallFrame.clampInsets)
+
+    -- The ring fits the compact columns, not the root's width
+    LayOut({
+      MyGroupSmall = { right = 106, top = 588, players = 480 },
+      Small3 = { right = 313, top = 588, players = 480 },
+    })
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, _G.HealWallDragRing.anchor)
+    assert.same({ 281, 128 }, RingSize())
+
+    _G.HealWall.SetRaidSide("left")
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -69, -12 }, _G.HealWallSmall1.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -207, -12 }, _G.HealWallSmall3.anchor)
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, -12 }, _G.HealWallMyGroupSmall.anchor)
+    assert.equal(_G.HealWallMyGroupSmall, _G.HealWallSmall4.anchor[2])
+    assert.same({ -207, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    LayOut({
+      MyGroupSmall = { right = 106, top = 588, players = 480 },
+      Small3 = { right = -101, top = 588, players = 480 },
+    })
+    -- From Small3's left, 207 left of the root, to my column's right, 66 right of it
+    assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -211, 4 }, _G.HealWallDragRing.anchor)
+    assert.same({ 281, 128 }, RingSize())
+  end)
+
+  it("labels my compact group in gold with its number, never faded, the others as ever", function()
+    LogIn(nil, 6)
+    addon.members = 25
+    _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
+    local label, above = Label("G6 (you)")
+    assert.equal(_G.HealWallMyGroupSmall:GetAttribute("child1"), above)
+    assert.same({ 1, 0.82, 0 }, label.textColor)
+    local other
+    for _, frame in ipairs(addon.frames) do
+      if rawget(frame, "text") == "G1" and frame.anchor[2] == _G.HealWallSmall1:GetAttribute("child1") then
+        other = frame
+      end
+    end
+    assert.same({ 0.91, 0.91, 0.91 }, other.textColor)
+
+    _G.HealWall.SetRaidGroups({ [1] = true })   -- my group isn't among those chosen
+    assert.equal(1, label.alpha)
+    assert.equal(1, other.alpha)
+    assert.equal(0.45, Label("G2").alpha)
+  end)
+
+  it("builds my compact group's bars and pets as the other groups' compact ones", function()
+    LogIn(nil, 3)
+    local mine, pets, other = _G.HealWallMyGroupSmall, _G.HealWallMyGroupSmallPets, _G.HealWallSmall1
+    assert.equal("self:SetWidth(66) self:SetHeight(20)", mine:GetAttribute("initialConfigFunction"))
+    assert.equal("self:SetWidth(66) self:SetHeight(10)", pets:GetAttribute("initialConfigFunction"))
+    local bar = mine:GetAttribute("child1")
+    assert.same({ "compactCurableEdge", "prayerOfMendingMark", "renewMark" }, SortedKeys(bar.Auras.slots))
+    assert.same(SortedKeys(other:GetAttribute("child1").Auras.slots), SortedKeys(bar.Auras.slots))
+    assert.same({ "prayerOfMendingMark" }, SortedKeys(pets:GetAttribute("child1").Auras.slots))
+    assert.same({ "TOPLEFT", mine, "BOTTOMLEFT", 0, -2 }, pets.anchor)   -- my pets under me
+  end)
+
+  it("keeps my party big outside a raid whatever the choices, and my compact column empty", function()
+    LogIn()
+    _G.HealWall.SetRaidLayout("smallRaidLayout", "small")
+    _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
+    assert.same({ big = true, small = false }, MyColumnsShown())
+    addon.inParty, addon.members = true, 5
+    fire("GROUP_ROSTER_UPDATE")
+    assert.equal("compact", OtherColumnsShown())
+    assert.same({ big = true, small = false }, MyColumnsShown())
   end)
 
   -- Shows a column's first players and pets and hides the rest, as its headers do
@@ -2194,6 +2327,32 @@ describe("logging in", function()
       assert.same({ 266, 266, 266, 266 }, SecondRowTops(BIG_SECOND_ROW))
     end)
 
+    it("starts under the tallest of my compact group and the small first row, pets included", function()
+      local SMALL_SECOND_ROW = { "Small4", "Small5", "Small6", "Small7" }
+      LogIn(nil, 3)
+      addon.members = 25
+      _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
+      for _, name in ipairs({ "MyGroupSmall", "Small1", "Small2", "Small3" }) do Fill(name, 5) end
+      -- As the compact layout's: 12 of label room, five 20-pixel bars 2 apart, the 2 before
+      -- the pets, the 8 between rows and the second row's own 12
+      assert.same({ 142, 142, 142, 142 }, SecondRowTops(SMALL_SECOND_ROW))
+
+      addon.inCombat = true
+      Fill("MyGroupSmall", 5, 1)   -- a 10-pixel pet bar under my group
+      assert.same({ 152, 152, 152, 152 }, SecondRowTops(SMALL_SECOND_ROW))
+      Fill("Small2", 5, 2)
+      assert.same({ 164, 164, 164, 164 }, SecondRowTops(SMALL_SECOND_ROW))
+      Fill("Small2", 5)
+      Fill("MyGroupSmall", 5)
+      assert.same({ 142, 142, 142, 142 }, SecondRowTops(SMALL_SECOND_ROW))
+
+      addon.inCombat = false
+      _G.HealWall.SetRaidSide("left")
+      Fill("Small3", 5, 1)
+      assert.equal(_G.HealWallSmall3, _G.HealWallSmall7.anchor[2])
+      assert.same({ 152, 152, 152, 152 }, SecondRowTops(SMALL_SECOND_ROW))
+    end)
+
     it("starts under my unlabelled group outside a raid", function()
       LogIn()
       for _, name in ipairs({ "MyGroup", "Big1", "Big2", "Big3" }) do Fill(name, 0) end
@@ -2225,6 +2384,37 @@ describe("logging in", function()
     addon.raidGroup, addon.inParty, addon.members = nil, true, 4   -- the raid becomes a party
     fire("GROUP_ROSTER_UPDATE")
     assert.equal("compact", OtherColumnsShown())
+  end)
+
+  it("switches to and from all small, mid-combat only once combat ends", function()
+    LogIn(nil, 3)
+    addon.members = 25
+    _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
+    assert.equal("small", OtherColumnsShown())
+    _G.HealWall.SetRaidLayout("bigRaidLayout", "all")
+    assert.equal("big", OtherColumnsShown())
+    assert.same({ big = true, small = false }, MyColumnsShown())
+
+    addon.inCombat = true
+    assert.has_no.errors(function() _G.HealWall.SetRaidLayout("bigRaidLayout", "small") end)
+    assert.equal("big", OtherColumnsShown())
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.equal("small", OtherColumnsShown())
+    assert.same({ big = false, small = true }, MyColumnsShown())
+
+    addon.inCombat = true
+    _G.HealWall.SetRaidLayout("bigRaidLayout", "mine")
+    assert.same({ big = false, small = true }, MyColumnsShown())
+    addon.inCombat = false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.equal("compact", OtherColumnsShown())
+    assert.same({ big = true, small = false }, MyColumnsShown())
+
+    _G.HealWall.SetRaidLayout("smallRaidLayout", "small")   -- the raid shrinks to 10
+    addon.members = 10
+    fire("GROUP_ROSTER_UPDATE")
+    assert.equal("small", OtherColumnsShown())
   end)
 
   it("changes the layout from the settings only once combat ends", function()

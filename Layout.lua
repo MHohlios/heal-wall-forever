@@ -2,7 +2,7 @@
 local _, ns = ...
 
 -- Big bars, as my group's, and the compact bars the raid's other groups take in the "mine"
--- layout. A pet's bar is as wide as its owner's and half as tall.
+-- layout, and every group in the "small" one. A pet's bar is as wide as its owner's and half as tall.
 ns.BAR_WIDTH = 130
 ns.BAR_HEIGHT = 40
 ns.COMPACT_WIDTH = 66
@@ -127,27 +127,46 @@ function ns.CompactColumnX(place, side)
   return ns.BAR_WIDTH + fromMyColumn
 end
 
--- Where a big column of the raid's other groups starts, from my column's left edge: four to
--- a row, my column first, right of it or, mirrored, left of it on the "left" side. Its row
--- and its x.
-function ns.BigSlot(index, side)
+-- Where a column of a grid with my column first starts, from my column's left edge: four to
+-- a row, each step apart, right of my column or, mirrored, left of it on the "left" side.
+-- Its row and its x.
+local function SlotAfterMine(index, side, step)
   local row, place = ns.CompactSlot(index + 1)   -- my column takes the first slot
-  local x = place * (ns.BAR_WIDTH + ns.PANEL_GAP)
+  local x = place * step
   return row, side == "left" and -x or x
 end
 
--- The raid's other groups go "big", at my group's size, or "mine", compact beside my big
--- group: a raid of up to SMALL_RAID_SIZE players takes the small raids' choice, "mine" or
--- "both", and a bigger one the bigger raids', "mine" or "all". Outside a raid, "mine".
+-- Where a big column of the raid's other groups starts, as my column's size
+function ns.BigSlot(index, side)
+  return SlotAfterMine(index, side, ns.BAR_WIDTH + ns.PANEL_GAP)
+end
+
+-- Where a compact column of the raid's other groups starts in the "small" layout, my compact
+-- column first
+function ns.SmallSlot(index, side)
+  return SlotAfterMine(index, side, ns.COMPACT_WIDTH + ns.COMPACT_COLUMN_GAP)
+end
+
+-- The layout each saved choice picks
+local LAYOUT_OF_CHOICE = { mine = "mine", both = "big", all = "big", small = "small" }
+
+-- The raid's other groups go "big", at my group's size, "mine", compact beside my big group,
+-- or "small", every group compact with mine first: a raid of up to SMALL_RAID_SIZE players
+-- takes the small raids' choice, "mine", "both" or "small", and a bigger one the bigger
+-- raids', "mine", "all" or "small". Outside a raid, "mine".
 function ns.RaidLayout(inRaid, memberCount, smallChoice, bigChoice)
   if not inRaid then return "mine" end
-  if memberCount <= ns.SMALL_RAID_SIZE then return smallChoice == "both" and "big" or "mine" end
-  return bigChoice == "all" and "big" or "mine"
+  return LAYOUT_OF_CHOICE[memberCount <= ns.SMALL_RAID_SIZE and smallChoice or bigChoice]
 end
 
 -- The label above my group: its number in a raid, none in a party or alone
 function ns.MyGroupLabel(group, inRaid)
   return inRaid and string.format("Group %d (you)", group) or ""
+end
+
+-- The label above my compact group in the "small" layout
+function ns.MyCompactGroupLabel(group)
+  return string.format("G%d (you)", group)
 end
 
 -- What a bar shows: its size, how many curable debuff icons and how big, and its aura

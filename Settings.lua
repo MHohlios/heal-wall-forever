@@ -53,11 +53,12 @@ local function CreateFramePage(page)
   layout:SetHeight(CardHeight(4))
   local raidSide = UI.Segmented(layout, { { "left", "Left" }, { "right", "Right" } }, 60, ns.SetRaidSide)
   AddRow(layout, 1, "Other raid groups go", raidSide)
-  local smallRaids = UI.Segmented(layout, { { "mine", "My group big" }, { "both", "Both big" } }, RAID_LAYOUT_WIDTH,
-    function(choice) ns.SetRaidLayout("smallRaidLayout", choice) end)
+  local allSmall = { "small", "All small" }
+  local smallRaids = UI.Segmented(layout, { { "mine", "My group big" }, { "both", "Both big" }, allSmall },
+    RAID_LAYOUT_WIDTH, function(choice) ns.SetRaidLayout("smallRaidLayout", choice) end)
   AddRow(layout, 2, "Raids of 10 or fewer", smallRaids)
-  local bigRaids = UI.Segmented(layout, { { "mine", "My group big" }, { "all", "All big" } }, RAID_LAYOUT_WIDTH,
-    function(choice) ns.SetRaidLayout("bigRaidLayout", choice) end)
+  local bigRaids = UI.Segmented(layout, { { "mine", "My group big" }, { "all", "All big" }, allSmall },
+    RAID_LAYOUT_WIDTH, function(choice) ns.SetRaidLayout("bigRaidLayout", choice) end)
   AddRow(layout, 3, "Bigger raids", bigRaids)
 
   local scale = UI.Slider(layout, 170)
