@@ -134,7 +134,7 @@ local function ShowBuffChecks(card, checks, buffs, isChecked)
   card:SetHeight(-UI.CARD_CONTENT_TOP + math.ceil(#buffs / 2) * BUFF_ROW_HEIGHT + 6)
 end
 
-local PRAYER_WHEN_TEXT = { never = "Never", three = "3+ need it", four = "4+", everyone = "Everyone" }
+local PRAYER_WHEN_TEXT = { never = "Never", two = "2+ need it", three = "3+", always = "Always" }
 
 local function HasPrayers(buffs)
   for _, buff in ipairs(buffs) do
@@ -158,7 +158,7 @@ local function CreateGroupBuffsCard(page, above, buffs)
   candles:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, RowY(2))
 
   return card, function()
-    prayerWhen.ShowChosen(HealWallCharDB.prayerWhen)
+    prayerWhen.ShowChosen(ns.PrayerWhen())
     local used = ns.PrayerCandles()
     local first, second = used[1], used[2]
     if second then

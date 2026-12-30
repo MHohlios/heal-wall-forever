@@ -440,6 +440,10 @@ local function ItemStubs()
   }
 end
 
+-- The candle each Prayer uses, by spell ID, as the game checks it: Holy for Prayer of
+-- Fortitude rank 1, Sacred for the rest
+local PRAYER_CANDLES = { [21562] = 17028, [21564] = 17029, [27681] = 17029, [27683] = 17029 }
+
 -- One spellbook skill line holding M.spells, each { name, subName, spellID }
 local function SpellbookStub()
   local function Item(slot)
@@ -676,7 +680,10 @@ function M.Load()
   }
   M.manaCosts = {}   -- spell ID to mana cost; a spell without one costs nothing
   M.tooLittleMana = {}   -- the spell IDs I lack the mana for
+  M.needsNoCandles = false   -- the "no reagents" legacy point
   _G.C_Spell.IsSpellUsable = function(spellID)
+    local candle = PRAYER_CANDLES[spellID]
+    if candle and not M.needsNoCandles and (M.bags[candle] or 0) == 0 then return false, false end
     local tooLittle = M.tooLittleMana[spellID] or false
     return not tooLittle, tooLittle
   end
