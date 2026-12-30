@@ -1187,13 +1187,13 @@ describe("missing buffs", function()
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
-      -- The "In combat too" card, the page's fourth, and the note under the page
+      -- The "In combat too" card, the page's third, and the note under the page
       local page = _G.HealWallSettings.pages.Buffs
       local cards = {}
       for _, frame in ipairs(addon.FramesOn(page, "Frame")) do
         if frame.chip then cards[#cards + 1] = frame end
       end
-      local heading = cards[4]
+      local heading = cards[3]
       local note
       for _, frame in ipairs(addon.frames) do
         if (rawget(frame, "text") or ""):find("^Untick") then note = frame end
