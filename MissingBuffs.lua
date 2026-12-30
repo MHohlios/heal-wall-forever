@@ -406,11 +406,14 @@ local function ManaCost(spellID)
 end
 
 -- " · saves 3,380 mana": what the single buff would cost each who needs it, less the
--- Prayer's cost. Empty while the game gives no costs.
+-- Prayer's cost. Empty while the game gives no costs, or when the Prayer saves nothing, as
+-- for 1 who needs it.
 local function ManaSaved(buff, choice)
   local single, group = ManaCost(castID[buff]), ManaCost(choice.rank.spellID)
   if not (single and group) then return "" end
-  return string.format(" · saves %s mana", BreakUpLargeNumbers(choice.count * single - group))
+  local saved = choice.count * single - group
+  if saved <= 0 then return "" end
+  return string.format(" · saves %s mana", BreakUpLargeNumbers(saved))
 end
 
 local function ShowPrayerTooltip(buff, cast)

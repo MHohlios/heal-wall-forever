@@ -625,6 +625,16 @@ describe("missing buffs", function()
       assert.equal("3 need it", Hover()[2])
     end)
 
+    it("leaves the mana saved out when Always casts the Prayer for 1, which saves none", function()
+      _G.HealWall.SetPrayerWhen("always")
+      Buff("party2", FORTITUDE)
+      Buff("party3", FORTITUDE)
+      for index = 3, 4 do AurasChanged(Bar(index)) end
+      NextFrame()
+      assert.same({ "Prayer of Fortitude, 1 need it", PRAYER, "player" }, { Shown() })
+      assert.equal("1 need it", Hover()[2])
+    end)
+
     it("casts single Fortitude for 2", function()
       Buff("party3", FORTITUDE)
       AurasChanged(Bar(4))
