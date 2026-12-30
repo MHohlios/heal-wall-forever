@@ -204,8 +204,22 @@ describe("a Prayer or the single buff", function()
   it("casts the Prayer at or above the threshold, and the single buff below it", function()
     assert.equal("single", Cast(FORTITUDE, Group(F, F, {})))
     assert.equal("Prayer 21564 for 3", Cast(FORTITUDE, Group(F, F, F, {})))
-    assert.equal("single", Cast(FORTITUDE, Group(F, F, F, {}), "four"))
-    assert.equal("Prayer 21564 for 4", Cast(FORTITUDE, Group(F, F, F, F), "four"))
+  end)
+
+  it("needs none, 1, 2 or 3 missing it for Never, Always, 2+ and 3+", function()
+    local function CastsAt(when)
+      local casts = {}
+      for misses = 0, 3 do
+        local group = Group({}, {}, {})
+        for index = 1, misses do group[index].missing[FORTITUDE] = true end
+        casts[#casts + 1] = Cast(FORTITUDE, group, when)
+      end
+      return casts
+    end
+    assert.same({ "single", "single", "single", "single" }, CastsAt("never"))
+    assert.same({ "single", "Prayer 21564 for 1", "Prayer 21564 for 2", "Prayer 21564 for 3" }, CastsAt("always"))
+    assert.same({ "single", "single", "Prayer 21564 for 2", "Prayer 21564 for 3" }, CastsAt("two"))
+    assert.same({ "single", "single", "single", "Prayer 21564 for 3" }, CastsAt("three"))
   end)
 
   it("never counts the dead, offline or unseen, who are out of its reach", function()
@@ -218,15 +232,6 @@ describe("a Prayer or the single buff", function()
     assert.equal("single", Cast(FORTITUDE, Group(F, F, F, F, F), "never"))
   end)
 
-  it("for Everyone, needs everyone who can have the buff to need it", function()
-    assert.equal("single", Cast(FORTITUDE, Group(F, F, F, {}), "everyone"))
-    assert.equal("Prayer 21564 for 3", Cast(FORTITUDE, Group(F, F, F), "everyone"))
-    assert.equal("single", Cast(FORTITUDE, Group(F, F), "everyone"))   -- still three at least
-    local group = Group(F, F, F, {})
-    group[4].isCounted = false   -- the dead can't have it
-    assert.equal("Prayer 21564 for 3", Cast(FORTITUDE, group, "everyone"))
-  end)
-
   it("counts only those with mana for Divine Spirit", function()
     local S = { SPIRIT }
     local group = Group(S, S, {}, {})
@@ -234,8 +239,6 @@ describe("a Prayer or the single buff", function()
     assert.equal("single", Cast(SPIRIT, group))
     group[3].usesMana, group[3].missing[SPIRIT] = true, true
     assert.equal("Prayer 27681 for 3", Cast(SPIRIT, group))
-    group[4].usesMana = false   -- a warrior never counts against Everyone
-    assert.equal("Prayer 27681 for 3", Cast(SPIRIT, group, "everyone"))
   end)
 
   it("needs the Prayer known, and never casts 450086, which no priest can", function()

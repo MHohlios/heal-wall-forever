@@ -119,22 +119,23 @@ local function CreateBuffCheck(card, buff, who, setChecked)
   return check
 end
 
--- Shows the checkboxes for these buffs in two columns, ticked as isChecked says, and fits
--- the card to them
-local function ShowBuffChecks(card, checks, buffs, isChecked)
+-- Shows the checkboxes for these buffs in two columns, below rows above as tall as
+-- rowsHeight, ticked as isChecked says, and fits the card to them
+local function ShowBuffChecks(card, checks, buffs, isChecked, rowsHeight)
+  local top = UI.CARD_CONTENT_TOP - rowsHeight
   for _, check in pairs(checks) do check:Hide() end
   for index, buff in ipairs(buffs) do
     local check = checks[buff]
     local column, row = (index - 1) % 2, math.floor((index - 1) / 2)
     check:SetPoint("TOPLEFT", card, "TOPLEFT", UI.CARD_PADDING + column * (BUFF_COLUMN_WIDTH + BUFF_COLUMN_GAP),
-      UI.CARD_CONTENT_TOP - row * BUFF_ROW_HEIGHT)
+      top - row * BUFF_ROW_HEIGHT)
     check:SetChecked(isChecked(buff))
     check:Show()
   end
-  card:SetHeight(-UI.CARD_CONTENT_TOP + math.ceil(#buffs / 2) * BUFF_ROW_HEIGHT + 6)
+  card:SetHeight(-top + math.ceil(#buffs / 2) * BUFF_ROW_HEIGHT + 6)
 end
 
-local PRAYER_WHEN_TEXT = { never = "Never", three = "3+ need it", four = "4+", everyone = "Everyone" }
+local PRAYER_WHEN_TEXT = { never = "Never", two = "2+ need it", three = "3+", always = "Always" }
 
 local function HasPrayers(buffs)
   for _, buff in ipairs(buffs) do
@@ -143,13 +144,11 @@ local function HasPrayers(buffs)
   return false
 end
 
--- When to cast a Prayer instead of single buffs, with the candles it takes. Returns the card
--- and a function that shows its saved choice, or nothing for a class without Prayers.
-local function CreateGroupBuffsCard(page, above, buffs)
+-- When to cast a Prayer instead of single buffs, with the candles it takes, as card's top
+-- two rows. Returns their height and a function that shows the saved choice, or nothing
+-- for a class without Prayers.
+local function AddPrayerRows(card, buffs)
   if not HasPrayers(buffs) then return end
-  local card = UI.Card(page, "Group buffs", true)
-  UI.Stack(card, above)
-  card:SetHeight(CardHeight(2))
   local options = {}
   for index, when in ipairs(ns.PRAYER_WHEN) do options[index] = { when, PRAYER_WHEN_TEXT[when] } end
   local prayerWhen = UI.Segmented(card, options, 74, ns.SetPrayerWhen)
@@ -157,8 +156,8 @@ local function CreateGroupBuffsCard(page, above, buffs)
   local candles = UI.Text(card, 11, C.faint)
   candles:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, RowY(2))
 
-  return card, function()
-    prayerWhen.ShowChosen(HealWallCharDB.prayerWhen)
+  return 2 * ROW_HEIGHT, function()
+    prayerWhen.ShowChosen(ns.PrayerWhen())
     local used = ns.PrayerCandles()
     local first, second = used[1], used[2]
     if second then
@@ -170,9 +169,9 @@ local function CreateGroupBuffsCard(page, above, buffs)
   end
 end
 
--- The Buffs page: the button's size, shared by every character, when to cast Prayers, then
--- a checkbox for each buff the character knows, and again for each battle buff, kept up in
--- combat too
+-- The Buffs page: the button's size, shared by every character, then out of combat when to
+-- cast Prayers and a checkbox for each buff the character knows, and again for each battle
+-- buff, kept up in combat too
 local function CreateBuffsPage(page, buffs)
   local button = UI.Card(page, "Button", false)
   UI.Stack(button)
@@ -180,9 +179,10 @@ local function CreateBuffsPage(page, buffs)
   local size = UI.Segmented(button, { { "large", "Large" }, { "small", "Small" } }, 60, ns.SetBuffButtonSize)
   AddRow(button, 1, "Buff button size", size, "Small is an icon only")
 
-  local groupBuffs, showGroupBuffs = CreateGroupBuffsCard(page, button, buffs)
   local outOfCombat = UI.Card(page, "Out of combat", true)
-  UI.Stack(outOfCombat, groupBuffs or button)
+  UI.Stack(outOfCombat, button)
+  local prayerRowsHeight, showPrayerRows = AddPrayerRows(outOfCombat, buffs)
+  prayerRowsHeight = prayerRowsHeight or 0
   local inCombat = UI.Card(page, "In combat too", true)   -- hidden while the character knows no battle buff
   UI.Stack(inCombat, outOfCombat)
 
@@ -199,13 +199,13 @@ local function CreateBuffsPage(page, buffs)
 
   return function()
     size.ShowChosen(HealWallDB.buffButtonSize)
-    if showGroupBuffs then showGroupBuffs() end
+    if showPrayerRows then showPrayerRows() end
     local known = ns.KnownBuffs()
-    ShowBuffChecks(outOfCombat, checks, known, ns.IsBuffWatched)
+    ShowBuffChecks(outOfCombat, checks, known, ns.IsBuffWatched, prayerRowsHeight)
     local battleBuffs = ns.BattleBuffs(known)
     local hasBattleBuffs = #battleBuffs > 0
     inCombat:SetShown(hasBattleBuffs)
-    if hasBattleBuffs then ShowBuffChecks(inCombat, battleChecks, battleBuffs, ns.IsBattleBuffChosen) end
+    if hasBattleBuffs then ShowBuffChecks(inCombat, battleChecks, battleBuffs, ns.IsBattleBuffChosen, 0) end
     UI.PlaceNote(note, hasBattleBuffs and inCombat or outOfCombat)
     note:SetText(noteText .. (hasBattleBuffs and battleNoteText or ""))
   end

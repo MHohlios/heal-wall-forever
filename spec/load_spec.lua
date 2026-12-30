@@ -1200,23 +1200,29 @@ describe("logging in", function()
       for _, frame in ipairs(addon.frames) do
         if rawget(frame, "chip") then cards = cards + 1 end
       end
-      assert.equal(9, cards)
-      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "GROUP BUFFS",
+      assert.equal(8, cards)
+      for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON",
         "OUT OF COMBAT", "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
         assert.is_true(Shows(text), text)
       end
       assert.is_false(Shows("MY RAID GROUPS"))
+      assert.is_false(Shows("GROUP BUFFS"))
     end)
 
-    it("stacks the Buffs page's Out of combat card right under Group buffs", function()
+    it("puts Use a Prayer when atop the Buffs page's Out of combat card, right under Button", function()
       OpenPanel()
-      -- Button, Group buffs, Out of combat and In combat too
+      -- Button, Out of combat and In combat too
       local cards = {}
       for _, frame in ipairs(addon.FramesOn(addon.OpenSettingsPage("Buffs"), "Frame")) do
         if rawget(frame, "chip") then cards[#cards + 1] = frame end
       end
-      assert.equal(4, #cards)
-      assert.same({ cards[2], "BOTTOMLEFT", 0, -10 }, cards[3].points.TOPLEFT)
+      assert.equal(3, #cards)
+      assert.same({ cards[1], "BOTTOMLEFT", 0, -10 }, cards[2].points.TOPLEFT)
+      local switch
+      for _, frame in ipairs(addon.FramesOn(cards[2], "Frame")) do
+        if frame.ShowChosen then switch = frame end
+      end
+      assert.is_truthy(switch)
     end)
 
     it("chooses the raid groups' side with a switch, right of my group until changed", function()

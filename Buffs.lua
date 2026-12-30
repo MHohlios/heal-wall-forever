@@ -136,10 +136,9 @@ function ns.HighestKnownPrayer(buff, isKnown)
   return nil
 end
 
--- "Use a Prayer when", saved per character: how many must need it, and for "everyone"
--- everyone who can have the buff too
-ns.PRAYER_WHEN = { "never", "three", "four", "everyone" }
-ns.PRAYER_MINIMUM = { three = 3, four = 4, everyone = 3 }
+-- "Use a Prayer when", saved per character: how many must need it. Never has none.
+ns.PRAYER_WHEN = { "never", "two", "three", "always" }
+ns.PRAYER_MINIMUM = { two = 2, three = 3, always = 1 }
 
 -- Whether to cast buff's Prayer instead of the single buff: nil for the single buff, or the
 -- Prayer's rank, how many need it and whether the bags hold its candle. In Forever a Prayer
@@ -151,14 +150,11 @@ function ns.PrayerChoice(buff, members, when, isKnown, countOf, choice)
   local rank = ns.HighestKnownPrayer(buff, isKnown)
   local minimum = ns.PRAYER_MINIMUM[when]
   if not (rank and minimum) then return nil end
-  local need, canHave = 0, 0
+  local need = 0
   for _, member in ipairs(members) do
-    if member.isCounted and CanHave(buff, member) then
-      canHave = canHave + 1
-      if member.missing[buff] then need = need + 1 end
-    end
+    if member.isCounted and member.missing[buff] and CanHave(buff, member) then need = need + 1 end
   end
-  if need < minimum or when == "everyone" and need < canHave then return nil end
+  if need < minimum then return nil end
   choice = choice or {}
   choice.rank, choice.count, choice.hasCandle = rank, need, countOf(rank.candle.itemID) > 0
   return choice

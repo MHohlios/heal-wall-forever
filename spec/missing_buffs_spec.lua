@@ -625,6 +625,16 @@ describe("missing buffs", function()
       assert.equal("3 need it", Hover()[2])
     end)
 
+    it("leaves the mana saved out when Always casts the Prayer for 1, which saves none", function()
+      _G.HealWall.SetPrayerWhen("always")
+      Buff("party2", FORTITUDE)
+      Buff("party3", FORTITUDE)
+      for index = 3, 4 do AurasChanged(Bar(index)) end
+      NextFrame()
+      assert.same({ "Prayer of Fortitude, 1 need it", PRAYER, "player" }, { Shown() })
+      assert.equal("1 need it", Hover()[2])
+    end)
+
     it("casts single Fortitude for 2", function()
       Buff("party3", FORTITUDE)
       AurasChanged(Bar(4))
@@ -719,11 +729,22 @@ describe("missing buffs", function()
       assert.same({ "Fortitude, on Tanky", FORTITUDE, "raid1" }, { Shown() })
     end)
 
-    it("casts single buffs once set to Never, saved for this character", function()
+    local function PrayerSegments()
       local page = addon.OpenSettingsPage("Buffs")
       local segments = {}
       for _, frame in ipairs(addon.FramesOn(page, "Button")) do segments[frame.text] = frame end
-      assert.is_true(segments["3+ need it"].fill:IsShown())
+      return segments
+    end
+
+    local function ChosenSegment(segments)
+      for text, segment in pairs(segments) do
+        if segment.fill and segment.fill:IsShown() then return text end
+      end
+    end
+
+    it("casts single buffs once set to Never, saved for this character", function()
+      local segments = PrayerSegments()
+      assert.equal("3+", ChosenSegment(segments))
       local texts = {}
       for _, frame in ipairs(addon.frames) do texts[rawget(frame, "text") or ""] = true end
       assert.is_true(texts["Prayers use a Sacred Candle. You have 14."])
@@ -732,6 +753,41 @@ describe("missing buffs", function()
       NextFrame()
       assert.equal("never", _G.HealWallCharDB.prayerWhen)
       assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+    end)
+
+    it("saves and shows each choice of when to use a Prayer", function()
+      local saved = { Never = "never", ["2+ need it"] = "two", ["3+"] = "three", Always = "always" }
+      for text, when in pairs(saved) do
+        local segments = PrayerSegments()
+        segments[text].scripts.OnClick(segments[text])
+        assert.equal(when, _G.HealWallCharDB.prayerWhen)
+        assert.equal(text, ChosenSegment(PrayerSegments()))
+      end
+    end)
+
+    it("reads an old 4+ or Everyone, or an unknown choice, as 3+", function()
+      for _, when in ipairs({ "four", "everyone", "sometimes" }) do
+        _G.HealWallCharDB.prayerWhen = when
+        assert.equal("3+", ChosenSegment(PrayerSegments()))
+        AurasChanged(Bar(2))
+        NextFrame()
+        assert.same({ "Prayer of Fortitude, 3 need it", PRAYER, "player" }, { Shown() })
+      end
+    end)
+
+    it("casts the Prayer with no candle when the game says it needs none", function()
+      addon.needsNoCandles = true
+      addon.bags[SACRED] = 0
+      BagsChanged()
+      assert.same({ "Prayer of Fortitude, 3 need it", PRAYER, "player" }, { Shown() })
+      assert.is_true(HasBadge())
+      assert.same({ "Prayer of Fortitude on everyone near you", "3 need it · saves 1,685 mana" }, Hover())
+
+      addon.tooLittleMana[PRAYER] = true
+      Wait(0.5)
+      assert.same({ "Fortitude, on Yolo", FORTITUDE, "party1" }, { Shown() })
+      assert.same({ "Power Word: Fortitude on Yolo", "Not enough mana for the Prayer: one at a time",
+        "Click: cast it now" }, Hover())
     end)
 
     it("arms nothing in combat, choosing again once it ends", function()
@@ -856,12 +912,12 @@ describe("missing buffs", function()
       assert.is_true(Button().Tiles[1].Badge:IsShown())
       assert.same({ "player", "player" }, { Targets() })
 
-      _G.HealWall.SetPrayerWhen("four")
+      _G.HealWall.SetPrayerWhen("two")
       NextFrame()
       assert.equal(PRAYER, Button():GetAttribute("spell"))
-      _G.HealWall.SetPrayerWhen("everyone")   -- four of the five who can have it
+      _G.HealWall.SetPrayerWhen("always")
       NextFrame()
-      assert.same({ "Fortitude, on raid1", FORTITUDE, "raid1" }, { Shown() })
+      assert.equal(PRAYER, Button():GetAttribute("spell"))
       _G.HealWall.SetPrayerWhen("never")
       NextFrame()
       assert.same({ "Fortitude, on raid1", FORTITUDE, "raid1" }, { Shown() })
@@ -1141,13 +1197,13 @@ describe("missing buffs", function()
       NextFrame()
       assert.same({ "icon1243" }, Icons(Bar(1)))
       assert.is_nil(OpenPage()["Inner Fire"])
-      -- The "In combat too" card, the page's fourth, and the note under the page
+      -- The "In combat too" card, the page's third, and the note under the page
       local page = _G.HealWallSettings.pages.Buffs
       local cards = {}
       for _, frame in ipairs(addon.FramesOn(page, "Frame")) do
         if frame.chip then cards[#cards + 1] = frame end
       end
-      local heading = cards[4]
+      local heading = cards[3]
       local note
       for _, frame in ipairs(addon.frames) do
         if (rawget(frame, "text") or ""):find("^Untick") then note = frame end

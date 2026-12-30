@@ -219,7 +219,14 @@ function ns.SetBuffWatched(buff, isWatched)
   AllBuffsChanged()
 end
 
--- Saved per character: "never", "three", "four" or "everyone" (ns.PRAYER_WHEN)
+-- Saved per character: "never", "two", "three" or "always" (ns.PRAYER_WHEN). An old "four"
+-- or "everyone", or any other value, reads as the default "three".
+function ns.PrayerWhen()
+  local when = HealWallCharDB.prayerWhen
+  if when == "never" or ns.PRAYER_MINIMUM[when] then return when end
+  return "three"
+end
+
 function ns.SetPrayerWhen(when)
   HealWallCharDB.prayerWhen = when
   InputsChanged()
@@ -399,17 +406,22 @@ local function ManaCost(spellID)
 end
 
 -- " · saves 3,380 mana": what the single buff would cost each who needs it, less the
--- Prayer's cost. Empty while the game gives no costs.
+-- Prayer's cost. Empty while the game gives no costs, or when the Prayer saves nothing, as
+-- for 1 who needs it.
 local function ManaSaved(buff, choice)
   local single, group = ManaCost(castID[buff]), ManaCost(choice.rank.spellID)
   if not (single and group) then return "" end
-  return string.format(" · saves %s mana", BreakUpLargeNumbers(choice.count * single - group))
+  local saved = choice.count * single - group
+  if saved <= 0 then return "" end
+  return string.format(" · saves %s mana", BreakUpLargeNumbers(saved))
 end
 
-local function ShowPrayerTooltip(buff, choice)
+local function ShowPrayerTooltip(buff, cast)
+  local choice = cast.choice
   local candle = choice.rank.candle
   GameTooltip:AddLine(string.format("%s on everyone near you", buff.prayerName))
   GameTooltip:AddLine(string.format("%d need it%s", choice.count, ManaSaved(buff, choice)), unpack(NOTE_TEXT))
+  if cast.needsNoCandle then return end
   GameTooltip:AddLine(string.format("Uses 1 %s (%d left)", candle.name, CandleCount(candle.itemID)),
     unpack(GOLD))
 end
@@ -420,7 +432,7 @@ local function ShowTileTooltip(tile)
   local target = cast.bar.isMe and "you" or UnitName(cast.bar.unit)
   GameTooltip:SetOwner(tile, "ANCHOR_BOTTOM")
   if cast.isPrayer then
-    ShowPrayerTooltip(tile.buff, cast.choice)
+    ShowPrayerTooltip(tile.buff, cast)
   else
     GameTooltip:AddLine(string.format(cast.isInRange and "%s on %s" or "%s: %s is too far", tile.buff.name, target))
     if cast.whySingle then GameTooltip:AddLine(cast.whySingle, unpack(DIM_TEXT)) end
@@ -757,19 +769,23 @@ local oneBuff = {}   -- the list of one buff TileTarget asks ns.NextBuff about
 -- of player, limited to this one buff (bar, its unit, and whether they are in range), or its
 -- Prayer on me where enough need it (ns.PrayerChoice). choice is that choice; isPrayer says
 -- it is cast, and whySingle why not: no candle, too little mana, or the Prayer just failed.
+-- With no candle in the bags, the game says whether the Prayer needs none (needsNoCandle):
+-- usable, or unusable only for mana. IsSpellUsable's results are never secret.
 local function TileTarget(buff, members, cast)
   oneBuff[1] = buff
   local _, bar, isInRange = ns.NextBuff(oneBuff, members, IsInRange, HasFailed)
   cast.bar, cast.unit, cast.isInRange, cast.spellID = bar, bar.unit, isInRange, castID[buff]
   cast.isPrayer, cast.whySingle = nil, nil
-  local choice = ns.PrayerChoice(buff, members, HealWallCharDB.prayerWhen, C_SpellBook.IsSpellKnown,
+  local choice = ns.PrayerChoice(buff, members, ns.PrayerWhen(), C_SpellBook.IsSpellKnown,
     CandleCount, cast.prayer)
   cast.choice = choice
   if not choice then return cast end
   local prayerID = choice.rank.spellID
-  if not choice.hasCandle then
+  local isUsable, isShortOfMana = C_Spell.IsSpellUsable(prayerID)
+  cast.needsNoCandle = not choice.hasCandle and (isUsable or isShortOfMana)
+  if not (choice.hasCandle or cast.needsNoCandle) then
     cast.whySingle = NoCandleNote(choice.rank.candle)
-  elseif select(2, C_Spell.IsSpellUsable(prayerID)) then
+  elseif isShortOfMana then
     cast.whySingle = "Not enough mana for the Prayer: one at a time"
   elseif (prayerFailedUntil[prayerID] or 0) > GetTime() then
     cast.whySingle = "The Prayer just failed: one at a time"

@@ -76,10 +76,13 @@ Spirit). The button then reads "Prayer of Fortitude" with "4 need it", or in a r
 raid need it" ("×4" when Small), the
 tile shows a gold G over its icon's corner, and its tooltip says how much mana the Prayer saves
 and how many candles you have left. A Prayer costs a candle: a Holy Candle for Prayer of
-Fortitude rank 1, a Sacred Candle for the rest. Without one, HealWall casts the single buff and
+Fortitude rank 1, a Sacred Candle for the rest. Without one, HealWall asks the game whether the
+Prayer can be cast anyway, as it can with the "no reagents" legacy point; if so it casts the Prayer
+and the tooltip leaves the candles out. Otherwise HealWall casts the single buff and
 the tooltip says "No Sacred Candles: one at a time". It does the same, saying why, while you lack
-the mana for the Prayer and for a few seconds after a Prayer fails. "Use a Prayer when" on the Buffs page chooses Never, 3+ need it (the
-default), 4+, or Everyone (everyone who can have it needs it, at least 3), for this character.
+the mana for the Prayer and for a few seconds after a Prayer fails. "Use a Prayer when" on the
+Buffs page chooses Never, 2+ need it, 3+ (the default) or Always (whenever anyone needs it), for
+this character.
 To cast from a key or the mouse wheel, set "Cast next missing buff" in Options > Keybindings.
 The Buffs page in HealWall's settings turns off the buffs you don't want to keep up.
 The game hides buffs from addons in combat, boss encounters and battlegrounds, so none of this
