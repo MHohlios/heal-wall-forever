@@ -1200,11 +1200,23 @@ describe("logging in", function()
       for _, frame in ipairs(addon.frames) do
         if rawget(frame, "chip") then cards = cards + 1 end
       end
-      assert.equal(10, cards)
+      assert.equal(9, cards)
       for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON", "GROUP BUFFS",
-        "MY RAID GROUPS", "OUT OF COMBAT", "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
+        "OUT OF COMBAT", "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
         assert.is_true(Shows(text), text)
       end
+      assert.is_false(Shows("MY RAID GROUPS"))
+    end)
+
+    it("stacks the Buffs page's Out of combat card right under Group buffs", function()
+      OpenPanel()
+      -- Button, Group buffs, Out of combat and In combat too
+      local cards = {}
+      for _, frame in ipairs(addon.FramesOn(addon.OpenSettingsPage("Buffs"), "Frame")) do
+        if rawget(frame, "chip") then cards[#cards + 1] = frame end
+      end
+      assert.equal(4, #cards)
+      assert.same({ cards[2], "BOTTOMLEFT", 0, -10 }, cards[3].points.TOPLEFT)
     end)
 
     it("chooses the raid groups' side with a switch, right of my group until changed", function()
@@ -2189,7 +2201,7 @@ describe("logging in", function()
     assert.same({ 281, 128 }, RingSize())
   end)
 
-  it("labels my compact group in gold with its number, never faded, the others as ever", function()
+  it("labels my compact group in gold with its number, the others as ever, none faded", function()
     LogIn(nil, 6)
     addon.members = 25
     _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
@@ -2204,10 +2216,10 @@ describe("logging in", function()
     end
     assert.same({ 0.91, 0.91, 0.91 }, other.textColor)
 
-    _G.HealWall.SetRaidGroups({ [1] = true })   -- my group isn't among those chosen
-    assert.equal(1, label.alpha)
-    assert.equal(1, other.alpha)
-    assert.equal(0.45, Label("G2").alpha)
+    for _, frame in ipairs(addon.frames) do
+      local text = rawget(frame, "text")
+      if type(text) == "string" and text:match("^G%d") then assert.is_nil(rawget(frame, "alpha"), text) end
+    end
   end)
 
   it("builds my compact group's bars and pets as the other groups' compact ones", function()

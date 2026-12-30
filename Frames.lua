@@ -23,7 +23,6 @@ local MY_LABEL_SIZE = 9
 local COMPACT_LABEL_SIZE = 8
 local MY_LABEL_COLOR = { 1, 0.82, 0 }
 local OTHERS_LABEL_COLOR = { 0.91, 0.91, 0.91 }
-local UNCHOSEN_LABEL_ALPHA = 0.45   -- a raid group I don't buff
 
 local root, ring
 -- My group's column first, then my compact column, the compact columns, the big ones and the
@@ -264,19 +263,17 @@ local function NewColumn(name, group, kind)
     players = players, pets = pets, bars = bars,
     width = isCompact and ns.COMPACT_WIDTH or ns.BAR_WIDTH,
     gap = isCompact and ns.COMPACT_COLUMN_GAP or ns.PANEL_GAP,
-    labelHeight = labelHeight,
     labelSpace = labelHeight + ns.ROW_GAP,
   }
   AddLabel(column, kind)
   return column
 end
 
--- Another group's column, compact or big, with its buff tiles beside its label
+-- Another group's column, compact or big
 local function AddOtherColumn(others, name, group, kind)
   local column = NewColumn(name, group, kind)
   others[#others + 1] = column
   columns[#columns + 1] = column
-  ns.AddGroupTiles(root, column.players, column.labelHeight)
 end
 
 -- My group compact, first in the small layout's grid at the root's top left, its label
@@ -501,21 +498,6 @@ local function PlaceMyColumn(inRaid)
   FitRing()
 end
 
--- My raid group, nil outside a raid or while unknown
-function ns.MyRaidGroup()
-  return IsInRaid() and MyGroup() or nil
-end
-
--- Fades the labels of the raid groups I don't buff ("My raid groups")
-function ns.FadeUnchosenGroups()
-  for index = 2, #columns do
-    local column = columns[index]
-    local group = tonumber(column.players:GetAttribute("groupFilter"))
-    column.label:SetAlpha(ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, group, appliedGroup) and 1
-      or UNCHOSEN_LABEL_ALPHA)   -- my compact column's is never faded
-  end
-end
-
 -- Points my column at my group and the other columns at the rest, in the layout that
 -- applies. Out of combat only. Refilters only when my group changed, since every new
 -- filter makes the headers relay out.
@@ -526,7 +508,6 @@ local function ApplyMyGroup()
   local myGroup = MyGroup()
   if not myGroup then return end
   columns[1].label:SetText(ns.MyGroupLabel(myGroup, inRaid))
-  ns.RefreshSettings("Buffs")   -- the page marks my group as always buffed, in a raid only
   if myGroup == appliedGroup then return end
   appliedGroup = myGroup
   ShowGroup(columns[1], myGroup)
@@ -538,7 +519,6 @@ local function ApplyMyGroup()
       others[index].label:SetText("G" .. group)
     end
   end
-  ns.FadeUnchosenGroups()
 end
 
 local function ForEachBar(update)

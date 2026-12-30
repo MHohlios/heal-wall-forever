@@ -1,7 +1,7 @@
 -- HealWall: shows the buffs each player misses on their bar, and a button above the display
 -- that casts the next one, with a tile for each buff under it that counts who misses it and
 -- casts that buff alone. Where enough need a buff, both cast its Prayer on me instead. In a
--- raid each other group I buff ("My raid groups") has its own tiles beside its label.
+-- raid both count the whole raid, as a Prayer in Forever buffs everyone in it.
 --
 -- Auras are secret in combat, encounters and PvP matches, so they are read only while the
 -- game says they aren't, and everything here hides the rest of the time. The button is
@@ -19,19 +19,10 @@ local GLOW = 3             -- how wide a Small missing Inner Fire button's glow 
 local GAP = 2
 local NAME_SIZE = 10
 local DETAIL_SIZE = 9
--- A tile's size, its icon's and where it starts, the G on a tile whose next cast is a
--- Prayer, the count's text and the gap to the next tile. Under the button four fit its
--- width. Beside a raid group's label, past "G8", up to three fit the compact column, and a
--- group holds at most 5, so the count is one digit.
-local BUTTON_TILE = {
-  width = 31, height = 17, icon = 11, iconX = 3, badgeWidth = 6, badgeHeight = 7,
-  textSize = DETAIL_SIZE, gap = GAP, count = "×%d",
-}
-local GROUP_TILE = {
-  width = 16, height = 10, icon = 8, iconX = 1, badgeWidth = 5, badgeHeight = 6,
-  textSize = 7, gap = 1, count = "%d",
-}
-local GROUP_TILES_X = 14   -- where a group's tiles start, from its label's left
+-- A tile's size, its icon's and where it starts, and the G on a tile whose next cast is a
+-- Prayer. Four fit under the button.
+local TILE_WIDTH, TILE_HEIGHT, TILE_ICON, TILE_ICON_X = 31, 17, 11, 3
+local BADGE_WIDTH, BADGE_HEIGHT = 6, 7
 local BADGE_OFFSET = 1   -- how far the G sticks out past the icon's corner, inside the tile's border
 local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
 local ICON_GAP = 1
@@ -68,7 +59,7 @@ _G["BINDING_NAME_CLICK HealWallNextBuff:LeftButton"] = "Cast next missing buff"
 local holder, button
 local holderRoom     -- how far above the display the button's bottom sits
 local isSmall = false   -- the size last applied to the buttons
-local bars = {}      -- players' bars in display order: my group's, then the other groups'
+local bars = {}      -- players' bars: my group's, then the other groups' in group order
 local changed = {}   -- the bars to read again
 local known = {}     -- the buffs the character knows
 local castID = {}    -- each known buff's highest known rank
@@ -201,9 +192,8 @@ function ns.PrayerCandles()
   return candles
 end
 
--- The known buffs that are watched, and those of them others can have, kept until the
--- known buffs or the choice of them change
-local watched, othersWatched = {}, {}
+-- The known buffs that are watched, kept until the known buffs or the choice of them change
+local watched = {}
 local isWatchedStale = true
 
 local function ReadKnownBuffs()
@@ -235,16 +225,6 @@ function ns.SetPrayerWhen(when)
   InputsChanged()
 end
 
--- The buffs others can have: all but those only on me. A group's tiles show only these, so
--- they never outnumber its tiles, even with my bar in a compact column.
-local function FillOthersBuffs(others, buffs)
-  Clear(others)
-  for _, buff in ipairs(buffs) do
-    if not buff.onlyMe then others[#others + 1] = buff end
-  end
-  return others
-end
-
 local function WatchedBuffs()
   if not isWatchedStale then return watched end
   isWatchedStale = false
@@ -252,7 +232,6 @@ local function WatchedBuffs()
   for _, buff in ipairs(known) do
     if ns.IsBuffWatched(buff) then watched[#watched + 1] = buff end
   end
-  FillOthersBuffs(othersWatched, watched)
   return watched
 end
 
@@ -460,16 +439,16 @@ local function NewCast()
   return { prayer = {} }
 end
 
--- count tiles, left to right from anchor's point: each a secure button that casts its own
--- buff, armed by ShowTiles. Out of combat only.
-local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
+-- The tiles under the next-buff button, one for each of the class's buffs, left to right:
+-- each a secure button that casts its own buff, armed by ShowTiles. They sit on the button,
+-- so they hide with it, and with its holder in combat. Out of combat only.
+local function AddTiles()
   local tiles = {}
-  for index = 1, count do
-    local tile = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
-    tile.style = style
+  for index = 1, #ns.ClassBuffs() do
+    local tile = CreateFrame("Button", nil, button, "SecureActionButtonTemplate")
     tile.cast = NewCast()
-    tile:SetSize(style.width, style.height)
-    tile:SetPoint(point, anchor, relativePoint, (index - 1) * (style.width + style.gap), y)
+    tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
+    tile:SetPoint("TOPLEFT", button, "BOTTOMLEFT", (index - 1) * (TILE_WIDTH + GAP), -GAP)
     -- Casts on the release, whatever the game's "cast on key down" setting
     tile:RegisterForClicks("AnyUp")
     tile:SetAttribute("useOnKeyDown", false)
@@ -479,16 +458,16 @@ local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
     tile:HookScript("OnEnter", ns.ShowRingWhilePointed)   -- Frames.lua's, loaded by now
     tile:SetScript("OnLeave", function() GameTooltip:Hide() end)
     AddBox(tile, 1)
-    tile.Icon:SetSize(style.icon, style.icon)
-    tile.Icon:SetPoint("LEFT", style.iconX, 0)
-    tile.Count = AddText(tile, style.textSize)
+    tile.Icon:SetSize(TILE_ICON, TILE_ICON)
+    tile.Icon:SetPoint("LEFT", TILE_ICON_X, 0)
+    tile.Count = AddText(tile, DETAIL_SIZE)
     tile.Count:SetPoint("LEFT", tile.Icon, "RIGHT", 1, 0)
     -- Over the icon's bottom right corner, so it never pushes the count out of the tile
     tile.Badge = tile:CreateTexture(nil, "ARTWORK", nil, 1)
-    tile.Badge:SetSize(style.badgeWidth, style.badgeHeight)
+    tile.Badge:SetSize(BADGE_WIDTH, BADGE_HEIGHT)
     tile.Badge:SetPoint("BOTTOMRIGHT", tile.Icon, BADGE_OFFSET, -BADGE_OFFSET)
     tile.Badge:SetColorTexture(unpack(GOLD))
-    tile.BadgeText = AddText(tile, style.badgeHeight - 1)
+    tile.BadgeText = AddText(tile, BADGE_HEIGHT - 1)
     tile.BadgeText:SetPoint("CENTER", tile.Badge)
     tile.BadgeText:SetTextColor(unpack(BADGE_TEXT))
     tile.BadgeText:SetText("G")
@@ -497,64 +476,7 @@ local function NewTiles(parent, count, style, point, anchor, relativePoint, y)
     hover:SetColorTexture(1, 1, 1, HOVER_ALPHA)
     tiles[index] = tile
   end
-  return tiles
-end
-
--- The tiles under the next-buff button. They sit on it, so they hide with it, and with its
--- holder in combat.
-local function AddTiles()
-  button.Tiles = NewTiles(button, #ns.ClassBuffs(), BUTTON_TILE, "TOPLEFT", button, "BOTTOMLEFT", -GAP)
-end
-
--- In a raid, the other groups' tiles beside their labels, each row { header, tiles, bars }:
--- the group is the header's and its bars are the header's buttons, which it builds once
-local groupRows = {}
-local inOtherRow = {}   -- the bars in any of those rows
-
--- My group's bars: those in no other group's column, as the other groups' bars are big too
--- in the big raid layout. Found once the display is built.
-local myGroupBars = {}
-
-local function FindMyGroupBars()
-  for _, bar in ipairs(bars) do
-    if not inOtherRow[bar] then myGroupBars[#myGroupBars + 1] = bar end
-  end
-end
-
--- Called once for each other group's column, compact or big, out of combat, as the display
--- is built. A big column takes the compact column's tiles, which fit beside either label.
--- The game hides the tiles as combat starts, and shows them again after.
-function ns.AddGroupTiles(root, header, labelHeight)
-  if not ns.ClassBuffs() then return end
-  local row = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
-  -- The game won't anchor a secure frame to the label, a region. So it anchors to the
-  -- column's first bar, under which the label sits ns.ROW_GAP up, centring the row on it.
-  row:SetPoint("LEFT", header:GetAttribute("child1"), "TOPLEFT", GROUP_TILES_X, ns.ROW_GAP + labelHeight / 2)
-  row:SetSize(ns.COMPACT_WIDTH - GROUP_TILES_X, GROUP_TILE.height)
-  RegisterStateDriver(row, "visibility", "[combat] hide; show")
-  local tiles = NewTiles(row, #FillOthersBuffs({}, ns.ClassBuffs()), GROUP_TILE, "LEFT", row, "LEFT", 0)
-  for _, tile in ipairs(tiles) do tile:Hide() end
-  local rowBars = {}
-  for index = 1, ns.GROUP_SIZE do
-    rowBars[index] = header:GetAttribute("child" .. index)
-    inOtherRow[rowBars[index]] = true
-  end
-  groupRows[#groupRows + 1] = { header = header, tiles = tiles, bars = rowBars }
-end
-
--- Saved per character: nil for All, or the chosen groups as a set (ns.IsRaidGroupChosen)
-function ns.SetRaidGroups(chosen)
-  HealWallCharDB.raidGroups = chosen
-  ns.FadeUnchosenGroups()
-  InputsChanged()
-end
-
-local function RowGroup(row)
-  return tonumber(row.header:GetAttribute("groupFilter"))
-end
-
-local function IsRowChosen(row)
-  return ns.IsRaidGroupChosen(HealWallCharDB.raidGroups, RowGroup(row))
+  button.Tiles = tiles
 end
 
 -- In combat: the battle buff
@@ -701,7 +623,7 @@ end
 -- the display, to keep on screen, or nothing for a class without buffs.
 function ns.CreateBuffButton(root, rowRoom)
   if not ns.ClassBuffs() then return end
-  holderRoom = rowRoom + GAP + BUTTON_TILE.height + GAP
+  holderRoom = rowRoom + GAP + TILE_HEIGHT + GAP
   -- The game hides what this holds as combat starts, and shows it again after
   holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
   holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, holderRoom)
@@ -725,7 +647,6 @@ function ns.CreateBuffButton(root, rowRoom)
   AddFace(button)
   AddTiles()
   CreateBattleButton(root)
-  FindMyGroupBars()   -- every column and its tiles are built by now
 
   for _, event in ipairs({
     "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED",
@@ -755,7 +676,8 @@ local function ShowButton(buff, cast)
   Set(button.Name, "SetText", cast.isPrayer and buff.prayerName or buff.short)
   button.buffName = cast.isPrayer and buff.prayerName or buff.name
   if cast.isPrayer then
-    SetFormattedText(button.Detail, isSmall and "×%d" or "%d need it", cast.choice.count)
+    SetFormattedText(button.Detail, isSmall and "×%d" or IsInRaid() and "%d in the raid need it" or "%d need it",
+      cast.choice.count)
   elseif isSmall then
     SetFormattedText(button.Detail, isInRange and "%s" or "%s: too far", (UnitName(bar.unit)))
   elseif bar.isMe then
@@ -879,43 +801,12 @@ local function ShowTiles(tiles, buffs, castBuff, members)
       Set(tile.Icon, "SetTexture", SpellTexture(castID[buff]))
       Set(tile.Icon, "SetDesaturated", not isInRange)
       Set(tile.Icon, "SetAlpha", isInRange and 1 or DIM_ICON_ALPHA)
-      SetFormattedText(tile.Count, tile.style.count, missing)
+      SetFormattedText(tile.Count, "×%d", missing)
       SetColor(tile.Count, "SetTextColor", isNext and GOLD or isInRange and WHITE or DIM_TEXT)
       if GameTooltip:IsOwned(tile) then ShowTileTooltip(tile) end
     end
   end
   for index, tile in ipairs(tiles) do Set(tile, "SetShown", index <= count) end
-end
-
--- The bars the button buffs in a raid, in display order: my group's and the chosen groups'
-local raidBuffedBars = {}
-
-local function FillRaidBuffedBars()
-  Clear(raidBuffedBars)
-  for _, bar in ipairs(myGroupBars) do raidBuffedBars[#raidBuffedBars + 1] = bar end
-  for _, row in ipairs(groupRows) do
-    if IsRowChosen(row) then
-      for _, bar in ipairs(row.bars) do raidBuffedBars[#raidBuffedBars + 1] = bar end
-    end
-  end
-  return raidBuffedBars
-end
-
-local function HideGroupTiles(row)
-  for _, tile in ipairs(row.tiles) do Set(tile, "SetShown", false) end
-end
-
--- In a raid, each chosen group's tiles count that group alone, the gold one the buff it
--- needs next
-local function ShowGroupTiles(inRaid)
-  for _, row in ipairs(groupRows) do
-    if inRaid and IsRowChosen(row) then
-      local buff, _, isInRange = ns.NextBuff(othersWatched, row.bars, IsInRange, HasFailed)
-      ShowTiles(row.tiles, othersWatched, isInRange and buff, row.bars)
-    else
-      HideGroupTiles(row)
-    end
-  end
 end
 
 -- Reads a bar again twice a second while it misses something, since people move, and
@@ -964,32 +855,27 @@ end
 -- Hides everything while auras are secret. In combat the game has hidden the button already.
 local function HideAll()
   needsTiles = true   -- to show them again once auras aren't secret
-  if not InCombatLockdown() then
-    HideButton()
-    for _, row in ipairs(groupRows) do HideGroupTiles(row) end
-  end
+  if not InCombatLockdown() then HideButton() end
   if not isShowing then return end
   isShowing = false
   for _, bar in ipairs(bars) do Set(bar.missingIcons, "SetShown", false) end
 end
 
-local myBars, buffedBars = {}, {}   -- me first
+local members = {}   -- every bar, me first
 local buttonCast = NewCast()
 
--- The button and every tile. In a raid the tiles under the button are my group's, beside
--- the others' own.
+-- The button and its tiles, counting everyone shown: the party, or the whole raid. A single
+-- cast goes to me, then my group, then the other groups in group order.
 local function ShowButtonAndTiles(buffs)
-  local inRaid = IsInRaid()
-  local members = MeFirst(buffedBars, inRaid and FillRaidBuffedBars() or bars)
+  MeFirst(members, bars)
   local buff = ns.NextBuff(buffs, members, IsInRange, HasFailed)
   if buff then
     local cast = TileTarget(buff, members, buttonCast)
-    ShowTiles(button.Tiles, buffs, cast.isInRange and buff, inRaid and MeFirst(myBars, myGroupBars) or members)
+    ShowTiles(button.Tiles, buffs, cast.isInRange and buff, members)
     ShowButton(buff, cast)
   else
     HideButton()
   end
-  ShowGroupTiles(inRaid)
 end
 
 local function Refresh()
