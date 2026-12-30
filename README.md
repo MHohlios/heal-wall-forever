@@ -38,7 +38,9 @@ Mending on the left.
 
 Tanks, the raid leader's Main Tanks included, get a small dim "T" after their name and healers an "H", on big and compact bars; the click tooltip ends the class line with "· Tank", "· Healer" or "· DPS".
 
-Pets show under their group's players on half-height bars. A big pet bar is named with its
+Pets show under their group's players on half-height bars. In a raid, the second row of
+groups starts under the tallest group above it, pets included, so its labels line up as
+pets come and go, in combat too. A big pet bar is named with its
 owner, such as "Wolfie (Huntard)", and shows Prayer of Mending and one curable debuff.
 
 A compact bar, for the raid's other groups, shows health, mana, incoming heals, aggro and

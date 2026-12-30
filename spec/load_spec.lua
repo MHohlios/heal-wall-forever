@@ -181,8 +181,9 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 207, -12 }, _G.HealWallCompact2.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 276, -12 }, _G.HealWallCompact3.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 345, -12 }, _G.HealWallCompact4.anchor)
-    assert.same({ "TOPLEFT", _G.HealWallCompact1Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact5.anchor)
-    assert.same({ "TOPLEFT", _G.HealWallCompact3Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact7.anchor)
+    -- The second row under the first, in the same places
+    assert.equal(_G.HealWallCompact1, _G.HealWallCompact5.anchor[2])
+    assert.equal(_G.HealWallCompact3, _G.HealWallCompact7.anchor[2])
   end)
 
   it("follows me to another group, after combat when moved in combat, creating no frames", function()
@@ -1964,7 +1965,7 @@ describe("logging in", function()
     _G.HealWall.SetRaidSide("left")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -74, -12 }, _G.HealWallCompact1.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -281, -12 }, _G.HealWallCompact4.anchor)
-    assert.same({ "TOPLEFT", _G.HealWallCompact1Pets, "BOTTOMLEFT", 0, -20 }, _G.HealWallCompact5.anchor)
+    assert.equal(_G.HealWallCompact1, _G.HealWallCompact5.anchor[2])
     assert.same(myAnchor, _G.HealWallMyGroup.anchor)
     -- The screen keeps room for the raid groups' first row, and for the buff button above
     assert.same({ -281, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
@@ -2074,8 +2075,8 @@ describe("logging in", function()
     -- Every 130 plus 8, the second row under my column and the first two others
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -14 }, _G.HealWallBig1.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 414, -14 }, _G.HealWallBig3.anchor)
-    assert.same({ "TOPLEFT", _G.HealWallMyGroupPets, "BOTTOMLEFT", 0, -22 }, _G.HealWallBig4.anchor)
-    assert.same({ "TOPLEFT", _G.HealWallBig3Pets, "BOTTOMLEFT", 0, -22 }, _G.HealWallBig7.anchor)
+    assert.equal(_G.HealWallMyGroup, _G.HealWallBig4.anchor[2])
+    assert.equal(_G.HealWallBig3, _G.HealWallBig7.anchor[2])
     -- The screen keeps room for the big first row on the right: its last column's right edge
     -- is 414 past my column's
     assert.same({ 0, 414, 83, 0 }, _G.HealWallFrame.clampInsets)
@@ -2094,9 +2095,113 @@ describe("logging in", function()
     _G.HealWall.SetRaidSide("left")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -138, -14 }, _G.HealWallBig1.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -414, -14 }, _G.HealWallBig3.anchor)
-    assert.same({ "TOPLEFT", _G.HealWallMyGroupPets, "BOTTOMLEFT", 0, -22 }, _G.HealWallBig4.anchor)
+    assert.equal(_G.HealWallMyGroup, _G.HealWallBig4.anchor[2])
     -- The screen keeps room for the big first row, and for the buff button above
     assert.same({ -414, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+  end)
+
+  -- Shows a column's first players and pets and hides the rest, as its headers do
+  local function Fill(name, players, pets)
+    for index = 1, 5 do
+      _G["HealWall" .. name]:GetAttribute("child" .. index):SetShown(index <= players)
+      _G["HealWall" .. name .. "Pets"]:GetAttribute("child" .. index):SetShown(index <= (pets or 0))
+    end
+  end
+
+  -- How far each second-row column's top sits below the root's top: its offset from the
+  -- top of the column above it, which hangs from the root's top
+  local function SecondRowTops(names)
+    local tops = {}
+    for _, name in ipairs(names) do
+      local anchor = _G["HealWall" .. name].anchor
+      local aboveAnchor = anchor[2].anchor
+      assert.same({ "TOPLEFT", "TOPLEFT" }, { anchor[1], anchor[3] })
+      assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT" }, { unpack(aboveAnchor, 1, 3) })
+      tops[#tops + 1] = -aboveAnchor[5] - anchor[5]
+    end
+    return tops
+  end
+
+  describe("the second row of raid groups", function()
+    local SECOND_ROW = { "Compact5", "Compact6", "Compact7" }
+    local BIG_SECOND_ROW = { "Big4", "Big5", "Big6", "Big7" }
+
+    -- Groups 1, 2, 4 and 5 in the first row; each other group full and without pets
+    local function FillFirstRow()
+      for _, name in ipairs({ "Compact1", "Compact2", "Compact3", "Compact4" }) do Fill(name, 5) end
+    end
+
+    it("moves down together as a pet comes out in G2, and back up as it goes, in combat", function()
+      LogIn(nil, 3)
+      FillFirstRow()
+      -- Under the first row's 12-pixel label room, five 20-pixel bars 2 apart, the 2 pixels
+      -- before the pets, the 8 between rows and the second row's own 12
+      assert.same({ 142, 142, 142 }, SecondRowTops(SECOND_ROW))
+
+      addon.inCombat = true
+      Fill("Compact2", 5, 1)   -- a 10-pixel pet bar
+      assert.same({ 152, 152, 152 }, SecondRowTops(SECOND_ROW))
+      Fill("Compact2", 5, 2)
+      assert.same({ 164, 164, 164 }, SecondRowTops(SECOND_ROW))
+
+      Fill("Compact2", 5, 0)
+      assert.same({ 142, 142, 142 }, SecondRowTops(SECOND_ROW))
+    end)
+
+    it("starts under the tallest group, not a short one above it", function()
+      LogIn(nil, 3)
+      FillFirstRow()
+      Fill("Compact1", 1)   -- G1, above G6, has one player
+      assert.same({ 142, 142, 142 }, SecondRowTops(SECOND_ROW))
+
+      for _, name in ipairs({ "Compact2", "Compact3", "Compact4" }) do Fill(name, 0) end
+      assert.same({ 54, 54, 54 }, SecondRowTops(SECOND_ROW))   -- one bar is the tallest
+    end)
+
+    it("stays level on the left side, under the same groups", function()
+      LogIn(nil, 3)
+      _G.HealWall.SetRaidSide("left")
+      FillFirstRow()
+      Fill("Compact4", 5, 1)
+      assert.equal(_G.HealWallCompact1, _G.HealWallCompact5.anchor[2])
+      assert.same({ 152, 152, 152 }, SecondRowTops(SECOND_ROW))
+
+      _G.HealWall.SetRaidSide("right")
+      assert.same({ 152, 152, 152 }, SecondRowTops(SECOND_ROW))
+    end)
+
+    it("starts under the tallest of my group and the big first row, pets included", function()
+      LogIn(nil, 3)
+      addon.members = 25
+      _G.HealWall.SetRaidLayout("bigRaidLayout", "all")
+      for _, name in ipairs({ "MyGroup", "Big1", "Big2", "Big3" }) do Fill(name, 5) end
+      -- Under my group's 14-pixel label room, five 40-pixel bars 2 apart, the 2 pixels
+      -- before the pets, the 8 between rows and the second row's own 14
+      assert.same({ 246, 246, 246, 246 }, SecondRowTops(BIG_SECOND_ROW))
+
+      addon.inCombat = true
+      Fill("MyGroup", 5, 1)   -- a 20-pixel pet bar under my group
+      assert.same({ 266, 266, 266, 266 }, SecondRowTops(BIG_SECOND_ROW))
+      Fill("Big2", 2, 2)   -- a short group's pets reach less far
+      assert.same({ 266, 266, 266, 266 }, SecondRowTops(BIG_SECOND_ROW))
+      Fill("MyGroup", 5)
+      assert.same({ 246, 246, 246, 246 }, SecondRowTops(BIG_SECOND_ROW))
+
+      addon.inCombat = false
+      _G.HealWall.SetRaidSide("left")
+      Fill("Big3", 5, 1)
+      assert.equal(_G.HealWallBig3, _G.HealWallBig7.anchor[2])
+      assert.same({ 266, 266, 266, 266 }, SecondRowTops(BIG_SECOND_ROW))
+    end)
+
+    it("starts under my unlabelled group outside a raid", function()
+      LogIn()
+      for _, name in ipairs({ "MyGroup", "Big1", "Big2", "Big3" }) do Fill(name, 0) end
+      Fill("MyGroup", 3)
+      -- My column at the root's top: three 40-pixel bars 2 apart, the 2 before the pets, the
+      -- 8 between rows and the second row's 14
+      assert.same({ 148, 148, 148, 148 }, SecondRowTops(BIG_SECOND_ROW))
+    end)
   end)
 
   it("switches layout by itself as the raid crosses 10 players, after combat", function()
