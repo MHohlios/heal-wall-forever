@@ -182,15 +182,27 @@ describe("group display layout", function()
   end)
 
   describe("bar parts", function()
+    local DEBUFF_MARKS = {
+      "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
+      "uncurableCrowdControl", "uncurablePriority",
+    }
+    local COMPACT_DEBUFF_MARKS = {
+      "compactCurableEdge", "compactLoudCrowdControl", "compactLoudBossOrRole", "compactLoudPriority",
+      "compactUncurableCrowdControl", "compactUncurablePriority",
+    }
+    local function With(spots, more)
+      local all = { unpack(spots) }
+      for _, spot in ipairs(more) do all[#all + 1] = spot end
+      return all
+    end
+
     it("give a Priest's player bar three debuffs and every aura spot", function()
       local parts = ns.BarParts(false, false, "PRIEST")
       assert.same({ 130, 40 }, { parts.width, parts.height })
       assert.equal(3, parts.maxDebuffs)
       assert.equal(14, parts.debuffIcon)
       assert.equal(10, parts.aggroSize)
-      assert.same({
-        "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "renew", "weakenedSoul", "prayerOfMending",
-      }, parts.spots)
+      assert.same(With(DEBUFF_MARKS, { "renew", "weakenedSoul", "prayerOfMending" }), parts.spots)
     end)
 
     it("give a pet bar half the height, one debuff and only Prayer of Mending", function()
@@ -200,13 +212,13 @@ describe("group display layout", function()
       assert.same({ "prayerOfMending" }, parts.spots)
     end)
 
-    it("give a compact bar one small debuff, a small aggro corner, a thin edge and a priest's marks", function()
+    it("give a compact bar one small debuff, a small aggro corner, thin edges and a priest's marks", function()
       local parts = ns.BarParts(false, true, "PRIEST")
       assert.same({ 66, 20 }, { parts.width, parts.height })
       assert.equal(1, parts.maxDebuffs)
       assert.equal(8, parts.debuffIcon)
       assert.equal(6, parts.aggroSize)
-      assert.same({ "compactCurableEdge", "renewMark", "prayerOfMendingMark", "shieldMark", "weakenedSoulMark" },
+      assert.same(With(COMPACT_DEBUFF_MARKS, { "renewMark", "prayerOfMendingMark", "shieldMark", "weakenedSoulMark" }),
         parts.spots)
 
       local pet = ns.BarParts(true, true, "PRIEST")
@@ -215,10 +227,9 @@ describe("group display layout", function()
     end)
 
     it("leave out the Priest auras for other classes", function()
-      assert.same({ "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole" },
-        ns.BarParts(false, false, "MAGE").spots)
+      assert.same(DEBUFF_MARKS, ns.BarParts(false, false, "MAGE").spots)
       assert.same({}, ns.BarParts(true, false, "MAGE").spots)
-      assert.same({ "compactCurableEdge" }, ns.BarParts(false, true, "MAGE").spots)
+      assert.same(COMPACT_DEBUFF_MARKS, ns.BarParts(false, true, "MAGE").spots)
     end)
   end)
 

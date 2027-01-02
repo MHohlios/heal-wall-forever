@@ -86,6 +86,12 @@ local function UpdateAggro(bar)
   bar.Aggro:SetValue(status)
 end
 
+-- D13: whether a player is charmed may be secret, so the game sets the mark's alpha from it.
+-- A pet's bar has no mark.
+local function UpdateCharm(bar)
+  if not bar.isPet then bar.Charm:SetAlphaFromBoolean(UnitIsCharmed(bar.unit), 1, 0) end
+end
+
 local function ReadStatus(bar)
   local unit = bar.unit
   return ns.UnitStatus(UnitIsConnected(unit), UnitIsDead(unit), UnitIsGhost(unit))
@@ -204,6 +210,7 @@ local function Refresh(bar)
   UpdateRole(bar)
   UpdateRange(bar)
   UpdateAggro(bar)
+  UpdateCharm(bar)
   bar.Auras:UpdateAllAuras()   -- the unit token may now be someone else
   ns.BuffsChanged(bar)
 end
@@ -224,8 +231,13 @@ local function OnEvent(bar, event)
     UpdateMana(bar)
   elseif event == "UNIT_MAXPOWER" then
     UpdateMaxMana(bar)
-  elseif event == "UNIT_CONNECTION" or event == "UNIT_FLAGS" then
+  elseif event == "UNIT_CONNECTION" then
     UpdateStatus(bar)
+  elseif event == "UNIT_FLAGS" then
+    UpdateStatus(bar)
+    UpdateCharm(bar)   -- being charmed and freed both change the unit's flags
+  elseif event == "UNIT_FACTION" then
+    UpdateCharm(bar)   -- ...and its faction, as the game's party frames and aura containers expect
   elseif event == "UNIT_NAME_UPDATE" then
     -- As Blizzard's raid frames expect, the game may only now know the unit's class, or a
     -- new pet may have replaced the old one on the same token
@@ -253,6 +265,7 @@ local function OnAttributeChanged(bar, name, unit)
   if not unit then return end
   for _, event in ipairs(UNIT_EVENTS) do bar:RegisterUnitEvent(event, unit) end
   if bar.missingIcons then bar:RegisterUnitEvent("UNIT_AURA", unit) end
+  if not bar.isPet then bar:RegisterUnitEvent("UNIT_FACTION", unit) end
   -- The owner summoning another pet keeps the token but changes who it is
   if bar.isPet then bar:RegisterUnitEvent("UNIT_PET", ns.PetOwnerUnit(unit)) end
   bar.Auras:SetUnit(unit)
@@ -309,6 +322,10 @@ local function ReserveAuraAreas(bar)
   areas.Debuffs = CreateFrame("Frame", nil, health)
   areas.Debuffs:SetSize(debuffs * ns.DEBUFF_ICON + (debuffs - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
   areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
+  -- The newest debuff icon's place, where a grey debuff's icon shows under it
+  areas.FirstDebuff = CreateFrame("Frame", nil, health)
+  areas.FirstDebuff:SetSize(ns.DEBUFF_ICON, ns.DEBUFF_ICON)
+  areas.FirstDebuff:SetPoint("BOTTOMRIGHT", areas.Debuffs)
 
   if bar.isPet then
     areas.PrayerOfMending = CreateFrame("Frame", nil, health)
@@ -344,7 +361,7 @@ end
 -- The role letter, after the name's text, and the room the letter takes from the name.
 -- Measured now, out of combat, with nothing secret on the bar.
 local function AddRoleTag(bar, size, gap, nameRoom)
-  local role = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local role = bar.Labels:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   -- The game has no bold Latin face, so an outline makes the letter heavier than the name
   role:SetFont(GameFontHighlightSmall:GetFont(), size, "OUTLINE")
   role:SetTextColor(1, 1, 1, ROLE_ALPHA)
@@ -375,7 +392,7 @@ local function PlacePetLabels(bar)
   local areas = bar.AuraAreas
   bar.Name:SetPoint("LEFT", areas.PrayerOfMending, "RIGHT", INSET, 0)
 
-  bar.Owner = bar.Health:CreateFontString(nil, "OVERLAY")
+  bar.Owner = bar.Labels:CreateFontString(nil, "OVERLAY")
   bar.Owner:SetFont(GameFontHighlightSmall:GetFont(), OWNER_TEXT_SIZE)
   bar.Owner:SetTextColor(0.7, 0.7, 0.7)
   bar.Owner:SetPoint("LEFT", bar.Name, "RIGHT", INSET, 0)
@@ -479,10 +496,14 @@ function ns.SetUpBar(bar, isPet, isCompact)
 
   if isCompact then ReserveCompactAuraAreas(bar) else ReserveAuraAreas(bar) end
 
-  bar.Name = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  -- The labels sit in their own frame, over the Whole-bar debuff color (D12)
+  bar.Labels = CreateFrame("Frame", nil, bar.Health)
+  bar.Labels:SetAllPoints()
+  bar.Labels:SetFrameLevel(bar.Health:GetFrameLevel() + ns.LABEL_LEVEL)
+  bar.Name = bar.Labels:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   bar.Name:SetJustifyH("LEFT")
   bar.Name:SetWordWrap(false)
-  bar.Status = bar.Health:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  bar.Status = bar.Labels:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   bar.Status:SetJustifyH("LEFT")
   if isCompact then
     PlaceCompactLabels(bar)
@@ -493,7 +514,10 @@ function ns.SetUpBar(bar, isPet, isCompact)
   end
 
   ns.AddBarAuras(bar)
-  if not isPet then ns.AddMissingIcons(bar) end
+  if not isPet then
+    ns.AddMissingIcons(bar)
+    ns.AddCharmMark(bar)
+  end
 
   bar:SetScript("OnAttributeChanged", OnAttributeChanged)
   bar:SetScript("OnEvent", OnEvent)

@@ -146,6 +146,11 @@ do
     texture.dispelTypeOptions = options
   end
   function frame:SetDispelTypeText(_, options) self.dispelTextOptions = options end
+  -- The animation groups an aura button plays as it appears
+  function frame:AddAuraShownAnimation(group)
+    self.shownAnimations = rawget(self, "shownAnimations") or {}
+    self.shownAnimations[#self.shownAnimations + 1] = group
+  end
   function frame:SetApplicationCount(_, options) self.applicationCountOptions = options end
   function frame:SetUnit(unit) self.unit = unit end
   function frame:SetChecked(checked) self.checked = checked end
@@ -208,6 +213,8 @@ do
   function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
   function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
   function frame:SetAlpha(alpha) self.alpha = alpha end
+  -- The game picks the alpha from a boolean it may keep secret: keep the arguments as they came
+  function frame:SetAlphaFromBoolean(...) self.alphaFromBoolean = { ... } end
   function frame:SetFrameStrata(strata) self.strata = strata end
   function frame:SetColorTexture(...) self.color = { ... } end
   function frame:SetVertexColor(...) self.vertexColor = { ... } end
@@ -648,6 +655,8 @@ function M.Load()
   HealPredictionStub()
   M.threat = {}   -- a unit's threat status, nil while no monster has it on its list
   _G.UnitThreatSituation = function(unit) return M.threat[unit] end
+  M.charmed = {}   -- whether a unit is charmed; a table stands in for a secret answer
+  _G.UnitIsCharmed = function(unit) return M.charmed[unit] or false end
   _G.AnchorUtil = { FlowDirection = { Left = 1, Up = 2 } }
   _G.AuraContainerSortMethod = { AuraInstanceIDOnly = 8 }
   _G.AuraContainerSortDirection = { Reverse = 1 }

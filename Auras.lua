@@ -35,6 +35,21 @@ ns.AURA_RULES = {
     filter = "HARMFUL|RAID",
     candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS, isBossOrRoleAura = true },
   },
+  -- D11: a curable debuff on the game's own priority list is Loud too
+  loudPriority = {
+    filter = "HARMFUL|RAID",
+    candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS, isPriorityAura = true },
+  },
+  -- D9 and D11, grey: crowd control or a priority debuff I can't cure, to heal through.
+  -- "!RAID" is the game's own negation, so a curable one never matches.
+  uncurableCrowdControl = {
+    filter = "HARMFUL|CROWD_CONTROL|!RAID",
+    candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS },
+  },
+  uncurablePriority = {
+    filter = "HARMFUL|!RAID",
+    candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS, isPriorityAura = true },
+  },
 
   -- A1: my own Renew
   renew = {

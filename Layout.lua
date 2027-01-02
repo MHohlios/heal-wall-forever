@@ -29,11 +29,20 @@ ns.COMPACT_MISSING_ICON = 7
 
 -- Frame levels above the health bar's, each layer drawn over the one before. The aura
 -- icons sit one level above their container.
-ns.CURABLE_EDGE_LEVEL = 1
-ns.LOUD_EDGE_LEVEL = 2
-ns.AGGRO_LEVEL = 3
-ns.AURA_LEVEL = 4
-ns.MISSING_ICONS_LEVEL = 4   -- over the edges, under the aura icons and the debuff's name
+--
+-- The debuff marks' priority, the highest first (D9 to D13): a curable Loud edge, then a
+-- curable edge or Whole-bar color, then mind control, then a grey can't-dispel edge. Each
+-- mark draws over the ones below it, and an edge at least as thick covers them, so the
+-- game shows the winner without HealWall reading which auras are there. A grey debuff's
+-- icon sits under the curable debuff icons, in the first one's place.
+ns.UNCURABLE_LEVEL = 1
+ns.CHARM_LEVEL = 2
+ns.CURABLE_EDGE_LEVEL = 3
+ns.LABEL_LEVEL = 4        -- the bar's names and status, over a Whole-bar color
+ns.LOUD_EDGE_LEVEL = 5
+ns.AGGRO_LEVEL = 6
+ns.AURA_LEVEL = 7
+ns.MISSING_ICONS_LEVEL = 7   -- over the edges, under the aura icons and the debuff's name
 
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }
@@ -170,10 +179,10 @@ function ns.MyCompactGroupLabel(group)
 end
 
 -- What a bar shows: its size, how many curable debuff icons and how big, and its aura
--- spots beside them. A player's bar lights its edge for a curable debuff. A pet bar keeps
--- only Prayer of Mending and one debuff, to stay small. A compact bar keeps one debuff, a
--- thinner edge, and marks my Renew, Prayer of Mending, anyone's Power Word: Shield and my
--- Weakened Soul with squares.
+-- spots beside them. A player's bar lights its edge for a curable debuff, a thicker one for
+-- a Loud debuff and a grey one for one I can't cure. A pet bar keeps only Prayer of Mending
+-- and one debuff, to stay small. A compact bar keeps one debuff, thinner edges, and marks
+-- my Renew, Prayer of Mending, anyone's Power Word: Shield and my Weakened Soul with squares.
 function ns.BarParts(isPet, isCompact, playerClass)
   local isPriest = playerClass == "PRIEST"
   local width, height = ns.BarSize(isPet, isCompact)
@@ -185,14 +194,22 @@ function ns.BarParts(isPet, isCompact, playerClass)
   }
   local priestSpots
   if isCompact then
-    if not isPet then parts.spots = { "compactCurableEdge" } end
+    if not isPet then
+      parts.spots = {
+        "compactCurableEdge", "compactLoudCrowdControl", "compactLoudBossOrRole", "compactLoudPriority",
+        "compactUncurableCrowdControl", "compactUncurablePriority",
+      }
+    end
     priestSpots = isPet and { "prayerOfMendingMark" }
       or { "renewMark", "prayerOfMendingMark", "shieldMark", "weakenedSoulMark" }
   elseif isPet then
     priestSpots = { "prayerOfMending" }
   else
     parts.maxDebuffs = ns.MAX_DEBUFFS
-    parts.spots = { "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole" }
+    parts.spots = {
+      "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
+      "uncurableCrowdControl", "uncurablePriority",
+    }
     priestSpots = { "renew", "weakenedSoul", "prayerOfMending" }
   end
   if isPriest then

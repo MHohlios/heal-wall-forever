@@ -45,6 +45,7 @@ end)
 describe("Loud debuffs (D7)", function()
   local function Loud(aura)
     return game.Shows(rules.loudCrowdControl, aura) or game.Shows(rules.loudBossOrRole, aura)
+      or game.Shows(rules.loudPriority, aura)
   end
 
   it("is loud for curable crowd control", function()
@@ -65,6 +66,62 @@ describe("Loud debuffs (D7)", function()
     assert.is_false(Loud(Debuff({ dispelName = "Curse", isBossAura = true })))
     assert.is_false(Loud(Debuff({ dispelName = "Magic", curable = true, crowdControl = true, duration = 0 })))
     assert.is_false(Loud(Debuff({ dispelName = "Magic", curable = true, isBossAura = true, duration = 3601 })))
+  end)
+end)
+
+-- Fears a priest can't cure, and the game's own priority debuffs
+local PSYCHIC_SCREAM = Debuff({ duration = 8, crowdControl = true })
+local CURSED_SLEEP = Debuff({ dispelName = "Curse", duration = 10, crowdControl = true })
+local PRIORITY_DISEASE = Debuff({ dispelName = "Disease", duration = 20, curable = true, isPriority = true })
+local PRIORITY_CURSE = Debuff({ dispelName = "Curse", duration = 20, isPriority = true })
+
+describe("priority debuffs (D11)", function()
+  it("are Loud when I can cure them, and only then", function()
+    assert.is_true(game.Shows(rules.loudPriority, PRIORITY_DISEASE))
+    assert.is_false(game.Shows(rules.loudPriority, PRIORITY_CURSE))
+    assert.is_false(game.Shows(rules.loudPriority, PLAGUE_CLOUD))
+    assert.is_false(game.Shows(rules.loudPriority, Debuff({ dispelName = "Magic", curable = true, isPriority = true,
+      duration = 0 })))
+  end)
+
+  it("are grey when I can't cure them, and never when I can", function()
+    assert.is_true(game.Shows(rules.uncurablePriority, PRIORITY_CURSE))
+    assert.is_false(game.Shows(rules.uncurablePriority, PRIORITY_DISEASE))
+    assert.is_false(game.Shows(rules.uncurablePriority, CURSE))
+    assert.is_false(game.Shows(rules.uncurablePriority, Debuff({ isPriority = true, duration = 3601 })))
+  end)
+end)
+
+describe("crowd control I can't cure (D9)", function()
+  local function Grey(aura) return game.Shows(rules.uncurableCrowdControl, aura) end
+
+  it("is grey for fears and other crowd control, with or without a dispel type", function()
+    assert.is_true(Grey(PSYCHIC_SCREAM))
+    assert.is_true(Grey(EARTHGRAB))
+    assert.is_true(Grey(CURSED_SLEEP))
+  end)
+
+  it("leaves curable crowd control to its Loud edge, by the game's own !RAID", function()
+    assert.is_false(Grey(HEX))
+    assert.equal("HARMFUL|CROWD_CONTROL|!RAID", rules.uncurableCrowdControl.filter)
+  end)
+
+  it("is never grey for other debuffs, or long and permanent ones", function()
+    assert.is_false(Grey(CURSE))
+    assert.is_false(Grey(BOOSTED_REST))
+    assert.is_false(Grey(Debuff({ crowdControl = true, duration = 0 })))
+    assert.is_false(Grey(Debuff({ crowdControl = true, duration = 3601 })))
+  end)
+end)
+
+describe("every debuff rule", function()
+  it("asks the game by flags alone, never by spell ID, which a friend's debuff refuses", function()
+    for key, rule in pairs(rules) do
+      if rule.filter:find("HARMFUL") then
+        assert.is_nil(rule.candidates.includeSpellIDs, key)
+        assert.is_nil(rule.candidates.excludeSpellIDs, key)
+      end
+    end
   end)
 end)
 
