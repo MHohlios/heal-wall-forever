@@ -130,7 +130,7 @@ at first. "Show a test alert" shows one. Each spec keeps its own list, for this 
 and "Alerts for" picks which you're editing. Each cooldown alerts once; cast the spell
 again for the next. In combat the game hides cooldowns from add-ons, so HealWall counts from
 your cast. It learns each spell's real cooldown, talents included, the first time you cast
-it out of combat, and uses the usual cooldown until then. If something resets a cooldown
+it out of combat in each spec, and uses the usual cooldown until then. If something resets a cooldown
 early in combat, the alert still comes at the usual time.
 
 ## Install

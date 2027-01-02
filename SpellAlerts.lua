@@ -135,11 +135,12 @@ local function WatchedRow(name)
   return nil
 end
 
--- Saved per character: each rank's cooldown as the game last gave it out of combat, in
--- seconds, talents and set bonuses included, for casts in combat
+-- Saved per character and spec group, as talents differ: each rank's cooldown as the game
+-- last gave it out of combat in the spec in use, in seconds, talents and set bonuses
+-- included, for casts in combat
 local function LearnedCooldowns()
-  HealWallCharDB.alertCooldowns = HealWallCharDB.alertCooldowns or {}
-  return HealWallCharDB.alertCooldowns
+  HealWallCharDB.alertCooldownsBySpec = HealWallCharDB.alertCooldownsBySpec or { {}, {} }
+  return HealWallCharDB.alertCooldownsBySpec[ns.ActiveSpecGroup()]
 end
 
 -- Seconds until a rank just cast is ready by the game's cooldown, out of combat, when it

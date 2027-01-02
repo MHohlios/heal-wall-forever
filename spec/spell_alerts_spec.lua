@@ -87,7 +87,7 @@ describe("spell alerts", function()
       assert.is_nil(Alert())
       Wait(0.1)
       assert.equal("Prayer of Mending ready", Alert())   -- the table's, with nothing learned
-      assert.same({}, _G.HealWallCharDB.alertCooldowns)
+      assert.same({ {}, {} }, _G.HealWallCharDB.alertCooldownsBySpec)
       local alert = _G.HealWallSpellAlert1
       assert.equal("icon" .. MENDING, alert.Icon.texture)
       assert.same({ { CHIME, "Master" } }, addon.played)
@@ -170,7 +170,7 @@ describe("spell alerts", function()
       Watching({ spell = "Mind Blast", sound = "chime", combatOnly = false })
       addon.cooldowns[MIND_BLAST] = { addon.now, 6.5 }   -- 8 seconds, shortened by a talent
       Cast(MIND_BLAST)
-      assert.same({ [MIND_BLAST] = 6.5 }, _G.HealWallCharDB.alertCooldowns)
+      assert.same({ { [MIND_BLAST] = 6.5 }, {} }, _G.HealWallCharDB.alertCooldownsBySpec)
       Wait(7)
 
       SetCombat(true)
@@ -181,13 +181,31 @@ describe("spell alerts", function()
       assert.equal("Mind Blast ready", Alert())
     end)
 
+    it("learns each spec's cooldowns apart, as their talents differ", function()
+      local mindBlast = { spell = "Mind Blast", sound = "chime", combatOnly = false }
+      LogIn({ { mindBlast }, { mindBlast } })
+      SwitchSpec(2)
+      addon.cooldowns[MIND_BLAST] = { addon.now, 5.5 }   -- Shadow's talent shortens it
+      Cast(MIND_BLAST)
+      Wait(6)
+
+      SwitchSpec(1)   -- Holy, without the talent
+      SetCombat(true)
+      Cast(MIND_BLAST)
+      Wait(7.9)
+      assert.same({}, Alerts())
+      Wait(0.1)
+      assert.equal("Mind Blast ready", Alert())
+      assert.same({ {}, { [MIND_BLAST] = 5.5 } }, _G.HealWallCharDB.alertCooldownsBySpec)
+    end)
+
     it("reads the game's cooldown as it publishes it after an out of combat cast", function()
       Watching({ spell = "Prayer of Mending", sound = "chime", combatOnly = false })
       addon.cooldowns[MENDING] = { addon.now, 1.5 }   -- only the global cooldown yet
       Cast(MENDING)
       addon.cooldowns[MENDING] = { addon.now, 9 }   -- a set bonus's shorter cooldown
       fire("SPELL_UPDATE_COOLDOWN")
-      assert.same({ [MENDING] = 9 }, _G.HealWallCharDB.alertCooldowns)
+      assert.same({ [MENDING] = 9 }, _G.HealWallCharDB.alertCooldownsBySpec[1])
       Wait(8.9)
       assert.is_nil(Alert())
       Wait(0.1)
