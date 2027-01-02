@@ -208,6 +208,13 @@ describe("Forever's second copies of an item", function()
     assert.same({ "Rumsey Rum Dark 287972×2", "Lesser Wizard Oil 287979×1", "Superior Mana Potion 4/10" },
       (Reminders("raid", nil, { rows = rows, bags = bags })))
   end)
+
+  it("uses the level 1 copy of Lesser Wizard Oil below level 30, the original from 30", function()
+    local rows = Rows({ [1] = { false }, [7] = { "Lesser Wizard Oil", "x--" } })
+    local bags = { [20746] = 1, [287979] = 2 }
+    assert.same({ "Lesser Wizard Oil 287979×2" }, (Reminders("solo", nil, { rows = rows, bags = bags, level = 20 })))
+    assert.same({ "Lesser Wizard Oil 20746×1" }, (Reminders("solo", nil, { rows = rows, bags = bags, level = 30 })))
+  end)
 end)
 
 describe("potions to carry", function()

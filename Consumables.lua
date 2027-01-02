@@ -116,12 +116,16 @@ local FLASK = {
     Buff("Flask of Supreme Power", "$$$", 13512, 17628),
   },
 }
+-- Its copy needs only level 1, so below 30 a click uses the copy
+local LESSER_WIZARD_OIL = Oil("Lesser Wizard Oil", "$", 20746, 2626, 287979)
+LESSER_WIZARD_OIL.levels = { [20746] = 30, [287979] = 1 }
+
 local WEAPON_OIL = {
   name = "Weapon oil",
   choices = {
     Oil("Lesser Mana Oil", "$", 20747, 2625),
     Oil("Brilliant Mana Oil", "$$", 20748, 2629),
-    Oil("Lesser Wizard Oil", "$", 20746, 2626, 287979),
+    LESSER_WIZARD_OIL,
     Oil("Wizard Oil", "$", 20750, 2627),
     Oil("Brilliant Wizard Oil", "$$", 20749, 2628),
   },
