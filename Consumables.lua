@@ -45,24 +45,30 @@ for _, foods in ipairs(BUFF_FOODS_BY_LEVEL) do
   end
 end
 
--- A consumable's items are those that give it, and clicking uses the first I carry. copyID
--- is Forever's second item of the same name and effect, when there is one.
+-- A consumable's items are those that give it, and clicking uses the first I carry and am
+-- high enough level for, where levels gives the level each item needs. copyID is Forever's
+-- second item of the same name and effect, when there is one; every copy needs level 1.
+local COPY_LEVEL = 1
 
--- A buff on me from one item, or its copy
-local function Buff(name, cost, itemID, buffID, copyID)
-  return { name = name, cost = cost, items = { itemID, copyID }, buffs = { buffID } }
+local function LevelsOf(itemID, level, copyID)
+  local levels = { [itemID] = level }
+  if copyID then levels[copyID] = COPY_LEVEL end
+  return levels
 end
 
--- One buff food, eaten only at the level it needs: levels gives the level each food needs
-local function NamedFood(name, itemID, buffID)
-  local food = Buff(name, "$", itemID, buffID)
-  food.levels = FOOD_LEVELS
-  return food
+-- A buff on me from one item, needing level, or its copy
+local function Buff(name, cost, itemID, level, buffID, copyID)
+  return {
+    name = name, cost = cost, items = { itemID, copyID }, levels = LevelsOf(itemID, level, copyID), buffs = { buffID },
+  }
 end
 
 -- A weapon oil: an enchant on my main hand, not an aura
-local function Oil(name, cost, itemID, enchantID, copyID)
-  return { name = name, cost = cost, items = { itemID, copyID }, enchant = enchantID }
+local function Oil(name, cost, itemID, level, enchantID, copyID)
+  return {
+    name = name, cost = cost, items = { itemID, copyID }, levels = LevelsOf(itemID, level, copyID),
+    enchant = enchantID,
+  }
 end
 
 -- A potion to carry, wanted as many as its row wants in each context, the copy counted too
@@ -83,51 +89,47 @@ local FOOD = {
       name = ns.ANY_BUFF_FOOD, cost = "$", items = BUFF_FOODS, levels = FOOD_LEVELS, iconItem = 20452,
       buffs = FOOD_BUFFS,
     },
-    NamedFood("Nightfin Soup", 13931, 1249520),
-    NamedFood("Runn Tum Tuber Surprise", 18254, 1248421),
+    Buff("Nightfin Soup", "$", 13931, 35, 1249520),
+    Buff("Runn Tum Tuber Surprise", "$", 18254, 35, 1248421),
   },
 }
 local ALCOHOL = {
   name = "Alcohol",
   choices = {
-    Buff("Rumsey Rum Black Label", "$", 21151, 25804),
-    Buff("Rumsey Rum Dark", "$", 21114, 25722, 287972),
-    Buff("Rumsey Rum Light", "$", 20709, 25037),
-    Buff("Gordok Green Grog", "$", 18269, 22789),
+    Buff("Rumsey Rum Black Label", "$", 21151, 0, 25804),
+    Buff("Rumsey Rum Dark", "$", 21114, 0, 25722, 287972),
+    Buff("Rumsey Rum Light", "$", 20709, 0, 25037),
+    Buff("Gordok Green Grog", "$", 18269, 0, 22789),
   },
 }
 local ELIXIR = {
   name = "Elixir",
   choices = {
-    Buff("Elixir of Wisdom", "$", 3383, 3166),
-    Buff("Elixir of Greater Intellect", "$$", 9179, 11396),
-    Buff("Mageblood Elixir", "$", 20007, 24363),
-    Buff("Greater Mageblood Elixir", "$$", 250341, 1250948),
-    Buff("Arcane Elixir", "$$", 9155, 11390),
-    Buff("Greater Arcane Elixir", "$$$", 13454, 17539),
-    Buff("Elixir of Shadow Power", "$$", 9264, 11474),
-    Buff("Elixir of Fortitude", "$", 250334, 1250928),
+    Buff("Elixir of Wisdom", "$", 3383, 10, 3166),
+    Buff("Elixir of Greater Intellect", "$$", 9179, 37, 11396),
+    Buff("Mageblood Elixir", "$", 20007, 40, 24363),
+    Buff("Greater Mageblood Elixir", "$$", 250341, 55, 1250948),
+    Buff("Arcane Elixir", "$$", 9155, 37, 11390),
+    Buff("Greater Arcane Elixir", "$$$", 13454, 47, 17539),
+    Buff("Elixir of Shadow Power", "$$", 9264, 40, 11474),
+    Buff("Elixir of Fortitude", "$", 250334, 45, 1250928),
   },
 }
 local FLASK = {
   name = "Flask",
   choices = {
-    Buff("Flask of Distilled Wisdom", "$$$", 13511, 17627),
-    Buff("Flask of Supreme Power", "$$$", 13512, 17628),
+    Buff("Flask of Distilled Wisdom", "$$$", 13511, 50, 17627),
+    Buff("Flask of Supreme Power", "$$$", 13512, 50, 17628),
   },
 }
--- Its copy needs only level 1, so below 30 a click uses the copy
-local LESSER_WIZARD_OIL = Oil("Lesser Wizard Oil", "$", 20746, 2626, 287979)
-LESSER_WIZARD_OIL.levels = { [20746] = 30, [287979] = 1 }
-
 local WEAPON_OIL = {
   name = "Weapon oil",
   choices = {
-    Oil("Lesser Mana Oil", "$", 20747, 2625),
-    Oil("Brilliant Mana Oil", "$$", 20748, 2629),
-    LESSER_WIZARD_OIL,
-    Oil("Wizard Oil", "$", 20750, 2627),
-    Oil("Brilliant Wizard Oil", "$$", 20749, 2628),
+    Oil("Lesser Mana Oil", "$", 20747, 40, 2625),
+    Oil("Brilliant Mana Oil", "$$", 20748, 45, 2629),
+    Oil("Lesser Wizard Oil", "$", 20746, 30, 2626, 287979),
+    Oil("Wizard Oil", "$", 20750, 40, 2627),
+    Oil("Brilliant Wizard Oil", "$$", 20749, 45, 2628),
   },
 }
 local MANA_POTION = {

@@ -217,6 +217,17 @@ describe("Forever's second copies of an item", function()
   end)
 end)
 
+describe("the level an item needs", function()
+  it("keeps a click from an elixir or oil I'm not high enough level to use", function()
+    local rows = Rows({ [1] = { false }, [3] = { "Elixir of Shadow Power", "x--" }, [7] = { "Wizard Oil", "x--" } })
+    local bags = { [9264] = 2, [20750] = 1 }
+    assert.same({ "Elixir of Shadow Power none", "Wizard Oil none" },
+      (Reminders("solo", nil, { rows = rows, bags = bags, level = 39 })))
+    assert.same({ "Elixir of Shadow Power 9264×2", "Wizard Oil 20750×1" },
+      (Reminders("solo", nil, { rows = rows, bags = bags, level = 40 })))
+  end)
+end)
+
 describe("potions to carry", function()
   local wellFed = { [WELL_FED] = PERMANENT }
   local potionsOnly = { [2] = { false }, [3] = { false }, [4] = { false }, [7] = { false } }

@@ -199,6 +199,10 @@ and Superior Healing Potion 288896 (spell 4042). HealWall counts and uses each c
 item, the original first. Major Healing Potion 223913 is left out: its spell, 450106, heals
 1,500, not the original's 1,750.
 
+A click uses only an item I'm high enough level for, by each item's required level in the
+same build (Elixir of Shadow Power 40, Lesser Wizard Oil 30, its copy 1, and so on); with
+only items above my level the icon is grey with "0", as for food.
+
 **Well Fed.** Forever reworked buff food: eating a "Nutritious Food" spell triggers one of a
 few shared "Well Fed" spells after a while, which then scale with level. HealWall keeps a
 known list: the 121 foods whose use spell triggers a buff (item class 0, subclass 5, with a
