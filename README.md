@@ -122,15 +122,16 @@ potions in groups and raids, and the pricier elixirs, rum and mana oil only in r
 
 Priests can ask for spell alerts. As a spell you cast comes off cooldown, "Prayer of Mending
 ready" shows with its icon a little above the middle of the screen for 2 seconds, with a
-sound; two ready together show one above the other. On the Alerts page, "+ Add a spell"
+sound; up to three ready together show one above the other. On the Alerts page, "+ Add a spell"
 adds one of the spells you know with a cooldown, up to 7;
 each row has a pull-down for the spell and one for the sound (None, Chime, Raid warning,
 Ready check or Alarm, played even with effects turned down), and "In combat only", ticked
 at first. "Show a test alert" shows one. Each spec keeps its own list, for this character,
 and "Alerts for" picks which you're editing. Each cooldown alerts once; cast the spell
 again for the next. In combat the game hides cooldowns from add-ons, so HealWall counts from
-your cast: if something resets a cooldown early in combat, the alert still comes at the
-usual time.
+your cast. It learns each spell's real cooldown, talents included, the first time you cast
+it out of combat, and uses the usual cooldown until then. If something resets a cooldown
+early in combat, the alert still comes at the usual time.
 
 ## Install
 

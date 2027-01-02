@@ -86,7 +86,8 @@ describe("spell alerts", function()
       Wait(9.9)
       assert.is_nil(Alert())
       Wait(0.1)
-      assert.equal("Prayer of Mending ready", Alert())
+      assert.equal("Prayer of Mending ready", Alert())   -- the table's, with nothing learned
+      assert.same({}, _G.HealWallCharDB.alertCooldowns)
       local alert = _G.HealWallSpellAlert1
       assert.equal("icon" .. MENDING, alert.Icon.texture)
       assert.same({ { CHIME, "Master" } }, addon.played)
@@ -143,12 +144,50 @@ describe("spell alerts", function()
       assert.same({ "Prayer of Mending ready" }, Alerts())
     end)
 
+    it("shows at most 3 alerts at once, a 4th taking the place of the one shown longest", function()
+      LogIn({ {
+        { spell = "Prayer of Mending", sound = "chime", combatOnly = true },   -- 10 seconds
+        { spell = "Mind Blast", sound = "chime", combatOnly = true },          -- 8
+        { spell = "Circle of Healing", sound = "chime", combatOnly = true },   -- 6
+        { spell = "Power Word: Shield", sound = "chime", combatOnly = true },  -- 4
+      }, {} })
+      SetCombat(true)
+      Cast(MENDING)
+      Wait(2.2)
+      Cast(MIND_BLAST)
+      Wait(2.2)
+      Cast(401946)
+      Wait(2.2)
+      Cast(17)
+      Wait(3.4)
+      for _ = 1, 3 do Wait(0.2) end
+      assert.same({ "Power Word: Shield ready", "Mind Blast ready", "Circle of Healing ready" }, Alerts())
+      assert.is_nil(_G.HealWallSpellAlert4)
+      assert.equal(4, #addon.played)
+    end)
+
+    it("learns a cooldown out of combat, talents included, and counts it in combat", function()
+      Watching({ spell = "Mind Blast", sound = "chime", combatOnly = false })
+      addon.cooldowns[MIND_BLAST] = { addon.now, 6.5 }   -- 8 seconds, shortened by a talent
+      Cast(MIND_BLAST)
+      assert.same({ [MIND_BLAST] = 6.5 }, _G.HealWallCharDB.alertCooldowns)
+      Wait(7)
+
+      SetCombat(true)
+      Cast(MIND_BLAST)
+      Wait(6.4)
+      assert.same({}, Alerts())
+      Wait(0.1)
+      assert.equal("Mind Blast ready", Alert())
+    end)
+
     it("reads the game's cooldown as it publishes it after an out of combat cast", function()
       Watching({ spell = "Prayer of Mending", sound = "chime", combatOnly = false })
       addon.cooldowns[MENDING] = { addon.now, 1.5 }   -- only the global cooldown yet
       Cast(MENDING)
       addon.cooldowns[MENDING] = { addon.now, 9 }   -- a set bonus's shorter cooldown
       fire("SPELL_UPDATE_COOLDOWN")
+      assert.same({ [MENDING] = 9 }, _G.HealWallCharDB.alertCooldowns)
       Wait(8.9)
       assert.is_nil(Alert())
       Wait(0.1)
@@ -163,17 +202,17 @@ describe("spell alerts", function()
 
     it("reads the game's cooldown out of combat, unless it is only the global cooldown", function()
       Watching({ spell = "Inner Focus", sound = "chime", combatOnly = false })
-      addon.cooldowns[INNER_FOCUS] = { addon.now - 1, 150 }
-      Cast(INNER_FOCUS)
-      Wait(148.9)
+      addon.cooldowns[INNER_FOCUS] = { addon.now, 1.5 }
+      Cast(INNER_FOCUS)   -- nothing learned yet, so the table's 180 seconds
+      Wait(179.9)
       assert.is_nil(Alert())
       Wait(0.1)
       assert.equal("Inner Focus ready", Alert())
 
       Wait(3)
-      addon.cooldowns[INNER_FOCUS] = { addon.now, 1.5 }
+      addon.cooldowns[INNER_FOCUS] = { addon.now - 1, 150 }
       Cast(INNER_FOCUS)
-      Wait(179.9)
+      Wait(148.9)
       assert.is_nil(Alert())
       Wait(0.1)
       assert.equal("Inner Focus ready", Alert())

@@ -3,8 +3,9 @@
 --
 -- The game makes spell cooldowns secret in combat, but never my own casts. So my
 -- successful cast of a watched spell starts one timer for its cooldown: the game's own out
--- of combat when it can be read, the cooldown in Alerts.lua otherwise. A cooldown reset
--- early in combat still alerts at the usual time. Nothing runs between alerts: a C_Timer
+-- of combat when it can be read, otherwise the one it last gave out of combat, learned so
+-- talents count, or else the cooldown in Alerts.lua. A cooldown reset early in combat
+-- still alerts at the usual time. Nothing runs between alerts: a C_Timer
 -- for each running cooldown, and an animation that fades each alert.
 local _, ns = ...
 local UI = ns.UI
@@ -14,6 +15,7 @@ local ICON_SIZE = 34
 local PADDING, GAP = 6, 10
 local HEIGHT = ICON_SIZE + 2 * PADDING
 local STACK_GAP = 6        -- between alerts showing at once, the later above
+local MAX_ALERTS = 3       -- showing at once
 local SHOWN_SECONDS, FADE_SECONDS = 2, 0.4
 local GLOBAL_COOLDOWN = 1.5    -- a cooldown no longer than this is the global one, not the spell's
 local GOLD = { 0.910, 0.769, 0.282 }
@@ -84,7 +86,8 @@ local function CreateAlert(index)
   return alert
 end
 
--- The alert showing this spell, else the lowest free one
+-- The alert showing this spell, else the lowest free one, else, with all of them showing,
+-- the one shown longest, so the stack stays on screen
 local function AlertFor(spell)
   for _, alert in ipairs(alerts) do
     if alert:IsShown() and alert.spell == spell then return alert end
@@ -92,14 +95,21 @@ local function AlertFor(spell)
   for _, alert in ipairs(alerts) do
     if not alert:IsShown() then return alert end
   end
-  alerts[#alerts + 1] = CreateAlert(#alerts + 1)
-  return alerts[#alerts]
+  if #alerts < MAX_ALERTS then
+    alerts[#alerts + 1] = CreateAlert(#alerts + 1)
+    return alerts[#alerts]
+  end
+  local oldest = alerts[1]
+  for _, alert in ipairs(alerts) do
+    if alert.shownAt < oldest.shownAt then oldest = alert end
+  end
+  return oldest
 end
 
 -- Shows a spell's alert and plays the sound by its key, none for nil
 local function ShowAlert(spell, sound)
   local alert = AlertFor(spell)
-  alert.spell = spell
+  alert.spell, alert.shownAt = spell, GetTime()
   alert.Icon:SetTexture(C_Spell.GetSpellTexture(spell.ranks[1]))
   alert.Text:SetText(spell.name .. " ready")
   alert:SetWidth(PADDING + ICON_SIZE + GAP + alert.Text:GetUnboundedStringWidth() + 2 * PADDING)
@@ -125,13 +135,21 @@ local function WatchedRow(name)
   return nil
 end
 
+-- Saved per character: each rank's cooldown as the game last gave it out of combat, in
+-- seconds, talents and set bonuses included, for casts in combat
+local function LearnedCooldowns()
+  HealWallCharDB.alertCooldowns = HealWallCharDB.alertCooldowns or {}
+  return HealWallCharDB.alertCooldowns
+end
+
 -- Seconds until a rank just cast is ready by the game's cooldown, out of combat, when it
--- can be read and isn't only the global one; nil otherwise
+-- can be read and isn't only the global one, learning its length; nil otherwise
 local function GameCooldownLeft(spellID)
   if InCombatLockdown() then return nil end
   local cooldown = C_Spell.GetSpellCooldown(spellID)
   local start, duration = cooldown and cooldown.startTime, cooldown and cooldown.duration
   if start and not (issecretvalue(start) or issecretvalue(duration)) and duration > GLOBAL_COOLDOWN then
+    LearnedCooldowns()[spellID] = duration
     return start + duration - GetTime()
   end
   return nil
@@ -159,13 +177,13 @@ local function StartCooldown(spell, seconds)
   end)
 end
 
--- Starts the listed cooldown until the game's can be read. A cast restarts it.
+-- Starts the learned or listed cooldown until the game's can be read. A cast restarts it.
 local function OnCast(spellID)
   if issecretvalue(spellID) then return end
   local spell = ns.ALERT_SPELL_OF_RANK[spellID]
   if not (spell and WatchedRow(spell.name)) then return end
   local seconds = GameCooldownLeft(spellID)
-  StartCooldown(spell, seconds or spell.cooldowns[spellID])
+  StartCooldown(spell, seconds or LearnedCooldowns()[spellID] or spell.cooldowns[spellID])
   unread[spell.name] = not (seconds or InCombatLockdown()) and spellID or nil
   WatchUnread()
 end
