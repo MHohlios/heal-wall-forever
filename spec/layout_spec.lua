@@ -200,13 +200,14 @@ describe("group display layout", function()
       assert.same({ "prayerOfMending" }, parts.spots)
     end)
 
-    it("give a compact bar one small debuff, a small aggro corner, a thin edge and Renew and Mending marks", function()
+    it("give a compact bar one small debuff, a small aggro corner, a thin edge and a priest's marks", function()
       local parts = ns.BarParts(false, true, "PRIEST")
       assert.same({ 66, 20 }, { parts.width, parts.height })
       assert.equal(1, parts.maxDebuffs)
       assert.equal(8, parts.debuffIcon)
       assert.equal(6, parts.aggroSize)
-      assert.same({ "compactCurableEdge", "renewMark", "prayerOfMendingMark" }, parts.spots)
+      assert.same({ "compactCurableEdge", "renewMark", "prayerOfMendingMark", "shieldMark", "weakenedSoulMark" },
+        parts.spots)
 
       local pet = ns.BarParts(true, true, "PRIEST")
       assert.same({ 66, 10 }, { pet.width, pet.height })

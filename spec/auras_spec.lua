@@ -104,6 +104,17 @@ describe("Renew and Prayer of Mending (A1, A3)", function()
     assert.is_false(game.Shows(rules.prayerOfMending, Buff(6077, true)))
   end)
 
+  it("shows anyone's Power Word: Shield at every rank a priest learns, and no other shield", function()
+    for _, spellId in ipairs({ 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 }) do
+      assert.is_true(game.Shows(rules.powerWordShield, Buff(spellId, false)))
+      assert.is_true(game.Shows(rules.powerWordShield, Buff(spellId, true)))
+    end
+    -- A monster's shield and the unlearnable Rank 10 copies share the name
+    for _, spellId in ipairs({ 11647, 27607, 1236154 }) do
+      assert.is_false(game.Shows(rules.powerWordShield, Buff(spellId, false)))
+    end
+  end)
+
   it("shows my own battle buff at any rank, and nothing else", function()
     assert(loadfile("Buffs.lua"))("HealWall", ns)
     local innerFire = ns.BUFFS.PRIEST[4]

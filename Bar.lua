@@ -11,8 +11,10 @@ local MENDING_ICON = 16   -- Prayer of Mending, in its own spot
 local DEBUFF_NAME_HEIGHT = 8
 local OWNER_TEXT_SIZE = 8   -- a pet bar's owner name
 local INSET = 2
-local RENEW_MARK = 6        -- a compact bar's Renew and Prayer of Mending squares
+local RENEW_MARK = 6        -- a compact bar's squares
 local MENDING_MARK = 7
+local SHIELD_MARK = 6
+local WEAKENED_SOUL_MARK = 6
 -- Two lines inside the lit edge: 14 pixels on a bar without mana, 12 above a mana strip,
 -- where the lines' boxes overlap by 2
 local COMPACT_TEXT_SIZE = 7
@@ -390,9 +392,17 @@ local function NewArea(parent, size)
   return area
 end
 
+local function HasSpot(bar, key)
+  for _, spot in ipairs(bar.parts.spots) do
+    if spot == key then return true end
+  end
+  return false
+end
+
 -- A compact bar's spots, all at its right end: the Prayer of Mending square in the top
--- corner with the Renew square before it, and one debuff icon under them. A compact pet's
--- bar is too short for two rows, so its debuff sits before its square.
+-- corner with the Renew square and then a priest's Shield square before it, and one debuff
+-- icon under them, with a priest's Weakened Soul square before it. A compact pet's bar is
+-- too short for two rows, so its debuff sits before its square.
 local function ReserveCompactAuraAreas(bar)
   local health = bar.Health
   local areas = {}
@@ -406,6 +416,14 @@ local function ReserveCompactAuraAreas(bar)
     areas.Renew = NewArea(health, RENEW_MARK)
     areas.Renew:SetPoint("RIGHT", areas.PrayerOfMending, "LEFT", -1, 0)
     areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, 1)
+    if HasSpot(bar, "shieldMark") then
+      areas.Shield = NewArea(health, SHIELD_MARK)
+      areas.Shield:SetPoint("RIGHT", areas.Renew, "LEFT", -1, 0)
+    end
+    if HasSpot(bar, "weakenedSoulMark") then
+      areas.WeakenedSoul = NewArea(health, WEAKENED_SOUL_MARK)
+      areas.WeakenedSoul:SetPoint("BOTTOMRIGHT", areas.Debuffs, "BOTTOMLEFT", -1, 0)
+    end
   end
   bar.AuraAreas = areas
 end
@@ -425,11 +443,12 @@ local function PlaceCompactLabels(bar)
     -- Inside the lit edge, which runs round the health bar
     local clear = COMPACT_EDGE_CLEARANCE
     bar.Name:SetPoint("TOPLEFT", clear, -clear)
-    -- Up to the Renew square, 1 pixel before it
+    -- Up to the first square, 1 pixel before it
     local squares = INSET + MENDING_MARK + 1 + RENEW_MARK
+    if areas.Shield then squares = squares + 1 + SHIELD_MARK end
     AddRoleTag(bar, COMPACT_ROLE_TEXT_SIZE, COMPACT_ROLE_GAP, bar.parts.width - clear - squares - 1)
     bar.Status:SetPoint("BOTTOMLEFT", clear, clear)
-    bar.Status:SetPoint("RIGHT", areas.Debuffs, "LEFT", -1, 0)
+    bar.Status:SetPoint("RIGHT", areas.WeakenedSoul or areas.Debuffs, "LEFT", -1, 0)
   end
 end
 

@@ -45,8 +45,9 @@ owner, such as "Wolfie (Huntard)", and shows Prayer of Mending and one curable d
 
 A compact bar, for the raid's other groups, shows health, mana, incoming heals, aggro and
 range, the name cut to fit, Renew and Prayer of Mending as small green and gold squares,
-and the newest debuff you can cure as a small icon with a thinner lit edge, but no cure
-label or Loud edge. A
+anyone's Power Word: Shield as a white square before Renew, and the newest debuff you can
+cure as a small icon with a thinner lit edge, your Weakened Soul as a red square before
+it, but no cure label or Loud edge. A
 compact pet bar shows the pet's name, Prayer of Mending and one debuff. Every bar, big or
 compact, takes the same clicks. If you're moved to another raid group in combat, the big
 column switches to it when combat ends.

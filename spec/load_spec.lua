@@ -237,13 +237,16 @@ describe("logging in", function()
     assert.is_not_nil(Label("Group 3 (you)"))
   end)
 
-  it("builds compact bars with one small debuff and Renew and Mending squares, no cure label or Loud edge", function()
+  it("builds compact bars with one small debuff and a priest's squares, no cure label or Loud edge", function()
     LogIn()
     local bar = _G.HealWallCompact1:GetAttribute("child1")
     local auras = bar.Auras
-    assert.same({ "compactCurableEdge", "prayerOfMendingMark", "renewMark" }, SortedKeys(auras.slots))
+    assert.same({ "compactCurableEdge", "prayerOfMendingMark", "renewMark", "shieldMark", "weakenedSoulMark" },
+      SortedKeys(auras.slots))
     assert.equal("HELPFUL|PLAYER", auras.slots.renewMark.filter)
     assert.equal("HELPFUL", auras.slots.prayerOfMendingMark.filter)
+    assert.equal("HELPFUL", auras.slots.shieldMark.filter)
+    assert.equal("HARMFUL|PLAYER", auras.slots.weakenedSoulMark.filter)
     local debuffs = auras.groups.curableDebuffs
     assert.equal(1, debuffs.options.maxFrameCount)
     assert.equal(8, debuffs.options.layout.elementWidth)
@@ -343,6 +346,33 @@ describe("logging in", function()
     local bar = CompactBar()
     assert.same({ 3, -3 }, bar.Name.points.TOPLEFT)
     assert.same({ 3, 3 }, bar.Status.points.BOTTOMLEFT)
+  end)
+
+  it("puts a priest's Shield square before Renew and Weakened Soul before the debuff, labels short of them", function()
+    LogIn()
+    local bar = CompactBar()
+    local areas, slots = bar.AuraAreas, bar.Auras.slots
+    assert.same({ 6, 6 }, { areas.Shield.width, areas.Shield.height })
+    assert.same({ areas.Renew, "LEFT", -1, 0 }, areas.Shield.points.RIGHT)
+    assert.same({ 6, 6 }, { areas.WeakenedSoul.width, areas.WeakenedSoul.height })
+    assert.same({ areas.Debuffs, "BOTTOMLEFT", -1, 0 }, areas.WeakenedSoul.points.BOTTOMRIGHT)
+    assert.equal(areas.Shield, slots.shieldMark.button.allPoints)
+    assert.equal(areas.WeakenedSoul, slots.weakenedSoulMark.button.allPoints)
+    assert.same({ 0.9, 0.94, 1 }, slots.shieldMark.button.textures[2].color)
+    assert.same({ areas.WeakenedSoul, "LEFT", -1, 0 }, bar.Status.points.RIGHT)
+    -- The name stops 1 pixel before the Shield square: 66 less the 3-pixel edge, 2 + 7 + 1 +
+    -- 6 + 1 + 6 of squares and the gap
+    assert.equal(39, bar.nameRoom)
+  end)
+
+  it("leaves a non-priest's compact bar without the squares, its name 7 pixels longer", function()
+    LogIn("MAGE")
+    local bar = CompactBar()
+    assert.is_nil(bar.AuraAreas.Shield)
+    assert.is_nil(bar.AuraAreas.WeakenedSoul)
+    assert.same({ "compactCurableEdge" }, SortedKeys(bar.Auras.slots))
+    assert.equal(46, bar.nameRoom)
+    assert.same({ bar.AuraAreas.Debuffs, "LEFT", -1, 0 }, bar.Status.points.RIGHT)
   end)
 
   it("starts a big bar's name 4 pixels down, inside its lit edge, with the lines under it moved down too", function()
@@ -526,7 +556,7 @@ describe("logging in", function()
 
   describe("the role letter", function()
     -- The stand-in measures 5 pixels a character: "Yolo" is 20, a letter 5
-    local BIG_ROOM, COMPACT_ROOM = 92, 46
+    local BIG_ROOM, COMPACT_ROOM = 92, 39
 
     local function Seat(bar, unit)
       bar.scripts.OnAttributeChanged(bar, "unit", unit)
@@ -2234,7 +2264,8 @@ describe("logging in", function()
     assert.equal("self:SetWidth(66) self:SetHeight(20)", mine:GetAttribute("initialConfigFunction"))
     assert.equal("self:SetWidth(66) self:SetHeight(10)", pets:GetAttribute("initialConfigFunction"))
     local bar = mine:GetAttribute("child1")
-    assert.same({ "compactCurableEdge", "prayerOfMendingMark", "renewMark" }, SortedKeys(bar.Auras.slots))
+    assert.same({ "compactCurableEdge", "prayerOfMendingMark", "renewMark", "shieldMark", "weakenedSoulMark" },
+      SortedKeys(bar.Auras.slots))
     assert.same(SortedKeys(other:GetAttribute("child1").Auras.slots), SortedKeys(bar.Auras.slots))
     assert.same({ "prayerOfMendingMark" }, SortedKeys(pets:GetAttribute("child1").Auras.slots))
     assert.same({ "TOPLEFT", mine, "BOTTOMLEFT", 0, -2 }, pets.anchor)   -- my pets under me
