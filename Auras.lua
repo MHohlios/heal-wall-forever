@@ -41,13 +41,14 @@ ns.AURA_RULES = {
     candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS, isPriorityAura = true },
   },
   -- D9 and D11, grey: crowd control or a priority debuff I can't cure, to heal through.
-  -- "!RAID" is the game's own negation, so a curable one never matches.
+  -- "!RAID" and "!CROWD_CONTROL" are the game's own negation, so a curable one never
+  -- matches, and a priority debuff that is crowd control shows once, as crowd control.
   uncurableCrowdControl = {
     filter = "HARMFUL|CROWD_CONTROL|!RAID",
     candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS },
   },
   uncurablePriority = {
-    filter = "HARMFUL|!RAID",
+    filter = "HARMFUL|!RAID|!CROWD_CONTROL",
     candidates = { maxDuration = ns.LONG_DEBUFF_SECONDS, isPriorityAura = true },
   },
 

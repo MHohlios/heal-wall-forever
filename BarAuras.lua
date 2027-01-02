@@ -17,7 +17,6 @@ local RENEW_GREEN = { 0.25, 0.75, 0.35 }
 local MENDING_GOLD = { 0.91, 0.77, 0.28 }
 local SHIELD_WHITE, SHIELD_BORDER = { 0.9, 0.94, 1 }, { 0.35, 0.48, 0.72 }
 local WEAKENED_SOUL_RED = { 0.63, 0.23, 0.16 }
-local BAR_BACKGROUND = { 0.08, 0.08, 0.08 }   -- as Bar.lua's, behind the health bar
 local UNCURABLE_GREY = { 0x9a / 255, 0xa0 / 255, 0xa6 / 255 }   -- can't dispel: heal through it
 local CHARM_MAGENTA = { 0x8a / 255, 0x1f / 255, 0x5c / 255 }
 
@@ -34,7 +33,8 @@ local DISPEL_COLORS = {
 
 local cureLabels = {}
 local debuffLabels = {}   -- { button, text } for every debuff icon built
-local curableMarks = {}   -- { edge, cover = textures, fill = texture } for every curable edge built
+local curableEdges = {}   -- the lines of every curable edge built
+local wholeBarFills = {}   -- the texture of every Whole-bar fill built
 
 local function SmallText(button)
   local text = button:CreateFontString(nil, "OVERLAY")
@@ -161,12 +161,11 @@ local SIDES = {
 }
 local INWARD = { TOPLEFT = { 1, -1 }, TOPRIGHT = { -1, -1 }, BOTTOMLEFT = { 1, 1 }, BOTTOMRIGHT = { -1, 1 } }
 
--- Four lines of one thickness running round the inside of the button, inset from its edge,
--- in the overlay layer unless given another
-local function AddOutline(button, inset, thickness, layer)
+-- Four lines of one thickness running round the inside of the button, inset from its edge
+local function AddOutline(button, inset, thickness)
   local lines = {}
   for _, side in ipairs(SIDES) do
-    local line = button:CreateTexture(nil, layer or "OVERLAY")
+    local line = button:CreateTexture(nil, "OVERLAY")
     for _, corner in ipairs({ side[1], side[2] }) do
       line:SetPoint(corner, INWARD[corner][1] * inset, INWARD[corner][2] * inset)
     end
@@ -201,28 +200,32 @@ end
 local BuildLoudEdge = LoudEdgeBuilder(LOUD_EDGE)
 local BuildCompactLoudEdge = LoudEdgeBuilder(COMPACT_LOUD_EDGE)
 
--- D12: the curable edge, or the Whole-bar look: the health fill in the type color
-local function ShowCurableLook(mark)
-  local wholeBar = HealWallDB.curableDebuffLook == "bar"
-  for _, line in ipairs(mark.edge) do line:SetAlpha(wholeBar and 0 or 1) end
-  for _, line in ipairs(mark.cover) do line:SetAlpha(wholeBar and 1 or 0) end
-  mark.fill:SetAlpha(wholeBar and 1 or 0)
+-- D12: the curable edge, or the Whole-bar look: the health fill in the type color. Each
+-- is built on every bar and shown as the saved look says.
+local function IsWholeBar() return HealWallDB.curableDebuffLook == "bar" end
+local function ShowEdgeLook(lines)
+  for _, line in ipairs(lines) do line:SetAlpha(IsWholeBar() and 0 or 1) end
 end
+local function ShowFillLook(fill) fill:SetAlpha(IsWholeBar() and 1 or 0) end
 
--- The curable edge, with the Whole-bar color over the health fill, shown as the saved look
--- says. Under the color, the bar's background hides the lower marks' edges, as the
--- curable edge does.
 local function CurableEdgeBuilder(thickness)
-  return function(button, bar)
-    local mark = { edge = AddEdge(button, thickness), cover = AddOutline(button, 0, thickness + KEYLINE, "BORDER") }
-    for _, line in ipairs(mark.cover) do line:SetColorTexture(unpack(BAR_BACKGROUND)) end
-    mark.fill = button:CreateTexture(nil, "ARTWORK")
-    mark.fill:SetAllPoints(bar.Health:GetStatusBarTexture())
-    AddTypeColor(button, mark.fill)
-    ShowCurableLook(mark)
-    curableMarks[#curableMarks + 1] = mark
+  return function(button)
+    local lines = AddEdge(button, thickness)
+    ShowEdgeLook(lines)
+    curableEdges[#curableEdges + 1] = lines
     PassClicksThrough(button, false)
   end
+end
+
+-- The Whole-bar color, in a frame of its own under the grey and mind-control edges so they
+-- still frame it
+local function BuildWholeBarFill(button, bar)
+  local fill = button:CreateTexture(nil, "ARTWORK")
+  fill:SetAllPoints(bar.Health:GetStatusBarTexture())
+  AddTypeColor(button, fill)
+  ShowFillLook(fill)
+  wholeBarFills[#wholeBarFills + 1] = fill
+  PassClicksThrough(button, false)
 end
 
 -- D9: a grey edge for a debuff I can't cure
@@ -291,6 +294,9 @@ end
 -- showing), its look and, for an edge, its frame level above the health bar's
 local SPOTS = {
   debuffName = { rule = "curableDebuffs", area = "DebuffName", build = BuildDebuffName, sort = NEWEST_FIRST },
+  wholeBar = {
+    rule = "curableDebuffs", build = BuildWholeBarFill, sort = NEWEST_FIRST, level = ns.WHOLE_BAR_LEVEL,
+  },
   curableEdge = {
     rule = "curableDebuffs", build = CurableEdgeBuilder(CURABLE_EDGE), sort = NEWEST_FIRST,
     level = ns.CURABLE_EDGE_LEVEL,
@@ -313,13 +319,9 @@ local SPOTS = {
   compactUncurablePriority = {
     rule = "uncurablePriority", build = BuildCompactUncurableEdge, level = ns.UNCURABLE_LEVEL,
   },
-  -- A grey debuff's name on the status line, over a Whole-bar color and under the icons
+  -- A grey crowd control debuff's name on the status line, over a Whole-bar color and under the icons
   uncurableCrowdControlName = {
     rule = "uncurableCrowdControl", area = "UncurableName", build = BuildDebuffName, sort = NEWEST_FIRST,
-    level = ns.LABEL_LEVEL,
-  },
-  uncurablePriorityName = {
-    rule = "uncurablePriority", area = "UncurableName", build = BuildDebuffName, sort = NEWEST_FIRST,
     level = ns.LABEL_LEVEL,
   },
   renew = { area = "Renew", build = BuildTimedIcon },
@@ -339,7 +341,7 @@ local SPOTS = {
 function ns.AddBarAuras(bar)
   local areas = bar.AuraAreas
   local container = CreateFrame("AuraContainer", nil, bar.Health, "CustomAuraContainerTemplate")
-  container:SetPoint("BOTTOMRIGHT", areas.Debuffs)
+  container:SetPoint("BOTTOMRIGHT", areas.DebuffRow)
   container:SetFlowLayoutAnchorPoint("BOTTOMRIGHT")
   container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Left, AnchorUtil.FlowDirection.Up)
   -- The header hasn't given every bar a unit yet; a hidden bar's container shows nothing
@@ -360,19 +362,18 @@ function ns.AddBarAuras(bar)
     initializeFrame = bar.parts.isCompact and BuildCompactDebuffIcon or BuildDebuffIcon,
     layout = { elementWidth = icon, elementHeight = icon, elementSpacing = ns.DEBUFF_SPACING },
   })
-  -- D9: a grey debuff's icon comes next in the same row, left of the curable ones
-  if bar.parts.showsUncurableIcons then
-    for _, key in ipairs({ "uncurableCrowdControl", "uncurablePriority" }) do
-      local rule = rules[key]
-      container:AddAuraGroup(key .. "Icon", rule.filter, {
-        maxFrameCount = 1,
-        candidateFilters = rule.candidates,
-        sortMethod = NEWEST_FIRST.sortMethod,
-        sortDirection = NEWEST_FIRST.sortDirection,
-        initializeFrame = BuildUncurableIcon,
-        layout = { elementWidth = icon, elementHeight = icon, groupSpacing = ns.DEBUFF_SPACING },
-      })
-    end
+  -- D9: a grey crowd control debuff's icon comes next in the same row, left of the curable
+  -- ones. A grey priority debuff is its edge alone.
+  if bar.parts.showsUncurableIcon then
+    local rule = rules.uncurableCrowdControl
+    container:AddAuraGroup("uncurableCrowdControlIcon", rule.filter, {
+      maxFrameCount = 1,
+      candidateFilters = rule.candidates,
+      sortMethod = NEWEST_FIRST.sortMethod,
+      sortDirection = NEWEST_FIRST.sortDirection,
+      initializeFrame = BuildUncurableIcon,
+      layout = { elementWidth = icon, elementHeight = icon, groupSpacing = ns.DEBUFF_SPACING },
+    })
   end
   for _, key in ipairs(bar.parts.spots) do
     local spot = SPOTS[key]
@@ -389,7 +390,8 @@ end
 function ns.SetCurableDebuffLook(look)
   HealWallDB.curableDebuffLook = look
   ns.WhenOutOfCombat("curableDebuffLook", function()
-    for _, mark in ipairs(curableMarks) do ShowCurableLook(mark) end
+    for _, lines in ipairs(curableEdges) do ShowEdgeLook(lines) end
+    for _, fill in ipairs(wholeBarFills) do ShowFillLook(fill) end
   end)
 end
 
