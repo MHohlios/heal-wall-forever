@@ -1230,9 +1230,9 @@ describe("logging in", function()
       for _, frame in ipairs(addon.frames) do
         if rawget(frame, "chip") then cards = cards + 1 end
       end
-      assert.equal(8, cards)
+      assert.equal(9, cards)
       for _, text in ipairs({ "LAYOUT", "BEHAVIOUR", "SPECS", "MOUSE BUTTONS", "BUTTON",
-        "OUT OF COMBAT", "IN COMBAT TOO", "REMIND ME", "All characters", "Only Fikus" }) do
+        "OUT OF COMBAT", "IN COMBAT TOO", "SPEC", "REMIND ME", "All characters", "Only Fikus" }) do
         assert.is_true(Shows(text), text)
       end
       assert.is_false(Shows("MY RAID GROUPS"))
@@ -2038,7 +2038,7 @@ describe("logging in", function()
     assert.equal(_G.HealWallCompact1, _G.HealWallCompact5.anchor[2])
     assert.same(myAnchor, _G.HealWallMyGroup.anchor)
     -- The screen keeps room for the raid groups' first row, and for the buff button above
-    assert.same({ -281, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -281, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     LayOut(LEFT_RAID)
     local ring = _G.HealWallDragRing
@@ -2054,7 +2054,7 @@ describe("logging in", function()
 
     _G.HealWall.SetRaidSide("right")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
-    assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ 0, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
     LayOut(FULL_RAID)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, ring.anchor)
   end)
@@ -2062,11 +2062,11 @@ describe("logging in", function()
   it("keeps no room on screen for raid groups on the left outside a raid", function()
     LogIn()
     _G.HealWall.SetRaidSide("left")
-    assert.same({ 0, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ 0, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     addon.raidGroup = 3
     fire("GROUP_ROSTER_UPDATE")
-    assert.same({ -281, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -281, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("moves the raid groups to the chosen side only once combat ends", function()
@@ -2189,7 +2189,7 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -414, -14 }, _G.HealWallBig3.anchor)
     assert.equal(_G.HealWallMyGroup, _G.HealWallBig4.anchor[2])
     -- The screen keeps room for the big first row, and for the buff button above
-    assert.same({ -414, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -414, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("lays a raid out all small, four to a row with mine first, on either side", function()
@@ -2227,7 +2227,7 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -207, -12 }, _G.HealWallSmall3.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, -12 }, _G.HealWallMyGroupSmall.anchor)
     assert.equal(_G.HealWallMyGroupSmall, _G.HealWallSmall4.anchor[2])
-    assert.same({ -207, 70, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -207, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
     LayOut({
       MyGroupSmall = { right = 106, top = 588, players = 480 },
       Small3 = { right = -101, top = 588, players = 480 },

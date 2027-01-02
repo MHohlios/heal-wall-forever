@@ -136,5 +136,6 @@ function ns.SetUpClicks()
     LoadBindings()
     if specGroup ~= previousGroup then ns.HideBindingsPopups() end
     ns.RefreshSettings("Clicks")
+    ns.RefreshSettings("Consumables")   -- it marks the spec in use
   end)
 end

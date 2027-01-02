@@ -106,12 +106,18 @@ The choice is shared by all your characters, and a change made in combat applies
 Every class also gets consumable reminders, out of combat, in a row of small icons just above
 the frame, under the buff button. HealWall checks whether you're alone, in a party or in a raid
 and shows the consumables you want there and lack. A red icon is a buff on you that's missing
-or has under 2 minutes left: click it to eat, drink or apply one from your bags. Food eats the
-best buff food you carry and are high enough level for, and Brilliant Mana Oil goes on your
+or has under 2 minutes left: click it to eat, drink or apply one from your bags. Any buff food
+eats the best buff food you carry and are high enough level for, and a weapon oil goes on your
 main hand. A grey icon with "0" means you have none. An orange icon with "3/5" is a potion
 you carry fewer of than you want; clicking it does nothing. Hover an icon for its name and
-how many you carry. The Consumables page in HealWall's settings ticks each one for
-Solo, Group and Raid, for this character. By default you're reminded of food everywhere, mana
+how many you carry.
+
+The Consumables page in HealWall's settings has a row for each type: Food, Alcohol, three
+Elixirs (they stack), Flask, Weapon oil, Mana potion and Healing potion. Each row's pull-down
+picks which item you want, cheaper ones included, or None, with Solo, Group and Raid boxes
+beside it. An elixir picked twice reminds you once. Each spec keeps its own list, for this
+character: the reminders follow the spec you're in, and "Consumables for" at the top picks
+which spec's list you're editing. By default both specs remind you of food everywhere, mana
 potions in groups and raids, and the pricier elixirs, rum and mana oil only in raids.
 
 ## Install

@@ -122,43 +122,80 @@ classes see nothing.
 | ID | Requirement |
 |---|---|
 | K1 | Out of combat, a row of small icons under the missing-buff button and its tiles shows each consumable I want where I am and lack. Solo is not in a group, Group is a party and Raid is a raid. |
-| K2 | A buff on me shows in red when it's missing or has under 2 minutes left. Clicking it uses one from my bags; Brilliant Mana Oil goes on my main hand. With none in my bags it's grey with a "0" and does nothing. |
-| K3 | Well Fed counts any buff food, and a click eats the best buff food I carry and am high enough level to eat. |
+| K2 | A buff on me shows in red when it's missing or has under 2 minutes left. Clicking it uses one from my bags; a weapon oil goes on my main hand. With none in my bags it's grey with a "0" and does nothing. |
+| K3 | Any buff food counts every buff food, and a click eats the best buff food I carry and am high enough level to eat. |
 | K4 | A potion to carry shows in orange with "have/want", such as "3/5", when I carry fewer than I want. A click does nothing. |
 | K5 | Hovering an icon names it, says where it's missing and how many I carry. |
-| K6 | A Consumables page in the settings ticks each consumable for Solo, Group and Raid, for this character. |
+| K6 | A Consumables page in the settings has a row for each type: Food, Alcohol, three Elixir rows, Flask, Weapon oil, Mana potion and Healing potion. Each row's pull-down picks one of its type's items, with its cost, or None, and ticks it for Solo, Group and Raid, for this character. An item picked in two rows reminds me once. |
+| K7 | Each spec group keeps its own rows. The reminders follow the spec in use; a spec change in combat applies when combat ends. A "Consumables for" switch on its own card above the table picks which spec's rows the page edits, marking the one in use. A character with one spec sees no switch. |
 
-The list is fixed; adding my own items is left for later. Every class sees it.
+The lists are fixed; adding my own items is left for later. Every class sees them. Each
+type's items, in the order its pull-down lists them after None:
 
-| Consumable | Cost | Defaults | Wanted |
-|---|---|---|---|
-| Well Fed (any buff food) | $ | Solo, Group, Raid | |
-| Rumsey Rum Black Label (+15 Stamina) | $ | Raid | |
-| Elixir of Greater Intellect | $$ | Raid | |
-| Greater Mageblood Elixir (mana per 5) | $$ | Raid | |
-| Flask of Distilled Wisdom | $$$ | none | |
-| Brilliant Mana Oil | $$ | Raid | |
-| Major Mana Potion | $$ | Group, Raid | 5, or 10 in raids |
-| Major Healing Potion | $ | none | 3 |
+| Type | Items (cost) |
+|---|---|
+| Food | Any buff food ($), Nightfin Soup ($), Runn Tum Tuber Surprise ($) |
+| Alcohol | Rumsey Rum Black Label, Rumsey Rum Dark, Rumsey Rum Light, Gordok Green Grog (all $) |
+| Elixir | Elixir of Wisdom ($), Elixir of Greater Intellect ($$), Mageblood Elixir ($), Greater Mageblood Elixir ($$), Arcane Elixir ($$), Greater Arcane Elixir ($$$), Elixir of Shadow Power ($$), Elixir of Fortitude ($) |
+| Flask | Flask of Distilled Wisdom, Flask of Supreme Power (both $$$) |
+| Weapon oil | Lesser Mana Oil ($), Brilliant Mana Oil ($$), Lesser Wizard Oil ($), Wizard Oil ($), Brilliant Wizard Oil ($$) |
+| Mana potion | Superior Mana Potion ($), Major Mana Potion ($$): 5 wanted, or 10 in raids |
+| Healing potion | Superior Healing Potion ($), Major Healing Potion ($): 3 wanted |
+
+Both specs start with the rows from before the pull-downs, keeping what I ticked:
+
+| Row | Starts with | Defaults |
+|---|---|---|
+| Food | Any buff food | Solo, Group, Raid |
+| Alcohol | Rumsey Rum Black Label | Raid |
+| Elixir | Elixir of Greater Intellect | Raid |
+| Elixir | Greater Mageblood Elixir | Raid |
+| Elixir | None | none |
+| Flask | Flask of Distilled Wisdom | none |
+| Weapon oil | Brilliant Mana Oil | Raid |
+| Mana potion | Major Mana Potion | Group, Raid |
+| Healing potion | Major Healing Potion | none |
 
 Every item, buff spell and enchant ID comes from the Forever client's own data for build
 1.60.1.71427, read from wago.tools' DB2 tables (`ItemSparse`, `Item`, `ItemXItemEffect`,
 `ItemEffect`, `SpellEffect`, `SpellName`, `SpellItemEnchantment`). Each item's use spell is the
-buff it leaves, except Brilliant Mana Oil, whose spell 25123 puts enchant 2629 on the weapon:
+buff it leaves, except the oils, whose spells put an enchant on the weapon, and the two named
+foods, whose "Nutritious Food" spell triggers the Well Fed buff checked:
 
 | Item | Item ID | Buff checked |
 |---|---|---|
+| Nightfin Soup | 13931 | aura 1249520 |
+| Runn Tum Tuber Surprise | 18254 | aura 1248421 |
 | Rumsey Rum Black Label | 21151 | aura 25804 |
+| Rumsey Rum Dark | 21114 | aura 25722 |
+| Rumsey Rum Light | 20709 | aura 25037 |
+| Gordok Green Grog | 18269 | aura 22789 |
+| Elixir of Wisdom | 3383 | aura 3166 |
 | Elixir of Greater Intellect | 9179 | aura 11396 |
+| Mageblood Elixir | 20007 | aura 24363 |
 | Greater Mageblood Elixir | 250341 | aura 1250948 |
+| Arcane Elixir | 9155 | aura 11390 |
+| Greater Arcane Elixir | 13454 | aura 17539 |
+| Elixir of Shadow Power | 9264 | aura 11474 |
+| Elixir of Fortitude | 250334 | aura 1250928 |
 | Flask of Distilled Wisdom | 13511 | aura 17627 |
+| Flask of Supreme Power | 13512 | aura 17628 |
+| Lesser Mana Oil | 20747 | main-hand enchant 2625 |
 | Brilliant Mana Oil | 20748 | main-hand enchant 2629 |
+| Lesser Wizard Oil | 20746 | main-hand enchant 2626 |
+| Wizard Oil | 20750 | main-hand enchant 2627 |
+| Brilliant Wizard Oil | 20749 | main-hand enchant 2628 |
+| Superior Mana Potion | 13443 | carried count |
 | Major Mana Potion | 13444 | carried count |
+| Superior Healing Potion | 3928 | carried count |
 | Major Healing Potion | 13446 | carried count |
 
-The Greater Mageblood Elixir row replaces the mockup's "Elixir of Major Mageblood", which
-doesn't exist in Forever. Of Forever's Mageblood elixirs it is the strongest, at 20 mana per
-5; the weaker Mageblood Elixir (item 20007, 12 mana per 5) is left out.
+Forever has no "Mageblood Potion"; its Mageblood Elixir (20007, 12 mana per 5) takes that
+place. Forever's Elixir of Fortitude is its own item, 250334, not the original's 3825, which
+Forever names Elixir of Lesser Fortitude. A few items also come as a second Forever copy of
+the same name that needs only level 1 (Rumsey Rum Dark 287972, Lesser Wizard Oil 287979,
+Superior Mana Potion 288897, Superior Healing Potion 288896) or level 40 (Major Healing Potion
+223913); HealWall counts and uses only the original.
 
 **Well Fed.** Forever reworked buff food: eating a "Nutritious Food" spell triggers one of a
 few shared "Well Fed" spells after a while, which then scale with level. HealWall keeps a
@@ -379,3 +416,4 @@ build this.
 | December 29, 2026 | One buff button for the whole raid; B1, B14, B15 and B17 to B19 revised. A Forever Prayer cast in a raid buffs the whole raid, not only my group, so the tiles beside each other group's label go, in every layout, and with them "My raid groups": its Buffs page card, `HealWallCharDB.raidGroups` and the label fade. The button and its tiles count every member shown, so the whole raid in a raid, and the Prayer threshold counts everyone in the raid who misses the buff. The Large button reads "<n> in the raid need it" in a raid and "<n> need it" outside one. A single cast goes to me, then my group, then the other groups in group order, skipping anyone out of range. A `raidGroups` already saved is left in place and read by nothing. The Buffs page's cards below Group buffs move up. A 40-player buff refresh now costs 235 game calls with everyone buffed and 253 with one missing, down from 278 and 297. |
 | December 30, 2026 | Prayers that need no candle; B15 and B16 revised. With the "no reagents" legacy point a Prayer needs no candle and costs about twice the single buff, so "Use a Prayer when" becomes Never / 2+ need it / 3+ / Always: a Prayer from 2, 3 or 1 who miss the buff. 3+ stays the default, and a character saved on the old "four" or "everyone", or any unknown value, reads as 3+ where the choice is read; nothing is rewritten. The choice and the candle count under it move to the top of the Buffs page's Out of combat card, above the buff checkboxes, and the Group buffs card goes. When the bags hold none of the Prayer's candle, HealWall asks `C_Spell.IsSpellUsable` (its results are never secret: SpellDocumentation.lua gives them no secret flag). Usable, or unusable only for lack of mana, means the Prayer needs no candle: it is cast with no candle warning, and its tooltip leaves out "Uses 1 Sacred Candle (<k> left)". Low mana still casts the single buff, as before. Without the point the game says it is unusable, and the red "No Sacred Candles: one at a time" and single casts stay. The benchmark's numbers are unchanged. |
 | January 1, 2027 | Shield and Weakened Soul on small bars. A priest's compact player bars, in All small and in the raid groups beside My group big, add two 6-pixel squares: a white one with a blue-grey border, 1 pixel before the Renew square in the top corner, while anyone's Power Word: Shield is on the unit, and a dark red one, 1 pixel before the debuff icon in the bottom corner, while my Weakened Soul is. The shield rule is `HELPFUL` with the ten ranks priests learn (17, 592, 600, 3747, 6065, 6066, 10898 to 10901, from SkillLineAbility in build 1.60.1.71427); the other spells of that name are monsters', items' and unlearnable copies. Weakened Soul reuses the big bars' trait rule. The name and role letter stop 1 pixel before the Shield square, 7 pixels sooner, and the status text 1 pixel before the Weakened Soul square. Big bars, pet bars and other classes' bars don't change. The benchmark's numbers are unchanged. |
+| January 1, 2027 | Consumables by spec; K3 and K6 revised, K7 added. The Remind me table becomes a row per type (Food, Alcohol, Elixir ×3, Flask, Weapon oil, Mana potion, Healing potion), each with a pull-down of its type's items and their cost dots, best and cheaper, plus None, and Solo, Group and Raid boxes. "Well Fed" becomes the Food row's "Any buff food", which works as before. Elixirs stack, so three rows pick from every elixir; one picked twice reminds once. Potion counts go with the row, whichever potion it picks. Each spec group keeps its rows in `HealWallCharDB.consumablesBySpec[group]`, each `{ type, item, contexts }` with `item` nil for None; the reminders and the row above the display follow the spec in use, read as the clicks read it, and a spec change in combat applies when combat ends. A "Consumables for: Holy · in use / Shadow" switch on a Spec card above the table picks which list the page edits, and the Remind me chip names it; a character with one spec has no Spec card. The first time the rows are read, both groups are filled from `HealWallCharDB.consumables` and the old defaults, so nothing ticked is lost; the old table stays saved. Every new item and its buff or enchant is checked in the same Forever build. The row above the display holds up to nine icons, so it is 225 pixels wide and the screen keeps 95 pixels right of my column, not 70. The benchmark's GROUP_ROSTER_UPDATE rises from 2,614 to 2,616 game calls, for the ninth icon's hiding; combat unit events and idle frames are unchanged. |

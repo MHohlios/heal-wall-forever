@@ -9,14 +9,30 @@ local NIGHTFIN_SOUP, DUMPLINGS, WOLF_STEAK, PROWLER_STEAK = 13931, 20452, 18045,
 local WELL_FED = 1249520   -- Nightfin Soup's buff
 local INTELLECT_ELIXIR, INTELLECT = 9179, 11396
 local MANA_OIL, MANA_OIL_ENCHANT = 20748, 2629
-local MANA_POTION = 13444
+local MANA_POTION, SUPERIOR_MANA_POTION = 13444, 13443
+local ELIXIRS = { 3, 4, 5 }   -- the Elixir rows
+
+-- Today's rows, with the picks and ticks given changed: each row's index mapped to
+-- { item, ticks }, where ticks such as "--x" are solo, group and raid, and item false is None
+local function Rows(changes)
+  local rows = ns.FirstConsumableRows(nil)
+  for index, change in pairs(changes or {}) do
+    if change[1] ~= nil then rows[index].item = change[1] or nil end
+    if change[2] then
+      for position, where in ipairs(ns.CONTEXTS) do
+        rows[index].contexts[where] = change[2]:sub(position, position) == "x"
+      end
+    end
+  end
+  return rows
+end
 
 -- The names of the reminders for this context, each with its item and count or have/want.
 -- have maps spell IDs to expiration times, enchant is the main hand's { enchantID,
 -- expiration } and bags maps item IDs to counts.
 local function Reminders(context, have, options)
   options = options or {}
-  local reminders, nextDue = ns.ConsumableReminders(context, options.choices, NOW, {
+  local reminders, nextDue = ns.ConsumableReminders(context, options.rows or Rows(), NOW, {
     expirationOf = function(spellID) return (have or {})[spellID] end,
     enchantExpiration = function(enchantID)
       local enchant = options.enchant
@@ -40,6 +56,17 @@ local function Reminders(context, have, options)
   return shown, nextDue
 end
 
+-- Each row's type and the names its pull-down offers
+local function Choices()
+  local choices = {}
+  for index, rowType in ipairs(ns.CONSUMABLE_ROWS) do
+    local names = {}
+    for _, consumable in ipairs(rowType.choices) do names[#names + 1] = consumable.name end
+    choices[index] = rowType.name .. ": " .. table.concat(names, ", ")
+  end
+  return choices
+end
+
 describe("where I am", function()
   it("is solo alone, a group in a party and a raid in a raid", function()
     assert.equal("solo", ns.ConsumableContext(false, false))
@@ -48,25 +75,62 @@ describe("where I am", function()
   end)
 end)
 
-describe("the consumables I want", function()
-  it("keeps the pricey ones to raids by default", function()
-    assert.same({ "Well Fed none" }, (Reminders("solo")))
-    assert.same({ "Well Fed none", "Major Mana Potion 0/5" }, (Reminders("group")))
+describe("the rows", function()
+  it("go by type, three of them elixirs, each offering its type's items", function()
+    local elixirs = "Elixir: Elixir of Wisdom, Elixir of Greater Intellect, Mageblood Elixir, "
+      .. "Greater Mageblood Elixir, Arcane Elixir, Greater Arcane Elixir, Elixir of Shadow Power, Elixir of Fortitude"
     assert.same({
-      "Well Fed none", "Rumsey Rum Black Label none", "Elixir of Greater Intellect none",
+      "Food: Any buff food, Nightfin Soup, Runn Tum Tuber Surprise",
+      "Alcohol: Rumsey Rum Black Label, Rumsey Rum Dark, Rumsey Rum Light, Gordok Green Grog",
+      elixirs, elixirs, elixirs,
+      "Flask: Flask of Distilled Wisdom, Flask of Supreme Power",
+      "Weapon oil: Lesser Mana Oil, Brilliant Mana Oil, Lesser Wizard Oil, Wizard Oil, Brilliant Wizard Oil",
+      "Mana potion: Superior Mana Potion, Major Mana Potion",
+      "Healing potion: Superior Healing Potion, Major Healing Potion",
+    }, Choices())
+  end)
+
+  it("start from today's picks and defaults, keeping the pricey ones to raids", function()
+    assert.same({ "Any buff food none" }, (Reminders("solo")))
+    assert.same({ "Any buff food none", "Major Mana Potion 0/5" }, (Reminders("group")))
+    assert.same({
+      "Any buff food none", "Rumsey Rum Black Label none", "Elixir of Greater Intellect none",
       "Greater Mageblood Elixir none", "Brilliant Mana Oil none", "Major Mana Potion 0/10",
     }, (Reminders("raid")))
   end)
 
-  it("follows what I tick and untick, leaving the rest at their defaults", function()
-    local choices = {
+  it("start from what I ticked and unticked before rows had pull-downs", function()
+    local rows = ns.FirstConsumableRows({
       ["Well Fed"] = { solo = false },
       ["Flask of Distilled Wisdom"] = { solo = true },
+      ["Greater Mageblood Elixir"] = { raid = false },
       ["Major Healing Potion"] = { solo = true },
-    }
+    })
+    local function Row(index) return { rows[index].type, rows[index].item, rows[index].contexts } end
+    assert.same({ "Food", "Any buff food", { solo = false, group = true, raid = true } }, Row(1))
+    assert.same({ "Elixir", "Greater Mageblood Elixir", { solo = false, group = false, raid = false } }, Row(4))
+    assert.same({ "Elixir", nil, { solo = false, group = false, raid = false } }, Row(5))
+    assert.same({ "Flask", "Flask of Distilled Wisdom", { solo = true, group = false, raid = false } }, Row(6))
     assert.same({ "Flask of Distilled Wisdom none", "Major Healing Potion 0/3" },
-      (Reminders("solo", nil, { choices = choices })))
-    assert.same({ "Well Fed none", "Major Mana Potion 0/5" }, (Reminders("group", nil, { choices = choices })))
+      (Reminders("solo", nil, { rows = rows })))
+    assert.same({ "Any buff food none", "Major Mana Potion 0/5" }, (Reminders("group", nil, { rows = rows })))
+  end)
+
+  it("remind me of nothing when set to None, whatever they tick", function()
+    local rows = Rows({ [1] = { false, "xxx" }, [8] = { false, "xxx" } })
+    assert.same({}, (Reminders("solo", nil, { rows = rows })))
+    assert.same({}, (Reminders("group", nil, { rows = rows })))
+  end)
+
+  it("remind me once of an elixir picked twice, wherever either wants it", function()
+    local rows = Rows({
+      [ELIXIRS[1]] = { "Elixir of Shadow Power", "--x" }, [ELIXIRS[2]] = { false },
+      [ELIXIRS[3]] = { "Elixir of Shadow Power", "xxx" },
+    })
+    assert.same({ "Any buff food none", "Elixir of Shadow Power none" }, (Reminders("solo", nil, { rows = rows })))
+    local raid = Reminders("raid", nil, { rows = rows })
+    assert.same({ "Any buff food none", "Rumsey Rum Black Label none", "Elixir of Shadow Power none",
+      "Brilliant Mana Oil none", "Major Mana Potion 0/10" }, raid)
   end)
 end)
 
@@ -74,15 +138,15 @@ describe("buffs on me", function()
   it("counts any buff food as Well Fed, and eats the best food I carry", function()
     assert.same({}, (Reminders("solo", { [WELL_FED] = PERMANENT })))
     local bags = { [WOLF_STEAK] = 4, [NIGHTFIN_SOUP] = 2, [DUMPLINGS] = 1 }
-    assert.same({ "Well Fed 20452×1" }, (Reminders("solo", nil, { bags = bags })))
+    assert.same({ "Any buff food 20452×1" }, (Reminders("solo", nil, { bags = bags })))
   end)
 
   it("eats the best food I'm high enough level for, never one I can't eat yet", function()
     local bags = { [PROWLER_STEAK] = 5, [DUMPLINGS] = 2, [NIGHTFIN_SOUP] = 3 }
-    assert.same({ "Well Fed 238637×5" }, (Reminders("solo", nil, { bags = bags, level = 55 })))
-    assert.same({ "Well Fed 20452×2" }, (Reminders("solo", nil, { bags = bags, level = 54 })))
-    assert.same({ "Well Fed 13931×3" }, (Reminders("solo", nil, { bags = bags, level = 44 })))
-    assert.same({ "Well Fed none" }, (Reminders("solo", nil, { bags = bags, level = 34 })))
+    assert.same({ "Any buff food 238637×5" }, (Reminders("solo", nil, { bags = bags, level = 55 })))
+    assert.same({ "Any buff food 20452×2" }, (Reminders("solo", nil, { bags = bags, level = 54 })))
+    assert.same({ "Any buff food 13931×3" }, (Reminders("solo", nil, { bags = bags, level = 44 })))
+    assert.same({ "Any buff food none" }, (Reminders("solo", nil, { bags = bags, level = 34 })))
   end)
 
   it("counts the subclass 8 foods' buffs as Well Fed, whatever they're called", function()
@@ -93,28 +157,34 @@ describe("buffs on me", function()
   end)
 
   it("eats Smoked Redgill at level 35", function()
-    assert.same({ "Well Fed 232438×2" }, (Reminders("solo", nil, { bags = { [232438] = 2 }, level = 35 })))
+    assert.same({ "Any buff food 232438×2" }, (Reminders("solo", nil, { bags = { [232438] = 2 }, level = 35 })))
+  end)
+
+  it("wants a named food's own buff, eating that food", function()
+    local rows = Rows({ [1] = { "Runn Tum Tuber Surprise" } })
+    local bags = { [NIGHTFIN_SOUP] = 2, [18254] = 3 }
+    assert.same({ "Runn Tum Tuber Surprise 18254×3" }, (Reminders("solo", { [WELL_FED] = PERMANENT },
+      { rows = rows, bags = bags })))
+    assert.same({}, (Reminders("solo", { [1248421] = PERMANENT }, { rows = rows })))
   end)
 
   it("counts a buff with under 2 minutes left as missing, and says when the next runs low", function()
-    local choices = { ["Elixir of Greater Intellect"] = { solo = true } }
+    local rows = Rows({ [ELIXIRS[1]] = { nil, "x--" } })
     local bags = { [INTELLECT_ELIXIR] = 4 }
     local missing, nextDue = Reminders("solo", { [WELL_FED] = NOW + 900, [INTELLECT] = NOW + 119 },
-      { choices = choices, bags = bags })
+      { rows = rows, bags = bags })
     assert.same({ "Elixir of Greater Intellect 9179×4" }, missing)
     assert.equal(NOW + 780, nextDue)
 
-    missing, nextDue = Reminders("solo", { [WELL_FED] = NOW + 900, [INTELLECT] = NOW + 120 }, { choices = choices })
+    missing, nextDue = Reminders("solo", { [WELL_FED] = NOW + 900, [INTELLECT] = NOW + 120 }, { rows = rows })
     assert.same({}, missing)
     assert.equal(NOW, nextDue)
   end)
 
-  it("looks for Brilliant Mana Oil on my main hand, not in my auras", function()
-    local raidOnly = { ["Well Fed"] = { raid = false }, ["Rumsey Rum Black Label"] = { raid = false },
-      ["Elixir of Greater Intellect"] = { raid = false }, ["Greater Mageblood Elixir"] = { raid = false },
-      ["Major Mana Potion"] = { raid = false } }
+  it("looks for the weapon oil on my main hand, not in my auras", function()
+    local oilOnly = Rows({ [1] = { false }, [2] = { false }, [3] = { false }, [4] = { false }, [8] = { false } })
     local function Oil(enchant)
-      return Reminders("raid", nil, { choices = raidOnly, enchant = enchant, bags = { [MANA_OIL] = 2 } })
+      return Reminders("raid", nil, { rows = oilOnly, enchant = enchant, bags = { [MANA_OIL] = 2 } })
     end
     assert.same({ "Brilliant Mana Oil 20748×2" }, (Oil(nil)))
     assert.same({ "Brilliant Mana Oil 20748×2" }, (Oil({ 2628, NOW + 1800 })))   -- another oil
@@ -126,13 +196,22 @@ describe("buffs on me", function()
 end)
 
 describe("potions to carry", function()
+  local wellFed = { [WELL_FED] = PERMANENT }
+  local potionsOnly = { [2] = { false }, [3] = { false }, [4] = { false }, [7] = { false } }
+
   it("wants more in raids, and is content with enough", function()
-    local wellFed = { [WELL_FED] = PERMANENT }
     assert.same({ "Major Mana Potion 3/5" }, (Reminders("group", wellFed, { bags = { [MANA_POTION] = 3 } })))
     assert.same({}, (Reminders("group", wellFed, { bags = { [MANA_POTION] = 5 } })))
-    local raid = { ["Rumsey Rum Black Label"] = { raid = false }, ["Elixir of Greater Intellect"] = { raid = false },
-      ["Greater Mageblood Elixir"] = { raid = false }, ["Brilliant Mana Oil"] = { raid = false } }
     assert.same({ "Major Mana Potion 5/10" },
-      (Reminders("raid", wellFed, { choices = raid, bags = { [MANA_POTION] = 5 } })))
+      (Reminders("raid", wellFed, { rows = Rows(potionsOnly), bags = { [MANA_POTION] = 5 } })))
+  end)
+
+  it("wants as many of whichever potion the row picks", function()
+    local rows = Rows({
+      [2] = { false }, [3] = { false }, [4] = { false }, [7] = { false },
+      [8] = { "Superior Mana Potion" }, [9] = { "Superior Healing Potion", "--x" },
+    })
+    assert.same({ "Superior Mana Potion 4/10", "Superior Healing Potion 0/3" },
+      (Reminders("raid", wellFed, { rows = rows, bags = { [SUPERIOR_MANA_POTION] = 4, [MANA_POTION] = 20 } })))
   end)
 end)
