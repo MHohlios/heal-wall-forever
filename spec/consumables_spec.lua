@@ -196,6 +196,20 @@ describe("buffs on me", function()
   end)
 end)
 
+describe("Forever's second copies of an item", function()
+  it("count and are used as the item, with the same buff, enchant or count", function()
+    local rows = Rows({
+      [1] = { false }, [2] = { "Rumsey Rum Dark", "xxx" }, [3] = { false }, [4] = { false },
+      [7] = { "Lesser Wizard Oil", "xxx" }, [8] = { "Superior Mana Potion" },
+      [9] = { "Superior Healing Potion", "xxx" },
+    })
+    -- Only copies, but for a Superior Mana Potion and enough Superior Healing Potions
+    local bags = { [287972] = 2, [287979] = 1, [288897] = 3, [13443] = 1, [288896] = 4 }
+    assert.same({ "Rumsey Rum Dark 287972×2", "Lesser Wizard Oil 287979×1", "Superior Mana Potion 4/10" },
+      (Reminders("raid", nil, { rows = rows, bags = bags })))
+  end)
+end)
+
 describe("potions to carry", function()
   local wellFed = { [WELL_FED] = PERMANENT }
   local potionsOnly = { [2] = { false }, [3] = { false }, [4] = { false }, [7] = { false } }

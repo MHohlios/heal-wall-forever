@@ -45,14 +45,15 @@ for _, foods in ipairs(BUFF_FOODS_BY_LEVEL) do
   end
 end
 
--- A buff on me from one item. A buff's items are those that give it: clicking uses the
--- first I carry and am high enough level for, where levels gives the level an item needs,
--- and iconItem is the item to picture it by, when not the first.
-local function Buff(name, cost, itemID, buffID)
-  return { name = name, cost = cost, items = { itemID }, buffs = { buffID } }
+-- A consumable's items are those that give it, and clicking uses the first I carry. copyID
+-- is Forever's second item of the same name and effect, when there is one.
+
+-- A buff on me from one item, or its copy
+local function Buff(name, cost, itemID, buffID, copyID)
+  return { name = name, cost = cost, items = { itemID, copyID }, buffs = { buffID } }
 end
 
--- One buff food, eaten only at the level it needs
+-- One buff food, eaten only at the level it needs: levels gives the level each food needs
 local function NamedFood(name, itemID, buffID)
   local food = Buff(name, "$", itemID, buffID)
   food.levels = FOOD_LEVELS
@@ -60,15 +61,15 @@ local function NamedFood(name, itemID, buffID)
 end
 
 -- A weapon oil: an enchant on my main hand, not an aura
-local function Oil(name, cost, itemID, enchantID)
-  return { name = name, cost = cost, items = { itemID }, enchant = enchantID }
+local function Oil(name, cost, itemID, enchantID, copyID)
+  return { name = name, cost = cost, items = { itemID, copyID }, enchant = enchantID }
 end
 
--- A potion to carry, wanted as many as its row wants in each context
+-- A potion to carry, wanted as many as its row wants in each context, the copy counted too
 local MANA_POTIONS = { solo = 5, group = 5, raid = 10 }
 local HEALING_POTIONS = { solo = 3, group = 3, raid = 3 }
-local function Potion(name, cost, itemID, wanted)
-  return { name = name, cost = cost, item = itemID, wanted = wanted }
+local function Potion(name, cost, itemID, wanted, copyID)
+  return { name = name, cost = cost, items = { itemID, copyID }, wanted = wanted }
 end
 
 ns.ANY_BUFF_FOOD = "Any buff food"
@@ -90,7 +91,7 @@ local ALCOHOL = {
   name = "Alcohol",
   choices = {
     Buff("Rumsey Rum Black Label", "$", 21151, 25804),
-    Buff("Rumsey Rum Dark", "$", 21114, 25722),
+    Buff("Rumsey Rum Dark", "$", 21114, 25722, 287972),
     Buff("Rumsey Rum Light", "$", 20709, 25037),
     Buff("Gordok Green Grog", "$", 18269, 22789),
   },
@@ -120,7 +121,7 @@ local WEAPON_OIL = {
   choices = {
     Oil("Lesser Mana Oil", "$", 20747, 2625),
     Oil("Brilliant Mana Oil", "$$", 20748, 2629),
-    Oil("Lesser Wizard Oil", "$", 20746, 2626),
+    Oil("Lesser Wizard Oil", "$", 20746, 2626, 287979),
     Oil("Wizard Oil", "$", 20750, 2627),
     Oil("Brilliant Wizard Oil", "$$", 20749, 2628),
   },
@@ -129,14 +130,14 @@ local MANA_POTION = {
   name = "Mana potion",
   choices = {
     Potion("Major Mana Potion", "$$", 13444, MANA_POTIONS),
-    Potion("Superior Mana Potion", "$", 13443, MANA_POTIONS),
+    Potion("Superior Mana Potion", "$", 13443, MANA_POTIONS, 288897),
   },
 }
 local HEALING_POTION = {
   name = "Healing potion",
   choices = {
     Potion("Major Healing Potion", "$", 13446, HEALING_POTIONS),
-    Potion("Superior Healing Potion", "$", 3928, HEALING_POTIONS),
+    Potion("Superior Healing Potion", "$", 3928, HEALING_POTIONS, 288896),
   },
 }
 ns.CONSUMABLE_ROWS = { FOOD, ALCOHOL, ELIXIR, ELIXIR, ELIXIR, FLASK, WEAPON_OIL, MANA_POTION, HEALING_POTION }
@@ -179,7 +180,7 @@ end
 
 -- The item to picture a consumable by when I carry none
 function ns.PictureItem(consumable)
-  return consumable.iconItem or consumable.item or consumable.items[1]
+  return consumable.iconItem or consumable.items[1]
 end
 
 function ns.ConsumableContext(isInGroup, isInRaid)
@@ -235,7 +236,8 @@ function ns.ConsumableReminders(context, rows, now, look)
     local consumable = WantedIn(row, context)
     if consumable and not IsWantedAbove(rows, index, context, consumable) then
       if consumable.wanted then
-        local have, wanted = look.countOf(consumable.item), consumable.wanted[context]
+        local have, wanted = 0, consumable.wanted[context]
+        for _, itemID in ipairs(consumable.items) do have = have + look.countOf(itemID) end
         if have < wanted then
           reminders[#reminders + 1] = { consumable = consumable, count = have, wanted = wanted }
         end

@@ -193,9 +193,11 @@ foods, whose "Nutritious Food" spell triggers the Well Fed buff checked:
 Forever has no "Mageblood Potion"; its Mageblood Elixir (20007, 12 mana per 5) takes that
 place. Forever's Elixir of Fortitude is its own item, 250334, not the original's 3825, which
 Forever names Elixir of Lesser Fortitude. A few items also come as a second Forever copy of
-the same name that needs only level 1 (Rumsey Rum Dark 287972, Lesser Wizard Oil 287979,
-Superior Mana Potion 288897, Superior Healing Potion 288896) or level 40 (Major Healing Potion
-223913); HealWall counts and uses only the original.
+the same name that needs only level 1, with the same use spell: Rumsey Rum Dark 287972 (aura
+25722), Lesser Wizard Oil 287979 (enchant 2626), Superior Mana Potion 288897 (spell 17530)
+and Superior Healing Potion 288896 (spell 4042). HealWall counts and uses each copy as the
+item, the original first. Major Healing Potion 223913 is left out: its spell, 450106, heals
+1,500, not the original's 1,750.
 
 **Well Fed.** Forever reworked buff food: eating a "Nutritious Food" spell triggers one of a
 few shared "Well Fed" spells after a while, which then scale with level. HealWall keeps a

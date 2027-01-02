@@ -228,6 +228,16 @@ describe("the consumables row", function()
     assert.same({ "item20452 grey 0" }, Row())
   end)
 
+  it("uses Forever's second copy of an item when it's the one I carry", function()
+    LogIn()
+    local rows = _G.HealWallCharDB.consumablesBySpec[1]
+    rows[1].item = nil
+    rows[2] = { type = "Alcohol", item = "Rumsey Rum Dark", contexts = { solo = true } }
+    addon.bags[287972] = 2
+    Changed()
+    assert.same({ "item287972 red item:item:287972" }, Row())
+  end)
+
   describe("the Consumables page", function()
     local TYPES = {
       "Food", "Alcohol", "Elixir", "Elixir", "Elixir", "Flask", "Weapon oil", "Mana potion", "Healing potion",
