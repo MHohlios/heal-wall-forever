@@ -2038,8 +2038,9 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -281, -12 }, _G.HealWallCompact4.anchor)
     assert.equal(_G.HealWallCompact1, _G.HealWallCompact5.anchor[2])
     assert.same(myAnchor, _G.HealWallMyGroup.anchor)
-    -- The screen keeps room for the raid groups' first row, and for the buff button above
-    assert.same({ -281, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
+    -- The screen keeps room for the raid groups' first row, and for the buff button above,
+    -- which now lines up with my column's right edge
+    assert.same({ -281, 0, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     LayOut(LEFT_RAID)
     local ring = _G.HealWallDragRing
@@ -2055,7 +2056,7 @@ describe("logging in", function()
 
     _G.HealWall.SetRaidSide("right")
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 138, -12 }, _G.HealWallCompact1.anchor)
-    assert.same({ 0, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ 0, 96, 83, 0 }, _G.HealWallFrame.clampInsets)
     LayOut(FULL_RAID)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -4, 4 }, ring.anchor)
   end)
@@ -2063,11 +2064,12 @@ describe("logging in", function()
   it("keeps no room on screen for raid groups on the left outside a raid", function()
     LogIn()
     _G.HealWall.SetRaidSide("left")
-    assert.same({ 0, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
+    -- Only for the consumable row, 226 wide, growing left from my column's right edge
+    assert.same({ -96, 0, 83, 0 }, _G.HealWallFrame.clampInsets)
 
     addon.raidGroup = 3
     fire("GROUP_ROSTER_UPDATE")
-    assert.same({ -281, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -281, 0, 83, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("moves the raid groups to the chosen side only once combat ends", function()
@@ -2190,7 +2192,7 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -414, -14 }, _G.HealWallBig3.anchor)
     assert.equal(_G.HealWallMyGroup, _G.HealWallBig4.anchor[2])
     -- The screen keeps room for the big first row, and for the buff button above
-    assert.same({ -414, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -414, 0, 83, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   it("lays a raid out all small, four to a row with mine first, on either side", function()
@@ -2228,7 +2230,7 @@ describe("logging in", function()
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -207, -12 }, _G.HealWallSmall3.anchor)
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", 0, -12 }, _G.HealWallMyGroupSmall.anchor)
     assert.equal(_G.HealWallMyGroupSmall, _G.HealWallSmall4.anchor[2])
-    assert.same({ -207, 95, 83, 0 }, _G.HealWallFrame.clampInsets)
+    assert.same({ -207, 0, 83, 0 }, _G.HealWallFrame.clampInsets)
     LayOut({
       MyGroupSmall = { right = 106, top = 588, players = 480 },
       Small3 = { right = -101, top = 588, players = 480 },
@@ -2236,6 +2238,118 @@ describe("logging in", function()
     -- From Small3's left, 207 left of the root, to my column's right, 66 right of it
     assert.same({ "TOPLEFT", _G.HealWallFrame, "TOPLEFT", -211, 4 }, _G.HealWallDragRing.anchor)
     assert.same({ 281, 128 }, RingSize())
+  end)
+
+  describe("the buff button, its tiles and the consumable row", function()
+    local function ButtonHolder() return _G.HealWallNextBuff.parent end
+    local function Tiles() return _G.HealWallNextBuff.Tiles end
+    local function ConsumableRow()
+      for _, frame in ipairs(addon.frames) do
+        if frame.parent == _G.HealWallFrame and frame.template == "SecureFrameTemplate"
+          and frame ~= ButtonHolder() and frame ~= _G.HealWallBattleBuff.parent then
+          return frame
+        end
+      end
+    end
+    -- Where each sits: the button's holder, the first and last tiles, and the row
+    local function Anchors()
+      local tiles = Tiles()
+      return {
+        button = ButtonHolder().anchor, firstTile = tiles[1].anchor, lastTile = tiles[#tiles].anchor,
+        row = ConsumableRow().anchor,
+      }
+    end
+    local root, button = nil, nil
+    local function OnMyColumnsLeftEdge()
+      return {
+        button = { "BOTTOMLEFT", root, "TOPLEFT", 0, 49 },
+        firstTile = { "TOPLEFT", button, "BOTTOMLEFT", 0, -2 },
+        lastTile = { "TOPLEFT", button, "BOTTOMLEFT", (#Tiles() - 1) * 33, -2 },
+        row = { "BOTTOMLEFT", root, "TOPLEFT", 0, 6 },
+      }
+    end
+    -- Lined up with the right edge of my column, myWidth wide, the tiles 31 and 2 apart from
+    -- it leftward, as the first ones show
+    local function OnMyColumnsRightEdge(myWidth)
+      return {
+        button = { "BOTTOMRIGHT", root, "TOPLEFT", myWidth, 49 },
+        firstTile = { "TOPRIGHT", button, "BOTTOMRIGHT", 0, -2 },
+        lastTile = { "TOPRIGHT", button, "BOTTOMRIGHT", (1 - #Tiles()) * 33, -2 },
+        row = { "BOTTOMRIGHT", root, "TOPLEFT", myWidth, 6 },
+      }
+    end
+    local function AllSmall()
+      LogIn(nil, 3)
+      root, button = _G.HealWallFrame, _G.HealWallNextBuff
+      addon.members = 25
+      _G.HealWall.SetRaidLayout("bigRaidLayout", "small")
+    end
+
+    it("line up with my compact column's left edge in all small on the right side", function()
+      AllSmall()
+      assert.is_true(#Tiles() > 1)
+      assert.same(OnMyColumnsLeftEdge(), Anchors())
+      -- The row reaches 96 past the root's right, the first row of groups 143
+      assert.same({ 0, 143, 83, 0 }, root.clampInsets)
+    end)
+
+    it("line up with my compact column's right edge in all small on the left side, growing left", function()
+      AllSmall()
+      _G.HealWall.SetRaidSide("left")
+      assert.same(OnMyColumnsRightEdge(66), Anchors())
+      -- The row, 226 wide, reaches 160 left of the root, inside the groups' 207
+      assert.same({ -207, 0, 83, 0 }, root.clampInsets)
+
+      _G.HealWall.SetRaidSide("right")
+      assert.same(OnMyColumnsLeftEdge(), Anchors())
+    end)
+
+    it("keep the button in place on the left side with my group big, moving the row left", function()
+      LogIn()
+      root, button = _G.HealWallFrame, _G.HealWallNextBuff
+      _G.HealWall.SetRaidSide("left")
+      -- The button is as wide as my column, so its right edge on my column's keeps it put
+      assert.same(OnMyColumnsRightEdge(130), Anchors())
+      assert.equal(130, ButtonHolder().width)
+      assert.same({ -96, 0, 83, 0 }, root.clampInsets)
+
+      addon.raidGroup, addon.members = 3, 25
+      _G.HealWall.SetRaidLayout("bigRaidLayout", "all")
+      assert.same(OnMyColumnsRightEdge(130), Anchors())
+      assert.same({ -414, 0, 83, 0 }, root.clampInsets)
+    end)
+
+    it("put a Small button's label left of it on the left side, so none reaches past my column", function()
+      AllSmall()
+      _G.HealWall.SetBuffButtonSize("small")
+      local battleButton = _G.HealWallBattleBuff
+      assert.same({ "LEFT", button, "RIGHT", 4, 0 }, button.Detail.anchor)
+
+      _G.HealWall.SetRaidSide("left")
+      assert.same({ "RIGHT", button, "LEFT", -4, 0 }, button.Detail.anchor)
+      assert.same({ "RIGHT", battleButton, "LEFT", -4, 0 }, battleButton.Detail.anchor)
+      assert.same({ "BOTTOMRIGHT", root, "TOPLEFT", 66, 49 }, ButtonHolder().anchor)
+
+      _G.HealWall.SetRaidSide("right")
+      assert.same({ "LEFT", button, "RIGHT", 4, 0 }, button.Detail.anchor)
+    end)
+
+    it("move to the other side, or to another layout's column, only once combat ends", function()
+      AllSmall()
+      addon.inCombat = true
+      _G.HealWall.SetRaidSide("left")
+      assert.same(OnMyColumnsLeftEdge(), Anchors())
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      assert.same(OnMyColumnsRightEdge(66), Anchors())
+
+      addon.inCombat = true
+      _G.HealWall.SetRaidLayout("bigRaidLayout", "mine")
+      assert.same(OnMyColumnsRightEdge(66), Anchors())
+      addon.inCombat = false
+      fire("PLAYER_REGEN_ENABLED")
+      assert.same(OnMyColumnsRightEdge(130), Anchors())
+    end)
   end)
 
   it("labels my compact group in gold with its number, the others as ever, none faded", function()

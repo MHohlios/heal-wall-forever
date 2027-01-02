@@ -37,7 +37,7 @@ local appliedGroup   -- the group my column was last set to show
 local raidLayout     -- the layout last applied, "mine", "big" or "small"
 local raidSide       -- the side the other columns were last placed on, "right" or "left"
 local buttonRoom = 0 -- the room the buff button and consumable row take above the display
-local rowOverhang = 0 -- how far a full consumable row reaches right of my column
+local rowWidth = 0   -- a full consumable row's width
 
 local function PlaceRoot()
   root:ClearAllPoints()
@@ -432,6 +432,20 @@ local function ShowColumn(column, keys, shown)
   end
 end
 
+-- My compact column's width in the small layout, my big one's otherwise
+local function MyColumnWidth()
+  return raidLayout == "small" and ns.COMPACT_WIDTH or ns.BAR_WIDTH
+end
+
+-- The buff button, its tiles and the consumable row line up with my column's left edge, or
+-- on the left side with its right edge, to grow left over the raid groups. Out of combat
+-- only: they are secure.
+local function PlaceAboveMyColumn()
+  local alignsRight = raidSide == "left"
+  ns.PlaceConsumableRow(alignsRight, MyColumnWidth())
+  ns.PlaceBuffButton(alignsRight, MyColumnWidth())
+end
+
 -- Shows the other groups in the columns of the layout that applies, and nobody in the
 -- other layouts', as in an empty group's. In the small layout my compact column shows my
 -- group instead of my big one. Out of combat only.
@@ -439,6 +453,7 @@ local function ApplyRaidLayout(inRaid)
   local layout = ns.RaidLayout(inRaid, GetNumGroupMembers(), HealWallDB.smallRaidLayout, HealWallDB.bigRaidLayout)
   if layout == raidLayout then return end
   raidLayout = layout
+  PlaceAboveMyColumn()
   for index = 1, #compactColumns do
     ShowColumn(compactColumns[index], IN_RAID, layout == "mine")
     ShowColumn(bigColumns[index], IN_RAID, layout == "big")
@@ -464,22 +479,30 @@ local function ShowGroup(column, group)
 end
 
 -- Keeps my column and the room above it for the buff button and consumables on screen,
--- including a full consumable row's overhang on the right and, in a raid on the left side,
--- the raid groups' first row too. In the big and small layouts that row is kept on screen on
--- the right side as well: its last column's right edge past the root's, which is as wide as
--- my big column. Out of combat only.
+-- and, in a raid on the left side, the raid groups' first row too. A full consumable row
+-- reaches past the root's right edge on the right side, or past my column's left edge on
+-- the left side, where it lines up with my column's right edge; the button and its tiles
+-- are never wider than a big bar. In the big and small layouts the first row is kept on
+-- screen on the right side as well: its last column's right edge past the root's, which is
+-- as wide as my big column. Out of combat only.
 local function ClampToScreen(inRaid)
   local lastPlace = ns.COMPACT_COLUMNS - 1
   local layout = inRaid and raidLayout
-  local left, right = 0, rowOverhang
+  local aboveWidth = math.max(rowWidth, ns.BAR_WIDTH)
+  local left, right = 0, aboveWidth - ns.BAR_WIDTH
+  if raidSide == "left" then left, right = MyColumnWidth() - aboveWidth, 0 end
   if layout == "big" then
     local _, x = ns.BigSlot(lastPlace, raidSide)
-    if raidSide == "left" then left = x else right = math.max(right, x) end
+    if raidSide == "left" then left = math.min(left, x) else right = math.max(right, x) end
   elseif layout == "small" then
     local _, x = ns.SmallSlot(lastPlace, raidSide)
-    if raidSide == "left" then left = x else right = math.max(right, x + ns.COMPACT_WIDTH - ns.BAR_WIDTH) end
+    if raidSide == "left" then
+      left = math.min(left, x)
+    else
+      right = math.max(right, x + ns.COMPACT_WIDTH - ns.BAR_WIDTH)
+    end
   elseif inRaid and raidSide == "left" then
-    left = ns.CompactColumnX(lastPlace, "left")
+    left = math.min(left, ns.CompactColumnX(lastPlace, "left"))
   end
   root:SetClampRectInsets(left, right, buttonRoom, 0)
 end
@@ -566,17 +589,15 @@ function ns.CreateDisplay()
   AddSecondRows()
   PlaceSecondRows()
   AddColumnAreas()
-  ApplyMyGroup()   -- places my column and fits the ring
+  local rowRoom
+  rowRoom, rowWidth = ns.CreateConsumableRow(root)
+  buttonRoom = ns.CreateBuffButton(root, rowRoom) or rowRoom
+  ApplyMyGroup()   -- places my column and what sits above it, and fits the ring
   -- A header resizes after showing or hiding its bars, in combat too
   for _, column in ipairs(columns) do
     column.players:HookScript("OnSizeChanged", FitRing)
     column.pets:HookScript("OnSizeChanged", FitRing)
   end
-
-  local rowRoom, rowWidth = ns.CreateConsumableRow(root)
-  rowOverhang = math.max(rowWidth - ns.BAR_WIDTH, 0)
-  buttonRoom = ns.CreateBuffButton(root, rowRoom) or rowRoom
-  ClampToScreen(IsInRaid())
 
   root:RegisterEvent("GROUP_ROSTER_UPDATE")
   root:RegisterEvent("PLAYER_ROLES_ASSIGNED")
@@ -598,13 +619,14 @@ function ns.ApplyLock()
   ShowRingWhilePointed()   -- unlocked under the pointer
 end
 
--- Moves the raid groups to the other side of my column now, or when combat ends. My column
--- stays where it is.
+-- Moves the raid groups to the other side of my column now, or when combat ends, and lines
+-- up what sits above my column with it. My column stays where it is.
 function ns.SetRaidSide(side)
   HealWallDB.raidSide = side
   ns.WhenOutOfCombat("raidSide", function()
     if not root then return end   -- not built yet: CreateDisplay reads the saved side
     PlaceOtherColumns()
+    PlaceAboveMyColumn()
     ClampToScreen(IsInRaid())
     FitRing()
   end)

@@ -12,6 +12,7 @@ local BORDER = 2
 local GAP = 3
 local BADGE_SIZE = 7
 local BADGE_X, BADGE_Y = 3, -4   -- how far a badge hangs off its icon's bottom right
+local BADGE_REACH = BADGE_X + 1   -- how far its black back, a pixel wider, reaches past the icon
 local NONE_ALPHA = 0.6
 local MAIN_HAND = 16   -- the inventory slot a weapon oil goes on
 
@@ -23,6 +24,7 @@ local GREEN = { 0.24, 0.86, 0.24 }
 
 local MISSING_TEXT = { solo = "Missing when solo", group = "Missing in groups", raid = "Missing in raids" }
 
+local rowHolder   -- holds the row's icons
 local slots = {}
 local context   -- where I was at the last check
 local recheck   -- the timer for when a buff runs low
@@ -90,10 +92,10 @@ local function ShowTooltip(slot)
   GameTooltip:Show()
 end
 
-local function AddSlot(holder, index)
+-- Placed by PlaceConsumableRow
+local function AddSlot(holder)
   local slot = CreateFrame("Button", nil, holder, "SecureActionButtonTemplate")
   slot:SetSize(SLOT_SIZE, SLOT_SIZE)
-  slot:SetPoint("BOTTOMLEFT", (index - 1) * (SLOT_SIZE + GAP), 0)
   -- Used as the click is released, whatever the game's "cast on key down" setting, which
   -- would otherwise make an addon's button act only as it goes down
   slot:RegisterForClicks("AnyUp")
@@ -195,17 +197,40 @@ updater:SetScript("OnUpdate", function()
 end)
 updater:SetScript("OnEvent", RequestCheck)
 
--- Called once, out of combat, when the display is built. Returns the room the row takes
--- above the display and its width when full, to keep on screen.
+-- Lines the row up with my column's left edge, filled from the left, or with its right
+-- edge, myWidth from the root's left, filled from the right to grow left. The reminders
+-- fill the first slots, so they never leave a gap on the side they start from. Out of
+-- combat only: the holder and the slots are secure.
+function ns.PlaceConsumableRow(alignsRight, myWidth)
+  rowHolder:ClearAllPoints()
+  if alignsRight then
+    rowHolder:SetPoint("BOTTOMRIGHT", rowHolder:GetParent(), "TOPLEFT", myWidth, RING_CLEARANCE)
+  else
+    rowHolder:SetPoint("BOTTOMLEFT", rowHolder:GetParent(), "TOPLEFT", 0, RING_CLEARANCE)
+  end
+  for index, slot in ipairs(slots) do
+    local x = (index - 1) * (SLOT_SIZE + GAP)
+    slot:ClearAllPoints()
+    if alignsRight then
+      slot:SetPoint("BOTTOMRIGHT", -x - BADGE_REACH, 0)   -- the badge hangs off inside the row
+    else
+      slot:SetPoint("BOTTOMLEFT", x, 0)
+    end
+  end
+end
+
+-- Called once, out of combat, when the display is built, and placed by PlaceConsumableRow.
+-- Returns the room the row takes above the display and its width when full, to keep on
+-- screen.
 function ns.CreateConsumableRow(root)
   -- The game hides what this holds as combat starts, and shows it again after
   local count = #ns.CONSUMABLE_ROWS
-  local width = count * (SLOT_SIZE + GAP) - GAP + BADGE_X
+  local width = count * (SLOT_SIZE + GAP) - GAP + BADGE_REACH
   local holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
+  rowHolder = holder
   holder:SetSize(width, SLOT_SIZE)
-  holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, RING_CLEARANCE)
   RegisterStateDriver(holder, "visibility", "[combat] hide; show")
-  for index = 1, count do slots[index] = AddSlot(holder, index) end
+  for index = 1, count do slots[index] = AddSlot(holder) end
 
   -- A spec change is read at the check, after Clicks.lua has read the new spec group
   for _, event in ipairs({
