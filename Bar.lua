@@ -321,11 +321,18 @@ local function ReserveAuraAreas(bar)
   local health = bar.Health
   local areas = {}
 
-  -- The curable icons' row, and on a big bar a grey crowd control icon after them
-  local debuffs = bar.parts.maxDebuffs + (bar.parts.showsUncurableIcon and 1 or 0)
-  areas.Debuffs = CreateFrame("Frame", nil, health)
-  areas.Debuffs:SetSize(debuffs * ns.DEBUFF_ICON + (debuffs - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
-  areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
+  local function AddDebuffArea(count)
+    local area = CreateFrame("Frame", nil, health)
+    area:SetSize(count * ns.DEBUFF_ICON + (count - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
+    area:SetPoint("BOTTOMRIGHT", -INSET, INSET)
+    return area
+  end
+  -- The curable icons' row: the status text stops before it
+  areas.Debuffs = AddDebuffArea(bar.parts.maxDebuffs)
+  -- The whole row, with a grey crowd control icon after the curable ones on a big bar: the
+  -- icons are laid out in it, and a grey debuff's name stops before it. A dead or offline
+  -- player shows no icons, so the status text needs only the curable room.
+  areas.DebuffRow = bar.parts.showsUncurableIcon and AddDebuffArea(bar.parts.maxDebuffs + 1) or areas.Debuffs
 
   if bar.isPet then
     areas.PrayerOfMending = CreateFrame("Frame", nil, health)
@@ -359,7 +366,7 @@ local function ReserveAuraAreas(bar)
   areas.UncurableName = CreateFrame("Frame", nil, health)
   areas.UncurableName:SetHeight(DEBUFF_NAME_HEIGHT)
   areas.UncurableName:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET - LABEL_DROP)
-  areas.UncurableName:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
+  areas.UncurableName:SetPoint("RIGHT", areas.DebuffRow, "LEFT", -INSET, 0)
 
   bar.AuraAreas = areas
 end
@@ -431,6 +438,7 @@ local function ReserveCompactAuraAreas(bar)
   local areas = {}
   areas.PrayerOfMending = NewArea(health, MENDING_MARK)
   areas.Debuffs = NewArea(health, bar.parts.debuffIcon)
+  areas.DebuffRow = areas.Debuffs
   if bar.isPet then
     areas.PrayerOfMending:SetPoint("RIGHT", -INSET, 0)
     areas.Debuffs:SetPoint("RIGHT", areas.PrayerOfMending, "LEFT", -1, 0)

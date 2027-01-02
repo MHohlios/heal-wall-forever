@@ -1151,7 +1151,7 @@ describe("missing buffs", function()
       local row = bar.missingIcons
       assert.same({ "BOTTOMLEFT", x, y }, row.anchor)
       assert.equal(size, row.height)
-      local debuffsLeft = bar.parts.width - 2 - bar.AuraAreas.Debuffs.width
+      local debuffsLeft = bar.parts.width - 2 - bar.AuraAreas.DebuffRow.width
       assert.is_true(x + shownAtOnce * (size + 1) - 1 <= debuffsLeft)
     end
     -- Under the player's name, 10 pixels tall from 4 down, on the shorter health bar of a

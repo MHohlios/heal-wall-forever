@@ -331,7 +331,7 @@ local SPOTS = {
 function ns.AddBarAuras(bar)
   local areas = bar.AuraAreas
   local container = CreateFrame("AuraContainer", nil, bar.Health, "CustomAuraContainerTemplate")
-  container:SetPoint("BOTTOMRIGHT", areas.Debuffs)
+  container:SetPoint("BOTTOMRIGHT", areas.DebuffRow)
   container:SetFlowLayoutAnchorPoint("BOTTOMRIGHT")
   container:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Left, AnchorUtil.FlowDirection.Up)
   -- The header hasn't given every bar a unit yet; a hidden bar's container shows nothing
