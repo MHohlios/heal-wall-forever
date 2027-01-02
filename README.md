@@ -58,6 +58,10 @@ big"), for all your characters. Big, every group shows on bars like your own gro
 groups to a row with yours first, on the side you chose. HealWall switches layout by itself
 as the raid crosses 10 players, once combat ends. Outside a raid nothing changes.
 "All small", for either raid size, shows every group compact, yours first with a gold "G6 (you)" label.
+With the raid groups on the left, the buff button, its tiles and the consumable row line up
+with your column's right edge and grow left, over the raid groups, the consumables filling
+from that edge and a Small button's label on its left; on the right they line up with its
+left edge.
 
 A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only

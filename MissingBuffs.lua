@@ -26,11 +26,12 @@ local BADGE_WIDTH, BADGE_HEIGHT = 6, 7
 local BADGE_OFFSET = 1   -- how far the G sticks out past the icon's corner, inside the tile's border
 local ICON_OUTLINE = 1     -- the red around a missing buff's icon on a bar
 local ICON_GAP = 1
--- Where a bar's icons start, from its health bar's bottom left: inside the lit edge. On a
--- big bar that is right of Weakened Soul and under Prayer of Mending. The
--- top of the icons may meet the first debuff's name, which draws over them.
+-- Where a bar's icons start, from its health bar's bottom left. On a big bar that is inside
+-- the lit edge, right of Weakened Soul and under Prayer of Mending. The
+-- top of the icons may meet the first debuff's name, which draws over them. On a compact bar
+-- they sit on its bottom edge, over the lit edge's bottom band, to clear the name.
 local ICONS_X, ICONS_Y = 18, 5
-local COMPACT_ICONS_X, COMPACT_ICONS_Y = 3, 3
+local COMPACT_ICONS_X, COMPACT_ICONS_Y = 3, 0
 
 local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.33, 0.33, 0.33 }
@@ -59,6 +60,7 @@ _G["BINDING_NAME_CLICK HealWallNextBuff:LeftButton"] = "Cast next missing buff"
 local holder, button
 local holderRoom     -- how far above the display the button's bottom sits
 local isSmall = false   -- the size last applied to the buttons
+local labelsLeft = false   -- whether a Small button's label sits left of it, on the left side
 local bars = {}      -- players' bars: my group's, then the other groups' in group order
 local changed = {}   -- the bars to read again
 local known = {}     -- the buffs the character knows
@@ -321,7 +323,7 @@ end
 
 -- Large: the icon on the left, with the name and detail on two lines beside it, inside the
 -- box. Small: the icon fills the box, inset by any glow, and the detail alone sits outside
--- it, on the right.
+-- it: right of the square, or left of it when the raid is on the left.
 local function LayOutFace(frame, inset)
   inset = inset or 0
   InsetBox(frame, inset)
@@ -332,7 +334,11 @@ local function LayOutFace(frame, inset)
   if isSmall then
     frame.Icon:SetPoint("TOPLEFT", inset + BORDER, -inset - BORDER)
     frame.Icon:SetPoint("BOTTOMRIGHT", -inset - BORDER, inset + BORDER)
-    frame.Detail:SetPoint("LEFT", frame, "RIGHT", SMALL_TEXT_GAP, 0)
+    if labelsLeft then
+      frame.Detail:SetPoint("RIGHT", frame, "LEFT", -SMALL_TEXT_GAP, 0)
+    else
+      frame.Detail:SetPoint("LEFT", frame, "RIGHT", SMALL_TEXT_GAP, 0)
+    end
   else
     frame.Icon:SetSize(ICON_SIZE, ICON_SIZE)
     frame.Icon:SetPoint("LEFT", BORDER + 2, 0)
@@ -451,16 +457,16 @@ local function NewCast()
   return { prayer = {} }
 end
 
--- The tiles under the next-buff button, one for each of the class's buffs, left to right:
--- each a secure button that casts its own buff, armed by ShowTiles. They sit on the button,
--- so they hide with it, and with its holder in combat. Out of combat only.
+-- The tiles under the next-buff button, one for each of the class's buffs, from my column's
+-- side, placed by PlaceBuffButton: each a secure button that casts its own buff, armed by
+-- ShowTiles. They sit on the button, so they hide with it, and with its holder in combat.
+-- Out of combat only.
 local function AddTiles()
   local tiles = {}
   for index = 1, #ns.ClassBuffs() do
     local tile = CreateFrame("Button", nil, button, "SecureActionButtonTemplate")
     tile.cast = NewCast()
     tile:SetSize(TILE_WIDTH, TILE_HEIGHT)
-    tile:SetPoint("TOPLEFT", button, "BOTTOMLEFT", (index - 1) * (TILE_WIDTH + GAP), -GAP)
     -- Casts on the release, whatever the game's "cast on key down" setting
     tile:RegisterForClicks("AnyUp")
     tile:SetAttribute("useOnKeyDown", false)
@@ -590,16 +596,30 @@ function ns.SetBattleBuffChosen(buff, isChosen)
   ArmBattleButton()
 end
 
--- Lays out the cover for the size last applied. It takes the battle button's size by itself,
--- and the game lets its time left be bound again with the new format. While auras are
--- secret the game denies HealWall the cover, so this waits for ADDON_RESTRICTION_STATE_CHANGED.
--- Out of combat only.
-local coverIsSmall   -- the size the cover was last laid out for
+-- Lays out the cover for the size and label side last applied. It takes the battle button's
+-- size by itself, and the game lets its time left be bound again with the new format. While
+-- auras are secret the game denies HealWall the cover, so this waits for
+-- ADDON_RESTRICTION_STATE_CHANGED. Out of combat only.
+local coverIsSmall, coverLabelsLeft   -- the size and label side the cover was last laid out for
 local function SizeCover()
-  if coverIsSmall == isSmall or not cover:CanBeAccessedInContext() then return end
-  coverIsSmall = isSmall
+  if (coverIsSmall == isSmall and coverLabelsLeft == labelsLeft) or not cover:CanBeAccessedInContext() then
+    return
+  end
+  coverIsSmall, coverLabelsLeft = isSmall, labelsLeft
   LayOutFace(cover)
   cover:SetDurationText(cover.Detail, { textFormatter = TimeLeftFormatter() })
+end
+
+-- Lays out both buttons' faces, and the cover, for the size and label side applied. Out of
+-- combat only.
+local function LayOutFaces()
+  LayOutFace(button)
+  if battleButton then
+    LayOutFace(battleButton, isSmall and GLOW or 0)
+    battleButton.Detail:SetShown(not isSmall)
+    battleButton.Glow:SetShown(isSmall)
+    SizeCover()
+  end
 end
 
 -- Sizes both buttons, and the cover, as saved. Their bottoms stay put, so the tiles under
@@ -611,13 +631,7 @@ function ns.SizeBuffButton()
   isSmall = HealWallDB.buffButtonSize == "small"
   local height = isSmall and SMALL_SIZE or BUTTON_HEIGHT
   holder:SetSize(isSmall and SMALL_SIZE or ns.BAR_WIDTH, height)
-  LayOutFace(button)
-  if battleButton then
-    LayOutFace(battleButton, isSmall and GLOW or 0)
-    battleButton.Detail:SetShown(not isSmall)
-    battleButton.Glow:SetShown(isSmall)
-    SizeCover()
-  end
+  LayOutFaces()
   InputsChanged()   -- the button's label changes with its size
   return holderRoom + height
 end
@@ -630,15 +644,37 @@ local function ShowBuffName(self)
   GameTooltip:Show()
 end
 
+-- Lines the button and its tiles up with my column's left edge, or its right edge, myWidth
+-- from the root's left, to grow left, a Small button's label then left of it too. Out of
+-- combat only: they are secure.
+function ns.PlaceBuffButton(alignsRight, myWidth)
+  if not button then return end
+  if labelsLeft ~= alignsRight then
+    labelsLeft = alignsRight
+    LayOutFaces()
+  end
+  local point = alignsRight and "RIGHT" or "LEFT"
+  holder:ClearAllPoints()
+  holder:SetPoint("BOTTOM" .. point, holder:GetParent(), "TOPLEFT", alignsRight and myWidth or 0, holderRoom)
+  -- ShowTiles shows the first tiles, so they start from the button's edge on my column's
+  -- side, running left on the left side
+  for index, tile in ipairs(button.Tiles) do
+    local x = (index - 1) * (TILE_WIDTH + GAP)
+    if alignsRight then x = -x end
+    tile:ClearAllPoints()
+    tile:SetPoint("TOP" .. point, button, "BOTTOM" .. point, x, -GAP)
+  end
+end
+
 -- Called once, out of combat, when the display is built, with the room the consumable row
--- takes above the display, for the tiles to sit on. Returns the room the button takes above
--- the display, to keep on screen, or nothing for a class without buffs.
+-- takes above the display, for the tiles to sit on, and placed by PlaceBuffButton. Returns
+-- the room the button takes above the display, to keep on screen, or nothing for a class
+-- without buffs.
 function ns.CreateBuffButton(root, rowRoom)
   if not ns.ClassBuffs() then return end
   holderRoom = rowRoom + GAP + TILE_HEIGHT + GAP
   -- The game hides what this holds as combat starts, and shows it again after
   holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
-  holder:SetPoint("BOTTOMLEFT", root, "TOPLEFT", 0, holderRoom)
   RegisterStateDriver(holder, "visibility", "[combat] hide; show")
 
   button = CreateFrame("Button", "HealWallNextBuff", holder, "SecureActionButtonTemplate")

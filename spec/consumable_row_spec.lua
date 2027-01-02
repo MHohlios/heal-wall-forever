@@ -180,10 +180,30 @@ describe("the consumables row", function()
     LogIn()
     local holder = Slots()[1].parent
     assert.same({ "BOTTOMLEFT", _G.HealWallFrame, "TOPLEFT", 0, 6 }, holder.anchor)
-    -- Nine icons 25 apart, one a row, the last's badge hanging 3 past it: 95 beyond my
-    -- 130-wide column
-    assert.equal(225, holder.width)
-    assert.same({ 0, 95, 28, 0 }, _G.HealWallFrame.clampInsets)
+    -- Nine icons 25 apart, one a row, the last's badge hanging 3 past it on a back 1 wider:
+    -- 96 beyond my 130-wide column
+    assert.equal(226, holder.width)
+    assert.same({ 0, 96, 28, 0 }, _G.HealWallFrame.clampInsets)
+  end)
+
+  it("fills from my column's right edge leftward on the left side, from its left edge on the right", function()
+    LogIn()
+    assert.same({ "item20452 grey 0" }, Row())   -- the first slot shows, the rest hide
+    local slots = Slots()
+    assert.same({ "BOTTOMLEFT", 0, 0 }, slots[1].anchor)
+    assert.same({ "BOTTOMLEFT", 25, 0 }, slots[2].anchor)
+
+    _G.HealWall.SetRaidSide("left")
+    local holder = slots[1].parent
+    assert.same({ "BOTTOMRIGHT", _G.HealWallFrame, "TOPLEFT", 130, 6 }, holder.anchor)
+    -- The first slot against the right edge, its badge and the badge's back inside the row,
+    -- the next 25 left
+    assert.same({ "BOTTOMRIGHT", -4, 0 }, slots[1].anchor)
+    assert.same({ "BOTTOMRIGHT", -29, 0 }, slots[2].anchor)
+    assert.same({ -96, 0, 28, 0 }, _G.HealWallFrame.clampInsets)
+
+    _G.HealWall.SetRaidSide("right")
+    assert.same({ "BOTTOMLEFT", 0, 0 }, slots[1].anchor)
   end)
 
   -- Whether a mouse click acts, as the game's SecureActionButton_OnClick decides for an
