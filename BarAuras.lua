@@ -327,9 +327,6 @@ local SPOTS = {
   },
 }
 
--- The grey debuffs that get an icon on a big bar, one each
-local UNCURABLE_ICON_RULES = { "uncurableCrowdControl", "uncurablePriority" }
-
 -- Builds the bar's container into the areas Bar.lua reserved, with the spots its parts list
 function ns.AddBarAuras(bar)
   local areas = bar.AuraAreas
@@ -347,29 +344,26 @@ function ns.AddBarAuras(bar)
   local rules = ns.AURA_RULES
   local debuffs = rules.curableDebuffs
   local icon = bar.parts.debuffIcon
-  -- The grey icons share the Debuffs area's row, so they take their places from the curable ones
-  local greyIcons = bar.parts.showsUncurableIcons and #UNCURABLE_ICON_RULES or 0
   container:AddAuraGroup("curableDebuffs", debuffs.filter, {
-    maxFrameCount = bar.parts.maxDebuffs - greyIcons,
+    maxFrameCount = bar.parts.maxDebuffs,
     candidateFilters = debuffs.candidates,
     sortMethod = NEWEST_FIRST.sortMethod,
     sortDirection = NEWEST_FIRST.sortDirection,
     initializeFrame = bar.parts.isCompact and BuildCompactDebuffIcon or BuildDebuffIcon,
     layout = { elementWidth = icon, elementHeight = icon, elementSpacing = ns.DEBUFF_SPACING },
   })
-  -- D9: a grey debuff's icon comes next in the same row, left of the curable ones
-  if bar.parts.showsUncurableIcons then
-    for _, key in ipairs(UNCURABLE_ICON_RULES) do
-      local rule = rules[key]
-      container:AddAuraGroup(key .. "Icon", rule.filter, {
-        maxFrameCount = 1,
-        candidateFilters = rule.candidates,
-        sortMethod = NEWEST_FIRST.sortMethod,
-        sortDirection = NEWEST_FIRST.sortDirection,
-        initializeFrame = BuildUncurableIcon,
-        layout = { elementWidth = icon, elementHeight = icon, groupSpacing = ns.DEBUFF_SPACING },
-      })
-    end
+  -- D9: a grey crowd control debuff's icon comes next in the same row, left of the curable
+  -- ones. A grey priority debuff is its edge alone.
+  if bar.parts.showsUncurableIcon then
+    local rule = rules.uncurableCrowdControl
+    container:AddAuraGroup("uncurableCrowdControlIcon", rule.filter, {
+      maxFrameCount = 1,
+      candidateFilters = rule.candidates,
+      sortMethod = NEWEST_FIRST.sortMethod,
+      sortDirection = NEWEST_FIRST.sortDirection,
+      initializeFrame = BuildUncurableIcon,
+      layout = { elementWidth = icon, elementHeight = icon, groupSpacing = ns.DEBUFF_SPACING },
+    })
   end
   for _, key in ipairs(bar.parts.spots) do
     local spot = SPOTS[key]

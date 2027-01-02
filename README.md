@@ -34,8 +34,8 @@ for magic, amber for disease, purple for curse and green for poison. Any debuff 
 also lights the bar's edge in the newest one's color, with a thin black line inside so it
 shows on every class color. Crowd-control, boss and the game's own priority debuffs light a
 thicker edge that pulses once. Crowd control you can't cure, such as a fear, and priority
-debuffs you can't cure light a grey edge instead, and on big bars show the debuff's icon in
-a grey border after the curable icons, and for crowd control its name on the status line: heal through it. A friend under mind control gets a magenta edge and an "MC" tag; Dispel
+debuffs you can't cure light a grey edge instead, and on big bars crowd control also shows
+its icon in a grey border after the curable icons and its name on the status line: heal through it. A friend under mind control gets a magenta edge and an "MC" tag; Dispel
 Magic frees them. When several apply, the thick edge wins, then the curable one, then mind
 control, then grey. A Priest also sees their own Renew, Weakened Soul and any Prayer of
 Mending on the left.

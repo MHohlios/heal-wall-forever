@@ -18,7 +18,7 @@ ns.COMPACT_LABEL_HEIGHT = 10   -- the label above a compact group, "G1"
 ns.PARTY_GROUPS = 8
 ns.GROUP_SIZE = 5
 ns.OUT_OF_RANGE_ALPHA = 0.4
-ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS debuff icons, curable and grey, at a bar's right end
+ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS curable debuffs, and a grey one after them, at a bar's right end
 ns.COMPACT_DEBUFF_ICON = 8
 ns.DEBUFF_SPACING = 2
 ns.MAX_DEBUFFS = 3
@@ -210,7 +210,7 @@ function ns.BarParts(isPet, isCompact, playerClass)
     priestSpots = { "prayerOfMending" }
   else
     parts.maxDebuffs = ns.MAX_DEBUFFS
-    parts.showsUncurableIcons = true
+    parts.showsUncurableIcon = true
     parts.spots = {
       "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
       "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName",

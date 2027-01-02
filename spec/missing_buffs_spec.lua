@@ -1144,13 +1144,15 @@ describe("missing buffs", function()
 
   it("keeps the icons under the name, clear of the debuff icons and the bar's other spots", function()
     Join()
-    for bar, box in pairs({ [Bar(1)] = { 18, 5, 13 }, [Bar(1, "Compact1")] = { 3, 0, 7 } }) do
-      local x, y, size = unpack(box)
+    -- A big bar's row has a slot for Inner Fire, which only I can have, beyond the 3 any bar
+    -- shows; the debuffs' row, a grey crowd control icon included, leaves the 3 clear
+    for bar, box in pairs({ [Bar(1)] = { 18, 5, 13, 3 }, [Bar(1, "Compact1")] = { 3, 0, 7, 4 } }) do
+      local x, y, size, shownAtOnce = unpack(box)
       local row = bar.missingIcons
       assert.same({ "BOTTOMLEFT", x, y }, row.anchor)
       assert.equal(size, row.height)
       local debuffsLeft = bar.parts.width - 2 - bar.AuraAreas.Debuffs.width
-      assert.is_true(x + row.width <= debuffsLeft)
+      assert.is_true(x + shownAtOnce * (size + 1) - 1 <= debuffsLeft)
     end
     -- Under the player's name, 10 pixels tall from 4 down, on the shorter health bar of a
     -- class with mana, and drawn under the debuff's name, which they meet

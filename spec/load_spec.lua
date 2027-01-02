@@ -475,30 +475,28 @@ describe("logging in", function()
       end
     end)
 
-    it("shows a grey debuff's icon in a grey border on big bars, in the row after the curable ones", function()
+    it("shows a grey crowd control debuff's icon in a grey border on big bars, after the curable ones", function()
       LogIn()
-      local groups = FirstBar().Auras.groups
-      for _, key in ipairs({ "uncurableCrowdControl", "uncurablePriority" }) do
-        local group = groups[key .. "Icon"]
-        assert.equal(_G.HealWall.AURA_RULES[key].filter, group.filter)
-        assert.equal(1, group.options.maxFrameCount)
-        assert.same({ elementWidth = 14, elementHeight = 14, groupSpacing = 2 }, group.options.layout)
-        local textures = group.button.textures
-        assert.same(GREY, Bytes(textures[1].color))
-        assert.same({ 2, -2 }, textures[2].points.TOPLEFT)
-        assert.is_table(group.button.durationText)
-      end
-      -- The two grey icons take their places from the curable ones, so the row fits the
-      -- Debuffs area
-      local row = groups.curableDebuffs.options.maxFrameCount
-      for _, key in ipairs({ "uncurableCrowdControl", "uncurablePriority" }) do
-        row = row + groups[key .. "Icon"].options.maxFrameCount
-      end
-      assert.equal(_G.HealWall.MAX_DEBUFFS, row)
-      -- The curable icons' group and the two grey ones, which the game lays out after it
+      local bar = FirstBar()
+      local groups = bar.Auras.groups
+      local group = groups.uncurableCrowdControlIcon
+      assert.equal(_G.HealWall.AURA_RULES.uncurableCrowdControl.filter, group.filter)
+      assert.equal(1, group.options.maxFrameCount)
+      assert.same({ elementWidth = 14, elementHeight = 14, groupSpacing = 2 }, group.options.layout)
+      local textures = group.button.textures
+      assert.same(GREY, Bytes(textures[1].color))
+      assert.same({ 2, -2 }, textures[2].points.TOPLEFT)
+      assert.is_table(group.button.durationText)
+      -- A grey priority debuff is its edge alone, and the curable icons keep all their places
+      assert.is_nil(groups.uncurablePriorityIcon)
+      assert.equal(_G.HealWall.MAX_DEBUFFS, groups.curableDebuffs.options.maxFrameCount)
+      -- The Debuffs area holds the whole row, 4 icons, and the grey name ends where it starts
+      local icon, spacing = _G.HealWall.DEBUFF_ICON, _G.HealWall.DEBUFF_SPACING
+      local row = (_G.HealWall.MAX_DEBUFFS + 1) * icon + _G.HealWall.MAX_DEBUFFS * spacing
+      assert.same({ row, icon }, { bar.AuraAreas.Debuffs.width, bar.AuraAreas.Debuffs.height })
       local count = 0
       for _ in pairs(groups) do count = count + 1 end
-      assert.equal(3, count)
+      assert.equal(2, count)
       -- Compact bars keep their one debuff icon: the grey mark is the edge alone
       assert.is_nil(CompactBar().Auras.groups.uncurableCrowdControlIcon)
       assert.equal(8, #CompactBar().Auras.slots.compactUncurableCrowdControl.button.textures)
@@ -509,7 +507,7 @@ describe("logging in", function()
       local bar = FirstBar()
       local area = bar.AuraAreas.UncurableName
       assert.same(bar.Status.points.BOTTOMLEFT, area.points.BOTTOMLEFT)
-      assert.same({ -2, 0 }, area.points.RIGHT)
+      assert.same({ bar.AuraAreas.Debuffs, "LEFT", -2, 0 }, area.points.RIGHT)
       local curable = bar.Auras.slots.curableEdge.button
       local slot = bar.Auras.slots.uncurableCrowdControlName
       assert.equal(_G.HealWall.AURA_RULES.uncurableCrowdControl.filter, slot.filter)

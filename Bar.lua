@@ -321,7 +321,8 @@ local function ReserveAuraAreas(bar)
   local health = bar.Health
   local areas = {}
 
-  local debuffs = bar.parts.maxDebuffs
+  -- The curable icons' row, and on a big bar a grey crowd control icon after them
+  local debuffs = bar.parts.maxDebuffs + (bar.parts.showsUncurableIcon and 1 or 0)
   areas.Debuffs = CreateFrame("Frame", nil, health)
   areas.Debuffs:SetSize(debuffs * ns.DEBUFF_ICON + (debuffs - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
   areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
@@ -354,11 +355,11 @@ local function ReserveAuraAreas(bar)
     -(DEBUFF_NAME_HEIGHT + INSET + LABEL_DROP))
   areas.DebuffName:SetPoint("RIGHT", -INSET, 0)
 
-  -- A grey debuff's name, on the status line, running on under the debuff icons
+  -- A grey crowd control debuff's name, on the status line, ending where the icon row starts
   areas.UncurableName = CreateFrame("Frame", nil, health)
   areas.UncurableName:SetHeight(DEBUFF_NAME_HEIGHT)
   areas.UncurableName:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET - LABEL_DROP)
-  areas.UncurableName:SetPoint("RIGHT", -INSET, 0)
+  areas.UncurableName:SetPoint("RIGHT", areas.Debuffs, "LEFT", -INSET, 0)
 
   bar.AuraAreas = areas
 end
