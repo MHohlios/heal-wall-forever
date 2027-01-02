@@ -13,6 +13,8 @@ local DEBUFF_BORDER = 2
 local COMPACT_DEBUFF_BORDER = 1
 local RENEW_GREEN = { 0.25, 0.75, 0.35 }
 local MENDING_GOLD = { 0.91, 0.77, 0.28 }
+local SHIELD_WHITE, SHIELD_BORDER = { 0.9, 0.94, 1 }, { 0.35, 0.48, 0.72 }
+local WEAKENED_SOUL_RED = { 0.63, 0.23, 0.16 }
 
 local function Hex(red, green, blue) return CreateColor(red / 255, green / 255, blue / 255) end
 
@@ -240,6 +242,10 @@ local SPOTS = {
   renewMark = { rule = "renew", area = "Renew", build = MarkBuilder(RENEW_GREEN, { 0, 0, 0 }) },
   prayerOfMendingMark = {
     rule = "prayerOfMending", area = "PrayerOfMending", build = MarkBuilder(MENDING_GOLD, { 1, 1, 1 }),
+  },
+  shieldMark = { rule = "powerWordShield", area = "Shield", build = MarkBuilder(SHIELD_WHITE, SHIELD_BORDER) },
+  weakenedSoulMark = {
+    rule = "weakenedSoul", area = "WeakenedSoul", build = MarkBuilder(WEAKENED_SOUL_RED, { 0, 0, 0 }),
   },
 }
 

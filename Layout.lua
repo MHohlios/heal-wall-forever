@@ -172,7 +172,8 @@ end
 -- What a bar shows: its size, how many curable debuff icons and how big, and its aura
 -- spots beside them. A player's bar lights its edge for a curable debuff. A pet bar keeps
 -- only Prayer of Mending and one debuff, to stay small. A compact bar keeps one debuff, a
--- thinner edge, and marks my Renew and Prayer of Mending with squares.
+-- thinner edge, and marks my Renew, Prayer of Mending, anyone's Power Word: Shield and my
+-- Weakened Soul with squares.
 function ns.BarParts(isPet, isCompact, playerClass)
   local isPriest = playerClass == "PRIEST"
   local width, height = ns.BarSize(isPet, isCompact)
@@ -185,7 +186,8 @@ function ns.BarParts(isPet, isCompact, playerClass)
   local priestSpots
   if isCompact then
     if not isPet then parts.spots = { "compactCurableEdge" } end
-    priestSpots = isPet and { "prayerOfMendingMark" } or { "renewMark", "prayerOfMendingMark" }
+    priestSpots = isPet and { "prayerOfMendingMark" }
+      or { "renewMark", "prayerOfMendingMark", "shieldMark", "weakenedSoulMark" }
   elseif isPet then
     priestSpots = { "prayerOfMending" }
   else

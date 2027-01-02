@@ -15,6 +15,9 @@ end
 
 local RENEW = Set(139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315)
 local PRAYER_OF_MENDING = Set(401877, 1240848, 1240849)   -- the buff IDs on WoW: Forever (not the Burning Crusade ones)
+-- Ranks 1 to 10, the ones priests learn (SkillLineAbility, build 1.60.1.71427). The other
+-- spells of that name are monsters', items' and test versions.
+local POWER_WORD_SHIELD = Set(17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901)
 
 ns.AURA_RULES = {
   -- D1 to D3: debuffs I can cure now. RAID follows the cures the character knows (D2).
@@ -54,6 +57,11 @@ ns.AURA_RULES = {
   prayerOfMending = {
     filter = "HELPFUL",
     candidates = { includeSpellIDs = PRAYER_OF_MENDING },
+  },
+  -- Anyone's Power Word: Shield: its absorb is worth knowing whoever cast it
+  powerWordShield = {
+    filter = "HELPFUL",
+    candidates = { includeSpellIDs = POWER_WORD_SHIELD },
   },
 }
 
