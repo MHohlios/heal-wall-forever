@@ -18,7 +18,7 @@ ns.COMPACT_LABEL_HEIGHT = 10   -- the label above a compact group, "G1"
 ns.PARTY_GROUPS = 8
 ns.GROUP_SIZE = 5
 ns.OUT_OF_RANGE_ALPHA = 0.4
-ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS curable debuffs at a bar's right end
+ns.DEBUFF_ICON = 14     -- up to MAX_DEBUFFS debuff icons, curable and grey, at a bar's right end
 ns.COMPACT_DEBUFF_ICON = 8
 ns.DEBUFF_SPACING = 2
 ns.MAX_DEBUFFS = 3
@@ -33,10 +33,10 @@ ns.COMPACT_MISSING_ICON = 7
 -- The debuff marks' priority, the highest first (D9 to D13): a curable Loud edge, then a
 -- curable edge or Whole-bar color, then mind control, then a grey can't-dispel edge. Each
 -- mark draws over the ones below it, and an edge at least as thick covers them, so the
--- game shows the winner without HealWall reading which auras are there. The Whole-bar
--- look covers the lower edges with the bar's background instead. Only edges compete: a
--- grey debuff's icon follows the curable ones, and its name and the "MC" tag draw over a
--- Whole-bar color.
+-- game shows the winner without HealWall reading which auras are there. Under the
+-- Whole-bar color nothing covers the lower edges, so a grey or mind-control edge still
+-- frames it. Only edges compete: a grey debuff's icon follows the curable ones, and its
+-- name and the "MC" tag draw over a Whole-bar color.
 ns.UNCURABLE_LEVEL = 1
 ns.CHARM_LEVEL = 2
 ns.CURABLE_EDGE_LEVEL = 3
@@ -213,7 +213,7 @@ function ns.BarParts(isPet, isCompact, playerClass)
     parts.showsUncurableIcons = true
     parts.spots = {
       "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
-      "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName", "uncurablePriorityName",
+      "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName",
     }
     priestSpots = { "renew", "weakenedSoul", "prayerOfMending" }
   end

@@ -90,6 +90,13 @@ describe("priority debuffs (D11)", function()
     assert.is_false(game.Shows(rules.uncurablePriority, CURSE))
     assert.is_false(game.Shows(rules.uncurablePriority, Debuff({ isPriority = true, duration = 3601 })))
   end)
+
+  it("show once, as crowd control, when they are both", function()
+    local feared = Debuff({ isPriority = true, crowdControl = true, duration = 8 })
+    assert.is_true(game.Shows(rules.uncurableCrowdControl, feared))
+    assert.is_false(game.Shows(rules.uncurablePriority, feared))
+    assert.equal("HARMFUL|!RAID|!CROWD_CONTROL", rules.uncurablePriority.filter)
+  end)
 end)
 
 describe("crowd control I can't cure (D9)", function()

@@ -184,7 +184,7 @@ describe("group display layout", function()
   describe("bar parts", function()
     local DEBUFF_MARKS = {
       "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
-      "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName", "uncurablePriorityName",
+      "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName",
     }
     local COMPACT_DEBUFF_MARKS = {
       "compactCurableEdge", "compactLoudCrowdControl", "compactLoudBossOrRole", "compactLoudPriority",
