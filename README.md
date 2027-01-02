@@ -71,7 +71,7 @@ left edge.
 "Show curable debuffs as" on the same card, for all your characters, picks "Edge", the lit
 edge above, or "Whole bar": while a debuff you can cure is on, the health bar takes its
 type's color instead of the edge, and a grey or mind control edge still frames the colored
-bar, where under the edge it is covered. Names, heals on the way, Loud edges, the "MC" tag and the other marks still show. It starts on Edge, and a change made in combat waits for combat to end.
+bar, where under the edge it is covered. Heals on the way show over those edges. Names, Loud edges, the "MC" tag and the other marks still show. It starts on Edge, and a change made in combat waits for combat to end.
 
 A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only

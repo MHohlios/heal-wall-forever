@@ -33,7 +33,8 @@ local DISPEL_COLORS = {
 
 local cureLabels = {}
 local debuffLabels = {}   -- { button, text } for every debuff icon built
-local curableMarks = {}   -- { edge = textures, fill = texture } for every curable edge built
+local curableEdges = {}   -- the lines of every curable edge built
+local wholeBarFills = {}   -- the texture of every Whole-bar fill built
 
 local function SmallText(button)
   local text = button:CreateFontString(nil, "OVERLAY")
@@ -199,26 +200,32 @@ end
 local BuildLoudEdge = LoudEdgeBuilder(LOUD_EDGE)
 local BuildCompactLoudEdge = LoudEdgeBuilder(COMPACT_LOUD_EDGE)
 
--- D12: the curable edge, or the Whole-bar look: the health fill in the type color
-local function ShowCurableLook(mark)
-  local wholeBar = HealWallDB.curableDebuffLook == "bar"
-  for _, line in ipairs(mark.edge) do line:SetAlpha(wholeBar and 0 or 1) end
-  mark.fill:SetAlpha(wholeBar and 1 or 0)
+-- D12: the curable edge, or the Whole-bar look: the health fill in the type color. Each
+-- is built on every bar and shown as the saved look says.
+local function IsWholeBar() return HealWallDB.curableDebuffLook == "bar" end
+local function ShowEdgeLook(lines)
+  for _, line in ipairs(lines) do line:SetAlpha(IsWholeBar() and 0 or 1) end
 end
+local function ShowFillLook(fill) fill:SetAlpha(IsWholeBar() and 1 or 0) end
 
--- The curable edge, with the Whole-bar color over the health fill, shown as the saved look
--- says. Nothing covers the lower marks' edges under the color, so a grey or mind-control
--- edge still frames it.
 local function CurableEdgeBuilder(thickness)
-  return function(button, bar)
-    local mark = { edge = AddEdge(button, thickness) }
-    mark.fill = button:CreateTexture(nil, "ARTWORK")
-    mark.fill:SetAllPoints(bar.Health:GetStatusBarTexture())
-    AddTypeColor(button, mark.fill)
-    ShowCurableLook(mark)
-    curableMarks[#curableMarks + 1] = mark
+  return function(button)
+    local lines = AddEdge(button, thickness)
+    ShowEdgeLook(lines)
+    curableEdges[#curableEdges + 1] = lines
     PassClicksThrough(button, false)
   end
+end
+
+-- The Whole-bar color, in a frame of its own under the grey and mind-control edges so they
+-- still frame it
+local function BuildWholeBarFill(button, bar)
+  local fill = button:CreateTexture(nil, "ARTWORK")
+  fill:SetAllPoints(bar.Health:GetStatusBarTexture())
+  AddTypeColor(button, fill)
+  ShowFillLook(fill)
+  wholeBarFills[#wholeBarFills + 1] = fill
+  PassClicksThrough(button, false)
 end
 
 -- D9: a grey edge for a debuff I can't cure
@@ -287,6 +294,9 @@ end
 -- showing), its look and, for an edge, its frame level above the health bar's
 local SPOTS = {
   debuffName = { rule = "curableDebuffs", area = "DebuffName", build = BuildDebuffName, sort = NEWEST_FIRST },
+  wholeBar = {
+    rule = "curableDebuffs", build = BuildWholeBarFill, sort = NEWEST_FIRST, level = ns.WHOLE_BAR_LEVEL,
+  },
   curableEdge = {
     rule = "curableDebuffs", build = CurableEdgeBuilder(CURABLE_EDGE), sort = NEWEST_FIRST,
     level = ns.CURABLE_EDGE_LEVEL,
@@ -380,7 +390,8 @@ end
 function ns.SetCurableDebuffLook(look)
   HealWallDB.curableDebuffLook = look
   ns.WhenOutOfCombat("curableDebuffLook", function()
-    for _, mark in ipairs(curableMarks) do ShowCurableLook(mark) end
+    for _, lines in ipairs(curableEdges) do ShowEdgeLook(lines) end
+    for _, fill in ipairs(wholeBarFills) do ShowFillLook(fill) end
   end)
 end
 

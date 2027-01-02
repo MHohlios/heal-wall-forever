@@ -33,19 +33,22 @@ ns.COMPACT_MISSING_ICON = 7
 -- The debuff marks' priority, the highest first (D9 to D13): a curable Loud edge, then a
 -- curable edge or Whole-bar color, then mind control, then a grey can't-dispel edge. Each
 -- mark draws over the ones below it, and an edge at least as thick covers them, so the
--- game shows the winner without HealWall reading which auras are there. Under the
--- Whole-bar color nothing covers the lower edges, so a grey or mind-control edge still
--- frames it. Only edges compete: a grey debuff's icon follows the curable ones, and its
+-- game shows the winner without HealWall reading which auras are there. The Whole-bar
+-- color is the exception: it sits under the grey and mind-control edges, so they still
+-- frame it, and the heals on the way sit over them, so a heal reaching the bar's end
+-- shows whole. Only edges compete: a grey debuff's icon follows the curable ones, and its
 -- name and the "MC" tag draw over a Whole-bar color.
-ns.UNCURABLE_LEVEL = 1
-ns.CHARM_LEVEL = 2
-ns.CURABLE_EDGE_LEVEL = 3
-ns.LABEL_LEVEL = 4        -- the bar's names and status, and a grey debuff's name
-ns.CHARM_TAG_LEVEL = 5
-ns.LOUD_EDGE_LEVEL = 6
-ns.AGGRO_LEVEL = 7
-ns.AURA_LEVEL = 8
-ns.MISSING_ICONS_LEVEL = 8   -- over the edges, under the aura icons and the debuff's name
+ns.WHOLE_BAR_LEVEL = 1
+ns.UNCURABLE_LEVEL = 2
+ns.CHARM_LEVEL = 3
+ns.HEAL_LEVEL = 4         -- my incoming heals and other healers'
+ns.CURABLE_EDGE_LEVEL = 5
+ns.LABEL_LEVEL = 6        -- the bar's names and status, and a grey debuff's name
+ns.CHARM_TAG_LEVEL = 7
+ns.LOUD_EDGE_LEVEL = 8
+ns.AGGRO_LEVEL = 9
+ns.AURA_LEVEL = 10
+ns.MISSING_ICONS_LEVEL = 10   -- over the edges, under the aura icons and the debuff's name
 
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }
@@ -200,7 +203,7 @@ function ns.BarParts(isPet, isCompact, playerClass)
   if isCompact then
     if not isPet then
       parts.spots = {
-        "compactCurableEdge", "compactLoudCrowdControl", "compactLoudBossOrRole", "compactLoudPriority",
+        "wholeBar", "compactCurableEdge", "compactLoudCrowdControl", "compactLoudBossOrRole", "compactLoudPriority",
         "compactUncurableCrowdControl", "compactUncurablePriority",
       }
     end
@@ -212,7 +215,7 @@ function ns.BarParts(isPet, isCompact, playerClass)
     parts.maxDebuffs = ns.MAX_DEBUFFS
     parts.showsUncurableIcon = true
     parts.spots = {
-      "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
+      "wholeBar", "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
       "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName",
     }
     priestSpots = { "renew", "weakenedSoul", "prayerOfMending" }

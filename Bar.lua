@@ -282,22 +282,23 @@ local function NewStatusBar(parent)
 end
 
 -- A layer as wide as the health bar, starting where the previous fill ends. The layers
--- sit just under the health bar, so the name and aura icons stay on top of them.
+-- sit over the grey and mind-control edges and under the curable and Loud edges, the
+-- names and the aura icons.
 local function NewHealLayer(bar, previousFill, color)
   local layer = NewStatusBar(bar.Content)
   layer:SetStatusBarColor(color.r, color.g, color.b, color.a)
   layer:SetPoint("TOPLEFT", previousFill, "TOPRIGHT")
   layer:SetPoint("BOTTOMLEFT", previousFill, "BOTTOMRIGHT")
   layer:SetWidth(bar.parts.width)
-  layer:SetFrameLevel(bar.Health:GetFrameLevel())
+  layer:SetFrameLevel(bar.Health:GetFrameLevel() + ns.HEAL_LEVEL)
   return layer
 end
 
 -- My heals on the way, then other healers', past the end of the health fill
 local function AddHealPrediction(bar)
+  bar.Health:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
   bar.MyHeals = NewHealLayer(bar, bar.Health:GetStatusBarTexture(), MY_HEAL_COLOR)
   bar.OthersHeals = NewHealLayer(bar, bar.MyHeals:GetStatusBarTexture(), OTHERS_HEAL_COLOR)
-  bar.Health:SetFrameLevel(bar.Health:GetFrameLevel() + 1)
 end
 
 -- A red right triangle in the top-right corner, above the health and heal layers and the

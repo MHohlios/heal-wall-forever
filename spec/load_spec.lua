@@ -111,7 +111,7 @@ describe("logging in", function()
     assert.equal("HARMFUL|RAID", auras.groups.curableDebuffs.filter)
     assert.same({
       "curableEdge", "debuffName", "loudBossOrRole", "loudCrowdControl", "loudPriority", "prayerOfMending", "renew",
-      "uncurableCrowdControl", "uncurableCrowdControlName", "uncurablePriority", "weakenedSoul",
+      "uncurableCrowdControl", "uncurableCrowdControlName", "uncurablePriority", "weakenedSoul", "wholeBar",
     }, SortedKeys(auras.slots))
   end)
 
@@ -248,6 +248,7 @@ describe("logging in", function()
   local function CompactSpots(squares)
     local spots = { unpack(COMPACT_MARKS) }
     for _, square in ipairs(squares) do spots[#spots + 1] = square end
+    spots[#spots + 1] = "wholeBar"   -- sorted last
     return spots
   end
 
@@ -384,7 +385,7 @@ describe("logging in", function()
     local bar = CompactBar()
     assert.is_nil(bar.AuraAreas.Shield)
     assert.is_nil(bar.AuraAreas.WeakenedSoul)
-    assert.same(COMPACT_MARKS, SortedKeys(bar.Auras.slots))
+    assert.same(CompactSpots({}), SortedKeys(bar.Auras.slots))
     assert.equal(46, bar.nameRoom)
     assert.same({ bar.AuraAreas.Debuffs, "LEFT", -1, 0 }, bar.Status.points.RIGHT)
   end)
@@ -413,8 +414,9 @@ describe("logging in", function()
     for _, bar in ipairs({ FirstBar(), CompactBar() }) do
       local slots = bar.Auras.slots
       local curableEdge = (slots.curableEdge or slots.compactCurableEdge).button
-      local layers = { bar.MyHeals, bar.Health, curableEdge, bar.Aggro, bar.Auras.groups.curableDebuffs.button }
-      if not bar.parts.isCompact then table.insert(layers, 4, slots.loudCrowdControl.button) end
+      local layers = { bar.Health, slots.wholeBar.button, bar.MyHeals, curableEdge, bar.Aggro,
+        bar.Auras.groups.curableDebuffs.button }
+      if not bar.parts.isCompact then table.insert(layers, 5, slots.loudCrowdControl.button) end
       for index = 2, #layers do
         assert.is_true(layers[index - 1]:GetFrameLevel() < layers[index]:GetFrameLevel(), "layer " .. index)
       end
@@ -530,7 +532,8 @@ describe("logging in", function()
           Slot("LoudCrowdControl")
         assert.is_true(Level(bar.Health) < Level(grey))
         assert.is_true(Level(grey) < Level(charm))
-        assert.is_true(Level(charm) < Level(curable))
+        assert.is_true(Level(charm) < Level(bar.MyHeals))
+        assert.is_true(Level(bar.MyHeals) < Level(curable))
         assert.is_true(Level(curable) < Level(loud))
         assert.is_true(Level(loud) < Level(bar.Aggro))
         for _, key in ipairs({ "LoudBossOrRole", "LoudPriority" }) do assert.equal(Level(loud), Level(Slot(key))) end
@@ -562,14 +565,11 @@ describe("logging in", function()
 
     describe("shown as the whole bar", function()
       local function Look(bar)
-        local slot = bar.Auras.slots[bar.parts.isCompact and "compactCurableEdge" or "curableEdge"]
-        local look, fill = {}, nil
-        for _, texture in ipairs(slot.button.textures) do
-          if texture.layer == "ARTWORK" then fill = texture end
-        end
-        local textures = slot.button.textures
-        look.edge, look.keyline, look.fill = textures[1].alpha, textures[5].alpha, fill.alpha
-        return look, fill, slot.button
+        local slots = bar.Auras.slots
+        local edge = slots[bar.parts.isCompact and "compactCurableEdge" or "curableEdge"].button
+        local fill = slots.wholeBar.button.textures[1]
+        local look = { edge = edge.textures[1].alpha, keyline = edge.textures[5].alpha, fill = fill.alpha }
+        return look, fill, slots.wholeBar.button
       end
 
       local function Choose(text)
@@ -591,20 +591,26 @@ describe("logging in", function()
         Choose("Whole bar")
         assert.equal("bar", _G.HealWallDB.curableDebuffLook)
         for _, bar in ipairs({ FirstBar(), CompactBar() }) do
-          local look, fill, curable = Look(bar)
+          local look, fill, wholeBar = Look(bar)
           assert.same({ edge = 0, keyline = 0, fill = 1 }, look)
-          -- Nothing is drawn but the fill, which follows the health fill alone: no cover
-          -- hides a grey or mind-control edge, or the heals on the way next to the health,
-          -- at 96% as at any other
-          for _, texture in ipairs(curable.textures) do
-            if texture ~= fill then assert.equal(0, texture.alpha) end
-          end
+          -- The fill is the only thing drawn, and it follows the health fill alone: no cover
+          -- hides a grey or mind-control edge, or the heals on the way next to the health
+          assert.equal(1, #wholeBar.textures)
           assert.equal(bar.Health:GetStatusBarTexture(), fill.allPoints)
-          assert.is_true(Level(bar.Charm) < Level(curable))
+          -- The grey and mind-control edges frame it, and the heals, at 96% as at any other
+          -- health, are drawn over those edges, which reach in from the bar's end
+          local greyKey = bar.parts.isCompact and "compactUncurableCrowdControl" or "uncurableCrowdControl"
+          local grey = bar.Auras.slots[greyKey]
+          assert.is_true(Level(bar.Health) < Level(wholeBar))
+          assert.is_true(Level(wholeBar) < Level(grey.button))
+          assert.is_true(Level(wholeBar) < Level(bar.Charm))
+          assert.is_true(Level(bar.Charm) < Level(bar.MyHeals))
+          assert.is_true(Level(grey.button) < Level(bar.MyHeals))
+          assert.is_true(Level(bar.OthersHeals) == Level(bar.MyHeals))
           -- The labels, Loud edges, aggro corner and other marks stay over the color
-          assert.is_true(Level(curable) < Level(bar.Labels))
-          assert.is_true(Level(curable) < Level(bar.Aggro))
-          assert.is_true(Level(curable) < Level(bar.Auras))
+          assert.is_true(Level(wholeBar) < Level(bar.Labels))
+          assert.is_true(Level(wholeBar) < Level(bar.Aggro))
+          assert.is_true(Level(wholeBar) < Level(bar.Auras))
         end
 
         Choose("Edge")
@@ -758,8 +764,11 @@ describe("logging in", function()
       assert.same({ "BOTTOMLEFT", bar.MyHeals:GetStatusBarTexture(), "BOTTOMRIGHT" }, bar.OthersHeals.anchor)
       assert.same({ 0.2, 0.75, 0.45, 0.5 }, bar.MyHeals.color)
       assert.same({ 0.15, 0.55, 0.35, 0.4 }, bar.OthersHeals.color)
-      assert.is_true(bar.MyHeals:GetFrameLevel() < bar.Health:GetFrameLevel())
-      assert.is_true(bar.OthersHeals:GetFrameLevel() < bar.Health:GetFrameLevel())
+      -- Over the health bar, and under the labels
+      for _, heals in ipairs({ bar.MyHeals, bar.OthersHeals }) do
+        assert.is_true(bar.Health:GetFrameLevel() < heals:GetFrameLevel())
+        assert.is_true(heals:GetFrameLevel() < bar.Labels:GetFrameLevel())
+      end
     end
 
     StubMember()
@@ -1106,7 +1115,7 @@ describe("logging in", function()
     LogIn("MAGE")
     assert.same({
       "curableEdge", "debuffName", "loudBossOrRole", "loudCrowdControl", "loudPriority", "uncurableCrowdControl",
-      "uncurableCrowdControlName", "uncurablePriority",
+      "uncurableCrowdControlName", "uncurablePriority", "wholeBar",
     }, SortedKeys(FirstBar().Auras.slots))
   end)
 
