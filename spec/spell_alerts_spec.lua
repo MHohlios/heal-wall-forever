@@ -25,6 +25,7 @@ describe("spell alerts", function()
 
   -- Logs in as a Holy priest with Shadow as the other spec, with these saved alerts
   local function LogIn(alertsBySpec)
+    for index = 1, 10 do _G["HealWallSpellAlert" .. index] = nil end   -- an earlier test's
     local _
     _, fire = addon.Load()
     addon.spells = {
@@ -49,10 +50,20 @@ describe("spell alerts", function()
     fire(inCombat and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
   end
 
-  -- The alert's text while it shows, nil while it doesn't
+  -- The texts of the alerts showing, lowest first
+  local function Alerts()
+    local texts, index = {}, 1
+    while _G["HealWallSpellAlert" .. index] do
+      local alert = _G["HealWallSpellAlert" .. index]
+      if alert:IsShown() then texts[#texts + 1] = alert.Text.text end
+      index = index + 1
+    end
+    return texts
+  end
+
+  -- The lowest alert's text while one shows, nil while none does
   local function Alert()
-    local alert = _G.HealWallSpellAlert
-    return alert:IsShown() and alert.Text.text or nil
+    return Alerts()[1]
   end
 
   local function SwitchSpec(group)
@@ -76,11 +87,14 @@ describe("spell alerts", function()
       assert.is_nil(Alert())
       Wait(0.1)
       assert.equal("Prayer of Mending ready", Alert())
-      assert.equal("icon" .. MENDING, _G.HealWallSpellAlert.Icon.texture)
+      local alert = _G.HealWallSpellAlert1
+      assert.equal("icon" .. MENDING, alert.Icon.texture)
       assert.same({ { CHIME, "Master" } }, addon.played)
-      local point, relativeTo, relativePoint, x, y = unpack(_G.HealWallSpellAlert.anchor)
+      local point, relativeTo, relativePoint, x, y = unpack(alert.anchor)
       assert.same({ "CENTER", _G.UIParent, "CENTER", 0 }, { point, relativeTo, relativePoint, x })
       assert.is_true(y > 0)   -- a little above the middle
+      assert.equal("DIALOG", _G.HealWallSettings.strata)
+      assert.equal("FULLSCREEN_DIALOG", alert.strata)   -- over the settings window
 
       Wait(2)
       assert.equal("Prayer of Mending ready", Alert())
@@ -102,6 +116,49 @@ describe("spell alerts", function()
       Wait(4)
       assert.equal("Prayer of Mending ready", Alert())
       assert.equal(1, #addon.played)
+    end)
+
+    it("shows two alerts due together one above the other, each for its full 2 seconds", function()
+      LogIn({ {
+        { spell = "Prayer of Mending", sound = "chime", combatOnly = true },
+        { spell = "Mind Blast", sound = "alarm", combatOnly = true },
+      }, {} })
+      SetCombat(true)
+      Cast(MENDING)
+      Wait(2)
+      Cast(MIND_BLAST)   -- 8 seconds, so both are ready together
+      Wait(8)
+      local shown = Alerts()
+      table.sort(shown)
+      assert.same({ "Mind Blast ready", "Prayer of Mending ready" }, shown)
+      assert.equal(2, #addon.played)
+      assert.is_true(_G.HealWallSpellAlert2.anchor[5] > _G.HealWallSpellAlert1.anchor[5])
+      Wait(2)
+      assert.equal(2, #Alerts())
+      Wait(0.4)
+      assert.same({}, Alerts())
+
+      _G.HealWall.ShowTestAlert(1)
+      _G.HealWall.ShowTestAlert(1)   -- the same spell's alert shows again, not a second
+      assert.same({ "Prayer of Mending ready" }, Alerts())
+    end)
+
+    it("reads the game's cooldown as it publishes it after an out of combat cast", function()
+      Watching({ spell = "Prayer of Mending", sound = "chime", combatOnly = false })
+      addon.cooldowns[MENDING] = { addon.now, 1.5 }   -- only the global cooldown yet
+      Cast(MENDING)
+      addon.cooldowns[MENDING] = { addon.now, 9 }   -- a set bonus's shorter cooldown
+      fire("SPELL_UPDATE_COOLDOWN")
+      Wait(8.9)
+      assert.is_nil(Alert())
+      Wait(0.1)
+      assert.equal("Prayer of Mending ready", Alert())
+      local caster
+      for _, frame in ipairs(addon.frames) do
+        if frame.unitEvents.UNIT_SPELLCAST_SUCCEEDED and frame.unitEvents.UNIT_SPELLCAST_SUCCEEDED[1] == "player"
+          and frame.scripts.OnEvent and not frame.events.UNIT_SPELLCAST_SENT then caster = frame end
+      end
+      assert.is_nil(caster.events.SPELL_UPDATE_COOLDOWN)   -- heard only while a read waits
     end)
 
     it("reads the game's cooldown out of combat, unless it is only the global cooldown", function()
@@ -293,6 +350,27 @@ describe("spell alerts", function()
       for _ = 1, 3 do Click(Button("+ Add a spell")) end
       assert.equal(3, #Rows())
       assert.has_error(function() Button("+ Add a spell") end)
+    end)
+
+    it("holds up to 7 spells, so the test button stays inside the window", function()
+      LogIn()
+      for _, spellID in ipairs({ 401946, 402174, 17, 10060, 6346, 586, 15286 }) do
+        table.insert(addon.spells, { "Spell", "", spellID })
+      end
+      for _ = 1, 7 do Click(Button("+ Add a spell")) end
+      assert.equal(7, #Rows())
+      assert.has_error(function() Button("+ Add a spell") end)
+
+      -- The Spec card, the spells' card and the Show card, each 10 apart, with the note under
+      local page = Page()
+      local cards = {}
+      for _, frame in ipairs(addon.FramesOn(page, "Frame")) do
+        if rawget(frame, "chip") then cards[#cards + 1] = frame end
+      end
+      assert.equal(3, #cards)
+      local used = 10 + 10 + 8 + 40   -- the gaps, the note's and its three lines'
+      for _, card in ipairs(cards) do used = used + card:GetHeight() end
+      assert.is_true(used <= 610 - 54 - 26 - 14 - 10, used)
     end)
 
     it("edits the spec in use until switched, each spec keeping its own list", function()

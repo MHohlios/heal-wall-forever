@@ -207,6 +207,7 @@ do
   function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
   function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
   function frame:SetAlpha(alpha) self.alpha = alpha end
+  function frame:SetFrameStrata(strata) self.strata = strata end
   function frame:SetColorTexture(...) self.color = { ... } end
   function frame:SetVertexColor(...) self.vertexColor = { ... } end
   -- A played animation group is a timer in M.timers, due once its longest animation ends,

@@ -379,6 +379,8 @@ end
 local SOUND_X, SPELL_WIDTH, SOUND_WIDTH = 236, 206, 120
 local COMBAT_ONLY_X, REMOVE_X = 420, 490
 local ALERT_ROW_HEIGHT, ALERT_TOP = 28, -50
+-- As many rows as keep the Show card and its note inside the page, under the Spec card
+local MAX_ALERT_ROWS = 7
 
 -- A spell's pull-down choices: the spells I know with a cooldown, the row's own even if I
 -- no longer know it, and none another row watches
@@ -487,10 +489,15 @@ local function CreateAlertsPage(page)
 
     local addY = ALERT_TOP - #rows * ALERT_ROW_HEIGHT - ALERT_ROW_HEIGHT / 2
     add:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, addY)
-    local canAdd = ns.NextAlertSpell(rows, ns.KnownAlertSpellsNow()) ~= nil
+    local isFull = #rows >= MAX_ALERT_ROWS
+    local canAdd = not isFull and ns.NextAlertSpell(rows, ns.KnownAlertSpellsNow()) ~= nil
     add:SetShown(canAdd)
-    addHint:SetText(canAdd and "Lists your spells that have a cooldown"
-      or "Every spell you know with a cooldown is here")
+    if isFull then
+      addHint:SetFormattedText("Up to %d spells", MAX_ALERT_ROWS)
+    else
+      addHint:SetText(canAdd and "Lists your spells that have a cooldown"
+        or "Every spell you know with a cooldown is here")
+    end
     card:SetHeight(-ALERT_TOP + (#rows + 1) * ALERT_ROW_HEIGHT + 6)
   end
   return Refresh

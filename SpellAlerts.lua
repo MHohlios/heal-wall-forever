@@ -5,7 +5,7 @@
 -- successful cast of a watched spell starts one timer for its cooldown: the game's own out
 -- of combat when it can be read, the cooldown in Alerts.lua otherwise. A cooldown reset
 -- early in combat still alerts at the usual time. Nothing runs between alerts: a C_Timer
--- for each running cooldown, and an animation that fades the alert.
+-- for each running cooldown, and an animation that fades each alert.
 local _, ns = ...
 local UI = ns.UI
 
@@ -13,6 +13,7 @@ local RISE = 140           -- how far above the screen's middle, clear of my cha
 local ICON_SIZE = 34
 local PADDING, GAP = 6, 10
 local HEIGHT = ICON_SIZE + 2 * PADDING
+local STACK_GAP = 6        -- between alerts showing at once, the later above
 local SHOWN_SECONDS, FADE_SECONDS = 2, 0.4
 local GLOBAL_COOLDOWN = 1.5    -- a cooldown no longer than this is the global one, not the spell's
 local GOLD = { 0.910, 0.769, 0.282 }
@@ -20,6 +21,9 @@ local TEXT_COLOR = { 1, 0.890, 0.541 }
 local TEST_SPELL = "Prayer of Mending"
 
 local timers = {}   -- by spell name, the timer of its running cooldown
+-- By spell name, the rank just cast out of combat whose cooldown the game hadn't published
+-- yet: the game updates it only after the cast's event, so it is read again as it changes
+local unread = {}
 
 -- Saved per character and spec group: the rows of the Alerts page, each { spell, sound,
 -- combatOnly }, sound nil for None
@@ -48,39 +52,60 @@ function ns.RemoveAlert(group, index)
   table.remove(ns.AlertRowsFor(group), index)
 end
 
--- The alert: the spell's icon and "<Spell> ready" on a dark plate with a gold edge
-local alert = CreateFrame("Frame", "HealWallSpellAlert", UIParent)
-alert:SetFrameStrata("HIGH")
-alert:SetHeight(HEIGHT)
-alert:SetPoint("CENTER", UIParent, "CENTER", 0, RISE)
-alert:EnableMouse(false)
-UI.Fill(alert, "BACKGROUND", { 0.047, 0.051, 0.063 }, 0.82):SetAllPoints()
-UI.Border(alert, GOLD, 0.7)
-alert.Icon = alert:CreateTexture(nil, "ARTWORK")
-alert.Icon:SetSize(ICON_SIZE, ICON_SIZE)
-alert.Icon:SetPoint("LEFT", PADDING, 0)
-alert.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-alert.Text = UI.Text(alert, 17, TEXT_COLOR)
-alert.Text:SetPoint("LEFT", alert.Icon, "RIGHT", GAP, 0)
-alert:Hide()
+-- The alerts, made as more show at once than ever before: the nth is the spell's icon and
+-- "<Spell> ready" on a dark plate with a gold edge, n - 1 places up. They sit over every
+-- window, the settings window included, and take no clicks.
+local alerts = {}
 
--- Shows for 2 seconds, then fades and hides
-local fade = alert:CreateAnimationGroup()
-local fadeOut = fade:CreateAnimation("Alpha")
-fadeOut:SetFromAlpha(1)
-fadeOut:SetToAlpha(0)
-fadeOut:SetStartDelay(SHOWN_SECONDS)
-fadeOut:SetDuration(FADE_SECONDS)
-fade:SetScript("OnFinished", function() alert:Hide() end)
+local function CreateAlert(index)
+  local alert = CreateFrame("Frame", "HealWallSpellAlert" .. index, UIParent)
+  alert:SetFrameStrata("FULLSCREEN_DIALOG")
+  alert:SetHeight(HEIGHT)
+  alert:SetPoint("CENTER", UIParent, "CENTER", 0, RISE + (index - 1) * (HEIGHT + STACK_GAP))
+  alert:EnableMouse(false)
+  UI.Fill(alert, "BACKGROUND", { 0.047, 0.051, 0.063 }, 0.82):SetAllPoints()
+  UI.Border(alert, GOLD, 0.7)
+  alert.Icon = alert:CreateTexture(nil, "ARTWORK")
+  alert.Icon:SetSize(ICON_SIZE, ICON_SIZE)
+  alert.Icon:SetPoint("LEFT", PADDING, 0)
+  alert.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  alert.Text = UI.Text(alert, 17, TEXT_COLOR)
+  alert.Text:SetPoint("LEFT", alert.Icon, "RIGHT", GAP, 0)
+  alert:Hide()
+
+  -- Shows for 2 seconds, then fades and hides
+  alert.fade = alert:CreateAnimationGroup()
+  local fadeOut = alert.fade:CreateAnimation("Alpha")
+  fadeOut:SetFromAlpha(1)
+  fadeOut:SetToAlpha(0)
+  fadeOut:SetStartDelay(SHOWN_SECONDS)
+  fadeOut:SetDuration(FADE_SECONDS)
+  alert.fade:SetScript("OnFinished", function() alert:Hide() end)
+  return alert
+end
+
+-- The alert showing this spell, else the lowest free one
+local function AlertFor(spell)
+  for _, alert in ipairs(alerts) do
+    if alert:IsShown() and alert.spell == spell then return alert end
+  end
+  for _, alert in ipairs(alerts) do
+    if not alert:IsShown() then return alert end
+  end
+  alerts[#alerts + 1] = CreateAlert(#alerts + 1)
+  return alerts[#alerts]
+end
 
 -- Shows a spell's alert and plays the sound by its key, none for nil
 local function ShowAlert(spell, sound)
+  local alert = AlertFor(spell)
+  alert.spell = spell
   alert.Icon:SetTexture(C_Spell.GetSpellTexture(spell.ranks[1]))
   alert.Text:SetText(spell.name .. " ready")
   alert:SetWidth(PADDING + ICON_SIZE + GAP + alert.Text:GetUnboundedStringWidth() + 2 * PADDING)
-  fade:Stop()
+  alert.fade:Stop()
   alert:Show()
-  fade:Play()
+  alert.fade:Play()
   local kit = ns.ALERT_SOUND_KITS[sound]
   if kit then PlaySound(kit, "Master") end
 end
@@ -100,32 +125,63 @@ local function WatchedRow(name)
   return nil
 end
 
--- Seconds until a rank just cast is ready: the game's cooldown when it can be read and isn't
--- only the global one, the listed cooldown otherwise
-local function CooldownLeft(spell, spellID)
-  if not InCombatLockdown() then
-    local cooldown = C_Spell.GetSpellCooldown(spellID)
-    local start, duration = cooldown and cooldown.startTime, cooldown and cooldown.duration
-    if start and not (issecretvalue(start) or issecretvalue(duration)) and duration > GLOBAL_COOLDOWN then
-      return start + duration - GetTime()
-    end
+-- Seconds until a rank just cast is ready by the game's cooldown, out of combat, when it
+-- can be read and isn't only the global one; nil otherwise
+local function GameCooldownLeft(spellID)
+  if InCombatLockdown() then return nil end
+  local cooldown = C_Spell.GetSpellCooldown(spellID)
+  local start, duration = cooldown and cooldown.startTime, cooldown and cooldown.duration
+  if start and not (issecretvalue(start) or issecretvalue(duration)) and duration > GLOBAL_COOLDOWN then
+    return start + duration - GetTime()
   end
-  return spell.cooldowns[spellID]
+  return nil
 end
 
--- Alerts once the cooldown ends, if the spell is still watched then. A cast restarts it.
-local function OnCast(spellID)
-  if issecretvalue(spellID) then return end
-  local spell = ns.ALERT_SPELL_OF_RANK[spellID]
-  if not (spell and WatchedRow(spell.name)) then return end
+local caster = CreateFrame("Frame")
+
+-- Hears cooldown changes only while a cast's cooldown waits to be read
+local function WatchUnread()
+  if next(unread) then
+    caster:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+  else
+    caster:UnregisterEvent("SPELL_UPDATE_COOLDOWN")
+  end
+end
+
+-- Alerts once the cooldown ends, if the spell is still watched then
+local function StartCooldown(spell, seconds)
   if timers[spell.name] then timers[spell.name]:Cancel() end
-  timers[spell.name] = C_Timer.NewTimer(CooldownLeft(spell, spellID), function()
-    timers[spell.name] = nil
+  timers[spell.name] = C_Timer.NewTimer(seconds, function()
+    timers[spell.name], unread[spell.name] = nil, nil
+    WatchUnread()
     local row = WatchedRow(spell.name)
     if row and (InCombatLockdown() or not row.combatOnly) then ShowAlert(spell, row.sound) end
   end)
 end
 
-local caster = CreateFrame("Frame")
+-- Starts the listed cooldown until the game's can be read. A cast restarts it.
+local function OnCast(spellID)
+  if issecretvalue(spellID) then return end
+  local spell = ns.ALERT_SPELL_OF_RANK[spellID]
+  if not (spell and WatchedRow(spell.name)) then return end
+  local seconds = GameCooldownLeft(spellID)
+  StartCooldown(spell, seconds or spell.cooldowns[spellID])
+  unread[spell.name] = not (seconds or InCombatLockdown()) and spellID or nil
+  WatchUnread()
+end
+
+local function OnCooldownUpdate()
+  for name, spellID in pairs(unread) do
+    local seconds = GameCooldownLeft(spellID)
+    if seconds then
+      unread[name] = nil
+      StartCooldown(ns.ALERT_SPELL_NAMED[name], seconds)
+    end
+  end
+  WatchUnread()
+end
+
 caster:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
-caster:SetScript("OnEvent", function(_, _, _, _, spellID) OnCast(spellID) end)
+caster:SetScript("OnEvent", function(_, event, _, _, spellID)
+  if event == "SPELL_UPDATE_COOLDOWN" then OnCooldownUpdate() else OnCast(spellID) end
+end)
