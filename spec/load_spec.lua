@@ -111,7 +111,8 @@ describe("logging in", function()
     assert.equal("HARMFUL|RAID", auras.groups.curableDebuffs.filter)
     assert.same({
       "curableEdge", "debuffName", "loudBossOrRole", "loudCrowdControl", "loudPriority", "prayerOfMending", "renew",
-      "uncurableCrowdControl", "uncurablePriority", "weakenedSoul",
+      "uncurableCrowdControl", "uncurableCrowdControlName", "uncurablePriority", "uncurablePriorityName",
+      "weakenedSoul",
     }, SortedKeys(auras.slots))
   end)
 
@@ -312,15 +313,15 @@ describe("logging in", function()
     assert.equal(3 + 2 * (4 * 4 + 1), painted)
   end)
 
-  -- An edge's colored band and black keyline: each side's thickness, and how far in the
-  -- keyline starts
+  -- An edge's colored band and black keyline, its overlay textures: each side's thickness,
+  -- and how far in the keyline starts
   local function Edge(button)
     local edge = { band = {}, keyline = {}, keylineInset = {} }
     for _, line in ipairs(button.textures) do
       local thickness = rawget(line, "height") or line.width
-      if rawget(line, "dispelTypeOptions") then
+      if line.layer == "OVERLAY" and rawget(line, "dispelTypeOptions") then
         edge.band[#edge.band + 1] = thickness
-      else
+      elseif line.layer == "OVERLAY" then
         assert.same({ 0, 0, 0 }, line.color)
         edge.keyline[#edge.keyline + 1] = thickness
         local _, offset = next(line.points)
@@ -475,23 +476,42 @@ describe("logging in", function()
       end
     end)
 
-    it("shows a grey debuff's icon in a grey border on big bars, under the first curable icon", function()
+    it("shows a grey debuff's icon in a grey border on big bars, in the row after the curable ones", function()
+      LogIn()
+      local groups = FirstBar().Auras.groups
+      for _, key in ipairs({ "uncurableCrowdControl", "uncurablePriority" }) do
+        local group = groups[key .. "Icon"]
+        assert.equal(_G.HealWall.AURA_RULES[key].filter, group.filter)
+        assert.equal(1, group.options.maxFrameCount)
+        assert.same({ elementWidth = 14, elementHeight = 14, groupSpacing = 2 }, group.options.layout)
+        local textures = group.button.textures
+        assert.same(GREY, Bytes(textures[1].color))
+        assert.same({ 2, -2 }, textures[2].points.TOPLEFT)
+        assert.is_table(group.button.durationText)
+      end
+      -- The curable icons' group and the two grey ones, which the game lays out after it
+      local count = 0
+      for _ in pairs(groups) do count = count + 1 end
+      assert.equal(3, count)
+      -- Compact bars keep their one debuff icon: the grey mark is the edge alone
+      assert.is_nil(CompactBar().Auras.groups.uncurableCrowdControlIcon)
+      assert.equal(8, #CompactBar().Auras.slots.compactUncurableCrowdControl.button.textures)
+    end)
+
+    it("names a grey debuff on a big bar's status line, over a Whole-bar color", function()
       LogIn()
       local bar = FirstBar()
-      local first = bar.AuraAreas.FirstDebuff
-      assert.same({ 14, 14 }, { first.width, first.height })
-      assert.same({ bar.AuraAreas.Debuffs }, first.points.BOTTOMRIGHT)
-      for _, key in ipairs({ "uncurableCrowdControl", "uncurablePriority" }) do
-        local textures = bar.Auras.slots[key].button.textures
-        local border, icon = textures[9], textures[10]
-        assert.equal(first, border.allPoints)
-        assert.same(GREY, Bytes(border.color))
-        assert.same({ first, "TOPLEFT", 2, -2 }, icon.points.TOPLEFT)
+      local area = bar.AuraAreas.UncurableName
+      assert.same(bar.Status.points.BOTTOMLEFT, area.points.BOTTOMLEFT)
+      assert.same({ -2, 0 }, area.points.RIGHT)
+      local curable = bar.Auras.slots.curableEdge.button
+      for _, key in ipairs({ "uncurableCrowdControlName", "uncurablePriorityName" }) do
+        local slot = bar.Auras.slots[key]
+        assert.equal(_G.HealWall.AURA_RULES[key:gsub("Name$", "")].filter, slot.filter)
+        assert.equal(area, slot.button.allPoints)
+        assert.is_true(Level(curable) < Level(slot.button))
+        assert.is_true(Level(slot.button) < Level(bar.Auras.groups.curableDebuffs.button))
       end
-      assert.is_true(Level(bar.Auras.slots.uncurableCrowdControl.button)
-        < Level(bar.Auras.groups.curableDebuffs.button))
-      -- Compact bars keep their one debuff icon: the grey mark is the edge alone
-      assert.equal(8, #CompactBar().Auras.slots.compactUncurableCrowdControl.button.textures)
     end)
 
     it("ranks the marks: curable Loud, then curable, then mind control, then grey", function()
@@ -538,8 +558,14 @@ describe("logging in", function()
     describe("shown as the whole bar", function()
       local function Look(bar)
         local slot = bar.Auras.slots[bar.parts.isCompact and "compactCurableEdge" or "curableEdge"]
+        local look, fill = { cover = {} }, nil
+        for _, texture in ipairs(slot.button.textures) do
+          if texture.layer == "ARTWORK" then fill = texture end
+          if texture.layer == "BORDER" then look.cover[#look.cover + 1] = texture.alpha end
+        end
         local textures = slot.button.textures
-        return { edge = textures[1].alpha, keyline = textures[5].alpha, fill = textures[9].alpha }, textures[9]
+        look.edge, look.keyline, look.fill = textures[1].alpha, textures[5].alpha, fill.alpha
+        return look, fill, slot.button
       end
 
       local function Choose(text)
@@ -553,7 +579,7 @@ describe("logging in", function()
         LogIn()
         for _, bar in ipairs({ FirstBar(), CompactBar() }) do
           local look, fill = Look(bar)
-          assert.same({ edge = 1, keyline = 1, fill = 0 }, look)
+          assert.same({ edge = 1, keyline = 1, fill = 0, cover = Sides(0) }, look)
           assert.equal(bar.Health:GetStatusBarTexture(), fill.allPoints)
           assert.is_table(fill.dispelTypeOptions.customDispelColorMap)
         end
@@ -561,16 +587,27 @@ describe("logging in", function()
         Choose("Whole bar")
         assert.equal("bar", _G.HealWallDB.curableDebuffLook)
         for _, bar in ipairs({ FirstBar(), CompactBar() }) do
-          assert.same({ edge = 0, keyline = 0, fill = 1 }, (Look(bar)))
+          local look, fill, curable = Look(bar)
+          assert.same({ edge = 0, keyline = 0, fill = 1, cover = Sides(1) }, look)
+          -- Under the color, the bar's background, as wide as the edge and its keyline, hides
+          -- the grey and mind-control edges
+          local band = bar.parts.isCompact and 2 or 3
+          for _, line in ipairs(curable.textures) do
+            if line.layer == "BORDER" then
+              assert.same({ 0.08, 0.08, 0.08 }, line.color)
+              assert.equal(band + 1, rawget(line, "height") or line.width)
+            end
+          end
+          assert.equal("ARTWORK", fill.layer)   -- drawn over the background's layer
+          assert.is_true(Level(bar.Charm) < Level(curable))
           -- The labels, Loud edges, aggro corner and other marks stay over the color
-          local curable = bar.Auras.slots[bar.parts.isCompact and "compactCurableEdge" or "curableEdge"].button
           assert.is_true(Level(curable) < Level(bar.Labels))
           assert.is_true(Level(curable) < Level(bar.Aggro))
           assert.is_true(Level(curable) < Level(bar.Auras))
         end
 
         Choose("Edge")
-        assert.same({ edge = 1, keyline = 1, fill = 0 }, (Look(FirstBar())))
+        assert.same({ edge = 1, keyline = 1, fill = 0, cover = Sides(0) }, (Look(FirstBar())))
       end)
 
       it("waits for combat to end to change the look", function()
@@ -590,8 +627,8 @@ describe("logging in", function()
         fire("ADDON_LOADED", addon.ADDON)
         _G.HealWallDB.curableDebuffLook = "bar"
         fire("PLAYER_LOGIN")
-        assert.same({ edge = 0, keyline = 0, fill = 1 }, (Look(FirstBar())))
-        assert.same({ edge = 0, keyline = 0, fill = 1 }, (Look(CompactBar())))
+        assert.same({ edge = 0, keyline = 0, fill = 1, cover = Sides(1) }, (Look(FirstBar())))
+        assert.same({ edge = 0, keyline = 0, fill = 1, cover = Sides(1) }, (Look(CompactBar())))
       end)
     end)
 
@@ -601,19 +638,21 @@ describe("logging in", function()
         StubMember()
       end)
 
-      it("draws a magenta edge and an MC tag where the status goes, hidden at first", function()
+      it("draws a magenta edge and an MC tag where the status goes, the tag over a Whole-bar color", function()
         for bar, band in pairs({ [FirstBar()] = 3, [CompactBar()] = 2 }) do
-          local charm = bar.Charm
+          local charm, tagFrame = bar.Charm, bar.CharmTag
           assert.same(Sides(band), PlainEdge(charm, MAGENTA))
-          assert.equal(0, charm.alpha)
+          assert.same({ 0, 0 }, { charm.alpha, tagFrame.alpha })
           assert.equal(bar.Health, charm.allPoints)
+          local curable = bar.Auras.slots[bar.parts.isCompact and "compactCurableEdge" or "curableEdge"].button
+          assert.is_true(Level(charm) < Level(curable) and Level(curable) < Level(tagFrame))
           local tag
           for _, frame in ipairs(addon.frames) do
             local points = rawget(frame, "points")
             if rawget(frame, "text") == "MC" and points.BOTTOMLEFT[1] == bar.Status then tag = frame end
           end
           assert.same({ bar.Status, "BOTTOMLEFT", 2, 1 }, tag.points.BOTTOMLEFT)
-          assert.same(MAGENTA, Bytes(charm.textures[9].color))
+          assert.same(MAGENTA, Bytes(tagFrame.textures[1].color))
         end
       end)
 
@@ -624,11 +663,13 @@ describe("logging in", function()
         bar.scripts.OnAttributeChanged(bar, "unit", "party1")
         assert.equal(secret, bar.Charm.alphaFromBoolean[1])
         assert.same({ 1, 0 }, { bar.Charm.alphaFromBoolean[2], bar.Charm.alphaFromBoolean[3] })
+        assert.same(bar.Charm.alphaFromBoolean, bar.CharmTag.alphaFromBoolean)
         assert.equal(0, bar.Charm.alpha)   -- never set by HealWall from the answer
 
         addon.charmed.party1 = nil
         bar.scripts.OnEvent(bar, "UNIT_FLAGS", "party1")
         assert.same({ false, 1, 0 }, bar.Charm.alphaFromBoolean)
+        assert.same({ false, 1, 0 }, bar.CharmTag.alphaFromBoolean)
       end)
 
       it("follows UNIT_FLAGS, UNIT_FACTION and the roster on players' bars, with no charm on pets", function()
@@ -1064,7 +1105,7 @@ describe("logging in", function()
     LogIn("MAGE")
     assert.same({
       "curableEdge", "debuffName", "loudBossOrRole", "loudCrowdControl", "loudPriority", "uncurableCrowdControl",
-      "uncurablePriority",
+      "uncurableCrowdControlName", "uncurablePriority", "uncurablePriorityName",
     }, SortedKeys(FirstBar().Auras.slots))
   end)
 

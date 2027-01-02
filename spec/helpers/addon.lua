@@ -135,9 +135,10 @@ do
     return self.slots[key].button
   end
   -- A button's textures, and those the game tints by dispel type with their options
-  function frame:CreateTexture()
+  function frame:CreateTexture(_, layer)
     local texture = NewFrame()
     texture.isRegion = true
+    texture.layer = layer
     self.textures = rawget(self, "textures") or {}
     self.textures[#self.textures + 1] = texture
     return texture

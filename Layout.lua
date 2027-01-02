@@ -33,16 +33,19 @@ ns.COMPACT_MISSING_ICON = 7
 -- The debuff marks' priority, the highest first (D9 to D13): a curable Loud edge, then a
 -- curable edge or Whole-bar color, then mind control, then a grey can't-dispel edge. Each
 -- mark draws over the ones below it, and an edge at least as thick covers them, so the
--- game shows the winner without HealWall reading which auras are there. A grey debuff's
--- icon sits under the curable debuff icons, in the first one's place.
+-- game shows the winner without HealWall reading which auras are there. The Whole-bar
+-- look covers the lower edges with the bar's background instead. Only edges compete: a
+-- grey debuff's icon follows the curable ones, and its name and the "MC" tag draw over a
+-- Whole-bar color.
 ns.UNCURABLE_LEVEL = 1
 ns.CHARM_LEVEL = 2
 ns.CURABLE_EDGE_LEVEL = 3
-ns.LABEL_LEVEL = 4        -- the bar's names and status, over a Whole-bar color
-ns.LOUD_EDGE_LEVEL = 5
-ns.AGGRO_LEVEL = 6
-ns.AURA_LEVEL = 7
-ns.MISSING_ICONS_LEVEL = 7   -- over the edges, under the aura icons and the debuff's name
+ns.LABEL_LEVEL = 4        -- the bar's names and status, and a grey debuff's name
+ns.CHARM_TAG_LEVEL = 5
+ns.LOUD_EDGE_LEVEL = 6
+ns.AGGRO_LEVEL = 7
+ns.AURA_LEVEL = 8
+ns.MISSING_ICONS_LEVEL = 8   -- over the edges, under the aura icons and the debuff's name
 
 local MANA_SHARE = 0.1
 local CLASSES_WITHOUT_MANA = { WARRIOR = true, ROGUE = true }
@@ -180,9 +183,10 @@ end
 
 -- What a bar shows: its size, how many curable debuff icons and how big, and its aura
 -- spots beside them. A player's bar lights its edge for a curable debuff, a thicker one for
--- a Loud debuff and a grey one for one I can't cure. A pet bar keeps only Prayer of Mending
--- and one debuff, to stay small. A compact bar keeps one debuff, thinner edges, and marks
--- my Renew, Prayer of Mending, anyone's Power Word: Shield and my Weakened Soul with squares.
+-- a Loud debuff and a grey one for one I can't cure, with its icon and name on a big bar.
+-- A pet bar keeps only Prayer of Mending and one debuff, to stay small. A compact bar keeps
+-- one debuff, thinner edges, and marks my Renew, Prayer of Mending, anyone's Power Word:
+-- Shield and my Weakened Soul with squares.
 function ns.BarParts(isPet, isCompact, playerClass)
   local isPriest = playerClass == "PRIEST"
   local width, height = ns.BarSize(isPet, isCompact)
@@ -206,9 +210,10 @@ function ns.BarParts(isPet, isCompact, playerClass)
     priestSpots = { "prayerOfMending" }
   else
     parts.maxDebuffs = ns.MAX_DEBUFFS
+    parts.showsUncurableIcons = true
     parts.spots = {
       "curableEdge", "debuffName", "loudCrowdControl", "loudBossOrRole", "loudPriority",
-      "uncurableCrowdControl", "uncurablePriority",
+      "uncurableCrowdControl", "uncurablePriority", "uncurableCrowdControlName", "uncurablePriorityName",
     }
     priestSpots = { "renew", "weakenedSoul", "prayerOfMending" }
   end

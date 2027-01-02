@@ -89,7 +89,10 @@ end
 -- D13: whether a player is charmed may be secret, so the game sets the mark's alpha from it.
 -- A pet's bar has no mark.
 local function UpdateCharm(bar)
-  if not bar.isPet then bar.Charm:SetAlphaFromBoolean(UnitIsCharmed(bar.unit), 1, 0) end
+  if bar.isPet then return end
+  local charmed = UnitIsCharmed(bar.unit)
+  bar.Charm:SetAlphaFromBoolean(charmed, 1, 0)
+  bar.CharmTag:SetAlphaFromBoolean(charmed, 1, 0)
 end
 
 local function ReadStatus(bar)
@@ -322,10 +325,6 @@ local function ReserveAuraAreas(bar)
   areas.Debuffs = CreateFrame("Frame", nil, health)
   areas.Debuffs:SetSize(debuffs * ns.DEBUFF_ICON + (debuffs - 1) * ns.DEBUFF_SPACING, ns.DEBUFF_ICON)
   areas.Debuffs:SetPoint("BOTTOMRIGHT", -INSET, INSET)
-  -- The newest debuff icon's place, where a grey debuff's icon shows under it
-  areas.FirstDebuff = CreateFrame("Frame", nil, health)
-  areas.FirstDebuff:SetSize(ns.DEBUFF_ICON, ns.DEBUFF_ICON)
-  areas.FirstDebuff:SetPoint("BOTTOMRIGHT", areas.Debuffs)
 
   if bar.isPet then
     areas.PrayerOfMending = CreateFrame("Frame", nil, health)
@@ -354,6 +353,12 @@ local function ReserveAuraAreas(bar)
   areas.DebuffName:SetPoint("TOPLEFT", areas.PrayerOfMending, "TOPRIGHT", INSET,
     -(DEBUFF_NAME_HEIGHT + INSET + LABEL_DROP))
   areas.DebuffName:SetPoint("RIGHT", -INSET, 0)
+
+  -- A grey debuff's name, on the status line, running on under the debuff icons
+  areas.UncurableName = CreateFrame("Frame", nil, health)
+  areas.UncurableName:SetHeight(DEBUFF_NAME_HEIGHT)
+  areas.UncurableName:SetPoint("BOTTOMLEFT", areas.PrayerOfMending, "BOTTOMRIGHT", INSET, -2 * INSET - LABEL_DROP)
+  areas.UncurableName:SetPoint("RIGHT", -INSET, 0)
 
   bar.AuraAreas = areas
 end

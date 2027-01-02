@@ -34,8 +34,8 @@ for magic, amber for disease, purple for curse and green for poison. Any debuff 
 also lights the bar's edge in the newest one's color, with a thin black line inside so it
 shows on every class color. Crowd-control, boss and the game's own priority debuffs light a
 thicker edge that pulses once. Crowd control you can't cure, such as a fear, and priority
-debuffs you can't cure light a grey edge instead, with the debuff's icon in a grey border:
-heal through it. A friend under mind control gets a magenta edge and an "MC" tag; Dispel
+debuffs you can't cure light a grey edge instead, and on big bars show the debuff's icon in
+a grey border after the curable icons and its name on the status line: heal through it. A friend under mind control gets a magenta edge and an "MC" tag; Dispel
 Magic frees them. When several apply, the thick edge wins, then the curable one, then mind
 control, then grey. A Priest also sees their own Renew, Weakened Soul and any Prayer of
 Mending on the left.
@@ -70,8 +70,8 @@ left edge.
 
 "Show curable debuffs as" on the same card, for all your characters, picks "Edge", the lit
 edge above, or "Whole bar": while a debuff you can cure is on, the health bar takes its
-type's color instead of the edge. Names, heals on the way, Loud edges and the other marks
-still show. It starts on Edge, and a change made in combat waits for combat to end.
+type's color instead of the edge, and the grey and mind control edges stay hidden, as under
+the edge. Names, heals on the way, Loud edges, the "MC" tag and the other marks still show. It starts on Edge, and a change made in combat waits for combat to end.
 
 A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only
