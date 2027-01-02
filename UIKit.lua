@@ -297,6 +297,11 @@ local function CloseList()
   ShowDropdownState(owner)
 end
 
+-- Closes the open dropdown's list, if one is open, such as when what it picks for changes
+function UI.CloseDropdown()
+  CloseList()
+end
+
 -- Scrolls the list's content to offset pixels down, with a thin thumb on the right while
 -- it is longer than the list
 local function ScrollList(offset)

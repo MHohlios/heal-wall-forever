@@ -139,8 +139,8 @@ type's items, in the order its pull-down lists them after None:
 | Elixir | Elixir of Wisdom ($), Elixir of Greater Intellect ($$), Mageblood Elixir ($), Greater Mageblood Elixir ($$), Arcane Elixir ($$), Greater Arcane Elixir ($$$), Elixir of Shadow Power ($$), Elixir of Fortitude ($) |
 | Flask | Flask of Distilled Wisdom, Flask of Supreme Power (both $$$) |
 | Weapon oil | Lesser Mana Oil ($), Brilliant Mana Oil ($$), Lesser Wizard Oil ($), Wizard Oil ($), Brilliant Wizard Oil ($$) |
-| Mana potion | Superior Mana Potion ($), Major Mana Potion ($$): 5 wanted, or 10 in raids |
-| Healing potion | Superior Healing Potion ($), Major Healing Potion ($): 3 wanted |
+| Mana potion | Major Mana Potion ($$), Superior Mana Potion ($): 5 wanted, or 10 in raids |
+| Healing potion | Major Healing Potion ($), Superior Healing Potion ($): 3 wanted |
 
 Both specs start with the rows from before the pull-downs, keeping what I ticked:
 

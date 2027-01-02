@@ -52,6 +52,13 @@ local function Buff(name, cost, itemID, buffID)
   return { name = name, cost = cost, items = { itemID }, buffs = { buffID } }
 end
 
+-- One buff food, eaten only at the level it needs
+local function NamedFood(name, itemID, buffID)
+  local food = Buff(name, "$", itemID, buffID)
+  food.levels = FOOD_LEVELS
+  return food
+end
+
 -- A weapon oil: an enchant on my main hand, not an aura
 local function Oil(name, cost, itemID, enchantID)
   return { name = name, cost = cost, items = { itemID }, enchant = enchantID }
@@ -75,8 +82,8 @@ local FOOD = {
       name = ns.ANY_BUFF_FOOD, cost = "$", items = BUFF_FOODS, levels = FOOD_LEVELS, iconItem = 20452,
       buffs = FOOD_BUFFS,
     },
-    Buff("Nightfin Soup", "$", 13931, 1249520),
-    Buff("Runn Tum Tuber Surprise", "$", 18254, 1248421),
+    NamedFood("Nightfin Soup", 13931, 1249520),
+    NamedFood("Runn Tum Tuber Surprise", 18254, 1248421),
   },
 }
 local ALCOHOL = {
@@ -121,15 +128,15 @@ local WEAPON_OIL = {
 local MANA_POTION = {
   name = "Mana potion",
   choices = {
-    Potion("Superior Mana Potion", "$", 13443, MANA_POTIONS),
     Potion("Major Mana Potion", "$$", 13444, MANA_POTIONS),
+    Potion("Superior Mana Potion", "$", 13443, MANA_POTIONS),
   },
 }
 local HEALING_POTION = {
   name = "Healing potion",
   choices = {
-    Potion("Superior Healing Potion", "$", 3928, HEALING_POTIONS),
     Potion("Major Healing Potion", "$", 13446, HEALING_POTIONS),
+    Potion("Superior Healing Potion", "$", 3928, HEALING_POTIONS),
   },
 }
 ns.CONSUMABLE_ROWS = { FOOD, ALCOHOL, ELIXIR, ELIXIR, ELIXIR, FLASK, WEAPON_OIL, MANA_POTION, HEALING_POTION }

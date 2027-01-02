@@ -338,7 +338,11 @@ local function CreateConsumablesPage(page)
   function Refresh()
     local active = ns.ActiveSpecGroup()
     local hasTwoSpecs = GetNumSpecGroups() > 1
-    if active ~= activeShown or not hasTwoSpecs then editing, activeShown = active, active end
+    if active ~= activeShown or not hasTwoSpecs then
+      -- An open menu was for the list edited until now
+      if editing ~= active then UI.CloseDropdown() end
+      editing, activeShown = active, active
+    end
     spec:SetShown(hasTwoSpecs)
     UI.Stack(card, hasTwoSpecs and spec or nil)
 

@@ -85,8 +85,8 @@ describe("the rows", function()
       elixirs, elixirs, elixirs,
       "Flask: Flask of Distilled Wisdom, Flask of Supreme Power",
       "Weapon oil: Lesser Mana Oil, Brilliant Mana Oil, Lesser Wizard Oil, Wizard Oil, Brilliant Wizard Oil",
-      "Mana potion: Superior Mana Potion, Major Mana Potion",
-      "Healing potion: Superior Healing Potion, Major Healing Potion",
+      "Mana potion: Major Mana Potion, Superior Mana Potion",
+      "Healing potion: Major Healing Potion, Superior Healing Potion",
     }, Choices())
   end)
 
@@ -166,6 +166,7 @@ describe("buffs on me", function()
     assert.same({ "Runn Tum Tuber Surprise 18254×3" }, (Reminders("solo", { [WELL_FED] = PERMANENT },
       { rows = rows, bags = bags })))
     assert.same({}, (Reminders("solo", { [1248421] = PERMANENT }, { rows = rows })))
+    assert.same({ "Runn Tum Tuber Surprise none" }, (Reminders("solo", nil, { rows = rows, bags = bags, level = 34 })))
   end)
 
   it("counts a buff with under 2 minutes left as missing, and says when the next runs low", function()
