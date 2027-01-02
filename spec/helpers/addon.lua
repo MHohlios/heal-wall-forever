@@ -207,21 +207,26 @@ do
   function frame:SetDesaturated(desaturated) self.desaturated = desaturated end
   function frame:SetClampRectInsets(...) self.clampInsets = { ... } end
   function frame:SetAlpha(alpha) self.alpha = alpha end
+  function frame:SetFrameStrata(strata) self.strata = strata end
   function frame:SetColorTexture(...) self.color = { ... } end
   function frame:SetVertexColor(...) self.vertexColor = { ... } end
-  -- A played animation group is a timer in M.timers, due once its longest animation ends
+  -- A played animation group is a timer in M.timers, due once its longest animation ends,
+  -- its start delay included
   function frame.CreateAnimationGroup()
     local group = NewFrame()
     group.animations = {}
     function group:CreateAnimation()
       local animation = NewFrame()
       function animation.SetDuration(_, seconds) animation.duration = seconds end
+      function animation.SetStartDelay(_, seconds) animation.delay = seconds end
       self.animations[#self.animations + 1] = animation
       return Count(animation)
     end
     function group:Play()
       local duration = 0
-      for _, animation in ipairs(self.animations) do duration = math.max(duration, animation.duration or 0) end
+      for _, animation in ipairs(self.animations) do
+        duration = math.max(duration, (animation.delay or 0) + (animation.duration or 0))
+      end
       self.due = M.now + duration
       M.timers[self] = true
     end
@@ -672,7 +677,11 @@ function M.Load()
     IsSpellHelpful = function() return true end,
     GetSpellTexture = function(spellID) return "icon" .. spellID end,
     IsSpellInRange = function(_, unit) return not M.outOfRange[unit] end,
-    GetSpellCooldown = function() return { isActive = M.onCooldown } end,
+    -- M.cooldowns gives a spell's running cooldown, { startTime, duration }, by spell ID
+    GetSpellCooldown = function(spellID)
+      local cooldown = M.cooldowns[spellID] or { 0, 0 }
+      return { isActive = M.onCooldown, startTime = cooldown[1], duration = cooldown[2] }
+    end,
     GetSpellPowerCost = function(spellID)
       local mana = M.manaCosts[spellID]
       return mana and { { type = 0, cost = mana } } or {}
@@ -694,6 +703,9 @@ function M.Load()
   end
   M.outOfRange = {}   -- the units no spell reaches
   M.onCooldown = false
+  M.cooldowns = {}
+  M.played = {}   -- each sound played, { soundKitID, channel }
+  _G.PlaySound = function(soundKitID, channel) M.played[#M.played + 1] = { soundKitID, channel } end
   BuffStubs()
   ItemStubs()
   M.keys = {}   -- the modifier keys held, such as { shift = true }

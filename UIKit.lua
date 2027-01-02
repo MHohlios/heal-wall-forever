@@ -489,10 +489,10 @@ function UI.Dropdown(parent, width, Entries, onSelect)
   return dropdown
 end
 
--- A dialog button: No in the raised fill, Yes in the accent
-local function DialogButton(parent, text, primary, onClick)
+-- A boxed button in the raised fill, or in the accent for the primary one
+function UI.RaisedButton(parent, text, width, onClick, primary)
   local button = TextButton(parent, 11, primary and C.onAccent or C.text)
-  button:SetSize(64, 22)
+  button:SetSize(width, 22)
   UI.Fill(button, "BACKGROUND", primary and C.accent or C.raised):SetAllPoints()
   UI.Border(button, primary and { 0.247, 0.627, 0.353 } or C.border)
   UI.Fill(button, "HIGHLIGHT", { 1, 1, 1 }, 0.08):SetAllPoints()
@@ -500,6 +500,11 @@ local function DialogButton(parent, text, primary, onClick)
   button:SetText(text)
   button:SetScript("OnClick", onClick)
   return button
+end
+
+-- A dialog button: No in the raised fill, Yes in the accent
+local function DialogButton(parent, text, primary, onClick)
+  return UI.RaisedButton(parent, text, 64, onClick, primary)
 end
 
 -- A yes-or-no question over frame, which it dims and keeps clicks from. Ask(title,

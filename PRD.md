@@ -219,6 +219,81 @@ also from that build, highest first, so a click eats the best food I carry that 
 enough level to eat, never one I can't use yet; with only those, the icon is grey. A new food
 in a later patch needs adding by hand.
 
+### Spell alerts
+
+| ID | Requirement |
+|---|---|
+| S1 | When a watched spell I cast comes off cooldown, "<Spell> ready" with its icon shows a little above the middle of the screen, clear of my character and over every window, the settings included, for 2 seconds, then fades, and its sound plays on the Master channel. Up to 3 alerts that show at once stack upward, each for its full 2 seconds; a 4th takes the place of the one shown longest, so the stack stays on screen. |
+| S2 | Each cooldown alerts once. Casting the spell again restarts it; a spell I don't cast never alerts again. |
+| S3 | An alert ticked "In combat only" is skipped when I'm out of combat as its cooldown ends. |
+| S4 | An Alerts page in the settings, after Consumables and only for Priests, lists up to 7 watched spells, as many as fit the page, each with a spell pull-down, a Sound pull-down (None or a game sound), an "In combat only" box and a cross that removes it. "+ Add a spell" adds the first spell I know with a cooldown that isn't listed, with the Chime and In combat only. "Show a test alert" shows the first row's alert with its sound, or Prayer of Mending with the Chime. |
+| S5 | Each spec group keeps its own list, for this character, empty at first. The alerts follow the spec in use. An "Alerts for" switch on a Spec card picks which spec's list the page edits, as on the Consumables page. |
+| S6 | The spell pull-down lists the priest spells I know whose cooldown is longer than the global cooldown, less those another row watches. |
+
+**How HealWall knows.** The game makes `C_Spell.GetSpellCooldown` secret in combat, but never
+my own `UNIT_SPELLCAST_SUCCEEDED`. So my successful cast of any rank of a watched spell
+starts one timer for its cooldown. Out of combat it reads the game's cooldown when that
+isn't secret and is longer than the global cooldown. The game publishes a cast's cooldown
+only after the cast's event, so until it can be read HealWall listens to
+`SPELL_UPDATE_COOLDOWN` and restarts the timer from the game's cooldown. Each cooldown the
+game gives is saved per character, spec group and rank in
+`HealWallCharDB.alertCooldownsBySpec[group][spellID]`, in seconds, so one a talent or set
+bonus shortens, such as Mind Blast's, is learned the first time I cast the spell out of
+combat in that spec, and one spec's talents never time the other's. In combat, and whenever the game's can't be read, the
+timer uses the learned cooldown, or the one listed below until one is learned. **Limits:**
+until I cast a spell out of combat its talents don't count, and a cooldown reset early in
+combat still alerts at the usual time, since HealWall can't see the reset. Nothing runs between
+alerts: there is no OnUpdate, one C_Timer a running cooldown, and the fade is an animation.
+
+Every spell, rank and cooldown comes from the Forever client's own data for build
+1.60.1.71427: the spells in `SkillLineAbility` for the Discipline, Holy and Shadow skill lines
+(613, 56, 78) whose `SpellCooldowns` `CategoryRecoveryTime` or `RecoveryTime` is over 1.5
+seconds, each active in `SpellMisc`. The list is fixed; a new spell in a later patch needs
+adding by hand.
+
+| Spell | Cooldown | Rank IDs |
+|---|---|---|
+| Chastise | 2 min | 1277331, 1277332, 1277333, 1277334, 1277335 |
+| Circle of Healing | 6 s | 401946 |
+| Confounding Flash | 2 min | 1277455 |
+| Contingency Plan | 10 min | 1277462, 1277634, 1277638, 1277639, 1277640 |
+| Dark Sacrifice | 10 min | 1277324, 1277325, 1277326, 1277327, 1277328 |
+| Desperate Prayer | 10 min | 13908, 19236, 19238, 19240, 19241, 19242, 19243 |
+| Devouring Plague | 24 s | 2944, 19276, 19277, 19278, 19279, 19280 |
+| Dispersion | 2 min | 425294 |
+| Divine Grace | 10 min | 1277370, 1277371, 1277372, 1277374, 1277376, 1277377, 1277378 |
+| Elune's Grace | 5 min | 2651 |
+| Eye of the Void | 3 min | 402789 |
+| Fade | 30 s | 586, 9578, 9579, 9592, 10941, 10942 |
+| Fear Ward | 3 min | 6346 |
+| Feedback | 3 min | 13896, 19271, 19273, 19274, 19275 |
+| Homunculi | 2 min | 402799 |
+| Inner Focus | 3 min | 14751 |
+| Lightwell | 10 min | 724, 27870, 27871 |
+| Mind Blast | 8 s | 8092, 8102, 8103, 8104, 8105, 8106, 10945, 10946, 10947 |
+| Pain Suppression | 3 min | 402004 |
+| Penance | 12 s | 402174, 1240720, 1240721, 1316995 |
+| Power Infusion | 3 min | 10060 |
+| Power Word: Barrier | 3 min | 425207 |
+| Power Word: Shield | 4 s | 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 |
+| Prayer of Mending | 10 s | 401859, 1240826, 1240827 |
+| Psychic Scream | 30 s | 8122, 8124, 10888, 10890 |
+| Shadow Word: Death | 12 s, later ranks 18 s | 401955; 1309595, 1309633, 1309635, 1309636 |
+| Shadowfiend | 5 min | 401977 |
+| Silence | 45 s | 15487 |
+| Starshards | 30 s | 10797, 19296, 19299, 19302, 19303, 19304, 19305 |
+| Vampiric Embrace | 30 s | 15286 |
+| Void Plague | 6 s | 425204 |
+
+The sounds are game sound kits, each in that build's `SoundKit` and `SoundKitEntry`:
+
+| Sound | Sound kit | File |
+|---|---|---|
+| Chime | 18019 | sound/interface/ui_bnettoast.ogg |
+| Raid warning | 8959 | sound/interface/raidwarning.ogg |
+| Ready check | 8960 | sound/interface/readycheck.ogg |
+| Alarm | 12889 | sound/interface/alarmclockwarning3.ogg |
+
 ## Dispel design
 
 ### The constraint
@@ -423,3 +498,4 @@ build this.
 | December 30, 2026 | Prayers that need no candle; B15 and B16 revised. With the "no reagents" legacy point a Prayer needs no candle and costs about twice the single buff, so "Use a Prayer when" becomes Never / 2+ need it / 3+ / Always: a Prayer from 2, 3 or 1 who miss the buff. 3+ stays the default, and a character saved on the old "four" or "everyone", or any unknown value, reads as 3+ where the choice is read; nothing is rewritten. The choice and the candle count under it move to the top of the Buffs page's Out of combat card, above the buff checkboxes, and the Group buffs card goes. When the bags hold none of the Prayer's candle, HealWall asks `C_Spell.IsSpellUsable` (its results are never secret: SpellDocumentation.lua gives them no secret flag). Usable, or unusable only for lack of mana, means the Prayer needs no candle: it is cast with no candle warning, and its tooltip leaves out "Uses 1 Sacred Candle (<k> left)". Low mana still casts the single buff, as before. Without the point the game says it is unusable, and the red "No Sacred Candles: one at a time" and single casts stay. The benchmark's numbers are unchanged. |
 | January 1, 2027 | Shield and Weakened Soul on small bars. A priest's compact player bars, in All small and in the raid groups beside My group big, add two 6-pixel squares: a white one with a blue-grey border, 1 pixel before the Renew square in the top corner, while anyone's Power Word: Shield is on the unit, and a dark red one, 1 pixel before the debuff icon in the bottom corner, while my Weakened Soul is. The shield rule is `HELPFUL` with the ten ranks priests learn (17, 592, 600, 3747, 6065, 6066, 10898 to 10901, from SkillLineAbility in build 1.60.1.71427); the other spells of that name are monsters', items' and unlearnable copies. Weakened Soul reuses the big bars' trait rule. The name and role letter stop 1 pixel before the Shield square, 7 pixels sooner, and the status text 1 pixel before the Weakened Soul square. Big bars, pet bars and other classes' bars don't change. The benchmark's numbers are unchanged. |
 | January 1, 2027 | Consumables by spec; K3 and K6 revised, K7 added. The Remind me table becomes a row per type (Food, Alcohol, Elixir ×3, Flask, Weapon oil, Mana potion, Healing potion), each with a pull-down of its type's items and their cost dots, best and cheaper, plus None, and Solo, Group and Raid boxes. "Well Fed" becomes the Food row's "Any buff food", which works as before. Elixirs stack, so three rows pick from every elixir; one picked twice reminds once. Potion counts go with the row, whichever potion it picks. Each spec group keeps its rows in `HealWallCharDB.consumablesBySpec[group]`, each `{ type, item, contexts }` with `item` nil for None; the reminders and the row above the display follow the spec in use, read as the clicks read it, and a spec change in combat applies when combat ends. A "Consumables for: Holy · in use / Shadow" switch on a Spec card above the table picks which list the page edits, and the Remind me chip names it; a character with one spec has no Spec card. The first time the rows are read, both groups are filled from `HealWallCharDB.consumables` and the old defaults, so nothing ticked is lost; the old table stays saved. Every new item and its buff or enchant is checked in the same Forever build. The row above the display holds up to nine icons, so it is 225 pixels wide and the screen keeps 95 pixels right of my column, not 70. The benchmark's GROUP_ROSTER_UPDATE rises from 2,614 to 2,616 game calls, for the ninth icon's hiding; combat unit events and idle frames are unchanged. |
+| January 1, 2027 | Spell alerts; S1 to S6 added. A new Alerts page after Consumables, with an "Alerts for" Spec card like Consumables', lists spells to be told of as they come off cooldown: "Prayer of Mending ready" with its icon, a little above the middle of the screen for 2 seconds, then fading, with a sound on the Master channel. Each row has a spell pull-down of the priest spells I know with a cooldown longer than the global one, a Sound pull-down (None, Chime, Raid warning, Ready check, Alarm), "In combat only" and a remove cross; a new row starts with the Chime and In combat only. "Show a test alert" shows one. The alert sits over the settings window; up to 3 alerts due together stack upward, each shown its full 2 seconds, a 4th replacing the one shown longest; the page holds up to 7 spells, so its Show card stays inside the window. An out of combat cast's cooldown is read again on `SPELL_UPDATE_COOLDOWN`, registered only while one waits, as the game publishes it after the cast's event. The mockup's "Where" setting (above HealWall or the middle of the screen) is dropped: it is always the middle. Since the game makes cooldowns secret in combat, my own successful cast starts one timer: the listed cooldown in combat, the game's out of combat when readable. Each cooldown the game gives out of combat is learned, per character, spec group and rank in `HealWallCharDB.alertCooldownsBySpec[group]`, so talents that shorten one count in combat from the first cast out of combat in that spec; until then the listed cooldown is used. A cooldown reset early in combat still alerts at the usual time. Each alert fires once; a recast restarts it. Saved per character and spec group in `HealWallCharDB.alertsBySpec[group]`, each `{ spell, sound, combatOnly }` with `sound` nil for None, empty at first. Every spell, rank and cooldown, and each sound kit, is checked in the same Forever build. The cast is watched with `RegisterUnitEvent` for "player" alone, and nothing runs while no alert shows, so the benchmark's numbers are unchanged. |
