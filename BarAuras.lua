@@ -8,6 +8,8 @@ local TEXT_SIZE = 8
 local CURABLE_EDGE = 3   -- the edge's colored band, before its 1-pixel black keyline
 local COMPACT_CURABLE_EDGE = 2
 local LOUD_EDGE = 4
+local COMPACT_LOUD_EDGE = 3
+local CHARM_TEXT_SIZE, COMPACT_CHARM_TEXT_SIZE = 7, 5
 local KEYLINE = 1
 local DEBUFF_BORDER = 2
 local COMPACT_DEBUFF_BORDER = 1
@@ -15,6 +17,9 @@ local RENEW_GREEN = { 0.25, 0.75, 0.35 }
 local MENDING_GOLD = { 0.91, 0.77, 0.28 }
 local SHIELD_WHITE, SHIELD_BORDER = { 0.9, 0.94, 1 }, { 0.35, 0.48, 0.72 }
 local WEAKENED_SOUL_RED = { 0.63, 0.23, 0.16 }
+local BAR_BACKGROUND = { 0.08, 0.08, 0.08 }   -- as Bar.lua's, behind the health bar
+local UNCURABLE_GREY = { 0x9a / 255, 0xa0 / 255, 0xa6 / 255 }   -- can't dispel: heal through it
+local CHARM_MAGENTA = { 0x8a / 255, 0x1f / 255, 0x5c / 255 }
 
 local function Hex(red, green, blue) return CreateColor(red / 255, green / 255, blue / 255) end
 
@@ -29,6 +34,7 @@ local DISPEL_COLORS = {
 
 local cureLabels = {}
 local debuffLabels = {}   -- { button, text } for every debuff icon built
+local curableMarks = {}   -- { edge, cover = textures, fill = texture } for every curable edge built
 
 local function SmallText(button)
   local text = button:CreateFontString(nil, "OVERLAY")
@@ -155,11 +161,12 @@ local SIDES = {
 }
 local INWARD = { TOPLEFT = { 1, -1 }, TOPRIGHT = { -1, -1 }, BOTTOMLEFT = { 1, 1 }, BOTTOMRIGHT = { -1, 1 } }
 
--- Four lines of one thickness running round the inside of the button, inset from its edge
-local function AddOutline(button, inset, thickness)
+-- Four lines of one thickness running round the inside of the button, inset from its edge,
+-- in the overlay layer unless given another
+local function AddOutline(button, inset, thickness, layer)
   local lines = {}
   for _, side in ipairs(SIDES) do
-    local line = button:CreateTexture(nil, "OVERLAY")
+    local line = button:CreateTexture(nil, layer or "OVERLAY")
     for _, corner in ipairs({ side[1], side[2] }) do
       line:SetPoint(corner, INWARD[corner][1] * inset, INWARD[corner][2] * inset)
     end
@@ -169,19 +176,75 @@ local function AddOutline(button, inset, thickness)
   return lines
 end
 
--- The bar's edge in the debuff's type color, with a black keyline inside it so the color
--- shows on any class color
-local function EdgeBuilder(thickness, pulses)
+-- The bar's edge in the debuff's type color, or in color when given, with a black keyline
+-- inside it so the color shows on any class color. Returns its textures.
+local function AddEdge(frame, thickness, color)
+  local textures = AddOutline(frame, 0, thickness)
+  for _, line in ipairs(textures) do
+    if color then line:SetColorTexture(unpack(color)) else AddTypeColor(frame, line) end
+  end
+  for _, line in ipairs(AddOutline(frame, thickness, KEYLINE)) do
+    line:SetColorTexture(0, 0, 0)
+    textures[#textures + 1] = line
+  end
+  return textures
+end
+
+-- D7 and D10: a Loud debuff's edge is thicker and pulses once as it lights
+local function LoudEdgeBuilder(thickness)
   return function(button)
-    for _, line in ipairs(AddOutline(button, 0, thickness)) do AddTypeColor(button, line) end
-    for _, line in ipairs(AddOutline(button, thickness, KEYLINE)) do line:SetColorTexture(0, 0, 0) end
-    if pulses then AddPulse(button) end
+    AddEdge(button, thickness)
+    AddPulse(button)
+    PassClicksThrough(button, false)
+  end
+end
+local BuildLoudEdge = LoudEdgeBuilder(LOUD_EDGE)
+local BuildCompactLoudEdge = LoudEdgeBuilder(COMPACT_LOUD_EDGE)
+
+-- D12: the curable edge, or the Whole-bar look: the health fill in the type color
+local function ShowCurableLook(mark)
+  local wholeBar = HealWallDB.curableDebuffLook == "bar"
+  for _, line in ipairs(mark.edge) do line:SetAlpha(wholeBar and 0 or 1) end
+  for _, line in ipairs(mark.cover) do line:SetAlpha(wholeBar and 1 or 0) end
+  mark.fill:SetAlpha(wholeBar and 1 or 0)
+end
+
+-- The curable edge, with the Whole-bar color over the health fill, shown as the saved look
+-- says. Under the color, the bar's background hides the lower marks' edges, as the
+-- curable edge does.
+local function CurableEdgeBuilder(thickness)
+  return function(button, bar)
+    local mark = { edge = AddEdge(button, thickness), cover = AddOutline(button, 0, thickness + KEYLINE, "BORDER") }
+    for _, line in ipairs(mark.cover) do line:SetColorTexture(unpack(BAR_BACKGROUND)) end
+    mark.fill = button:CreateTexture(nil, "ARTWORK")
+    mark.fill:SetAllPoints(bar.Health:GetStatusBarTexture())
+    AddTypeColor(button, mark.fill)
+    ShowCurableLook(mark)
+    curableMarks[#curableMarks + 1] = mark
     PassClicksThrough(button, false)
   end
 end
 
--- D7: a Loud debuff's edge is thicker and pulses once as it lights
-local BuildLoudEdge = EdgeBuilder(LOUD_EDGE, true)
+-- D9: a grey edge for a debuff I can't cure
+local function UncurableEdgeBuilder(thickness)
+  return function(button)
+    AddEdge(button, thickness, UNCURABLE_GREY)
+    PassClicksThrough(button, false)
+  end
+end
+local BuildUncurableEdge = UncurableEdgeBuilder(CURABLE_EDGE)
+local BuildCompactUncurableEdge = UncurableEdgeBuilder(COMPACT_CURABLE_EDGE)
+
+-- ...and on a big bar its icon in a grey border, with its time left
+local function BuildUncurableIcon(button)
+  button:SetSize(ns.DEBUFF_ICON, ns.DEBUFF_ICON)
+  local border = button:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints()
+  border:SetColorTexture(unpack(UNCURABLE_GREY))
+  AddIcon(button, DEBUFF_BORDER)
+  AddTimeLeft(button)
+  PassClicksThrough(button, true)
+end
 
 local function BuildTimedIcon(button)
   AddIcon(button, 1)
@@ -210,11 +273,12 @@ local NEWEST_FIRST = {
   sortDirection = AuraContainerSortDirection.Reverse,
 }
 
--- A spot showing one aura, the first by its sort, covering anchor
-local function AddSlot(container, key, rule, anchor, build, sort)
-  local frame = container:AddAuraSlot(key, rule.filter, {
+-- A spot showing one aura, the first by its sort, covering anchor. build gets the button
+-- and the bar.
+local function AddSlot(bar, key, rule, anchor, build, sort)
+  local frame = bar.Auras:AddAuraSlot(key, rule.filter, {
     candidateFilters = rule.candidates,
-    initializeFrame = build,
+    initializeFrame = function(button) build(button, bar) end,
     sortMethod = sort and sort.sortMethod,
     sortDirection = sort and sort.sortDirection,
   })
@@ -228,14 +292,36 @@ end
 local SPOTS = {
   debuffName = { rule = "curableDebuffs", area = "DebuffName", build = BuildDebuffName, sort = NEWEST_FIRST },
   curableEdge = {
-    rule = "curableDebuffs", build = EdgeBuilder(CURABLE_EDGE), sort = NEWEST_FIRST, level = ns.CURABLE_EDGE_LEVEL,
+    rule = "curableDebuffs", build = CurableEdgeBuilder(CURABLE_EDGE), sort = NEWEST_FIRST,
+    level = ns.CURABLE_EDGE_LEVEL,
   },
   compactCurableEdge = {
-    rule = "curableDebuffs", build = EdgeBuilder(COMPACT_CURABLE_EDGE), sort = NEWEST_FIRST,
+    rule = "curableDebuffs", build = CurableEdgeBuilder(COMPACT_CURABLE_EDGE), sort = NEWEST_FIRST,
     level = ns.CURABLE_EDGE_LEVEL,
   },
   loudCrowdControl = { build = BuildLoudEdge, level = ns.LOUD_EDGE_LEVEL },
   loudBossOrRole = { build = BuildLoudEdge, level = ns.LOUD_EDGE_LEVEL },
+  loudPriority = { build = BuildLoudEdge, level = ns.LOUD_EDGE_LEVEL },
+  compactLoudCrowdControl = { rule = "loudCrowdControl", build = BuildCompactLoudEdge, level = ns.LOUD_EDGE_LEVEL },
+  compactLoudBossOrRole = { rule = "loudBossOrRole", build = BuildCompactLoudEdge, level = ns.LOUD_EDGE_LEVEL },
+  compactLoudPriority = { rule = "loudPriority", build = BuildCompactLoudEdge, level = ns.LOUD_EDGE_LEVEL },
+  uncurableCrowdControl = { build = BuildUncurableEdge, level = ns.UNCURABLE_LEVEL },
+  uncurablePriority = { build = BuildUncurableEdge, level = ns.UNCURABLE_LEVEL },
+  compactUncurableCrowdControl = {
+    rule = "uncurableCrowdControl", build = BuildCompactUncurableEdge, level = ns.UNCURABLE_LEVEL,
+  },
+  compactUncurablePriority = {
+    rule = "uncurablePriority", build = BuildCompactUncurableEdge, level = ns.UNCURABLE_LEVEL,
+  },
+  -- A grey debuff's name on the status line, over a Whole-bar color and under the icons
+  uncurableCrowdControlName = {
+    rule = "uncurableCrowdControl", area = "UncurableName", build = BuildDebuffName, sort = NEWEST_FIRST,
+    level = ns.LABEL_LEVEL,
+  },
+  uncurablePriorityName = {
+    rule = "uncurablePriority", area = "UncurableName", build = BuildDebuffName, sort = NEWEST_FIRST,
+    level = ns.LABEL_LEVEL,
+  },
   renew = { area = "Renew", build = BuildTimedIcon },
   weakenedSoul = { area = "WeakenedSoul", build = BuildTimedIcon },
   prayerOfMending = { area = "PrayerOfMending", build = BuildPrayerOfMending },
@@ -262,6 +348,7 @@ function ns.AddBarAuras(bar)
   local healthLevel = bar.Health:GetFrameLevel()
   container:SetFrameLevel(healthLevel + ns.AURA_LEVEL)
 
+  bar.Auras = container
   local rules = ns.AURA_RULES
   local debuffs = rules.curableDebuffs
   local icon = bar.parts.debuffIcon
@@ -273,15 +360,68 @@ function ns.AddBarAuras(bar)
     initializeFrame = bar.parts.isCompact and BuildCompactDebuffIcon or BuildDebuffIcon,
     layout = { elementWidth = icon, elementHeight = icon, elementSpacing = ns.DEBUFF_SPACING },
   })
+  -- D9: a grey debuff's icon comes next in the same row, left of the curable ones
+  if bar.parts.showsUncurableIcons then
+    for _, key in ipairs({ "uncurableCrowdControl", "uncurablePriority" }) do
+      local rule = rules[key]
+      container:AddAuraGroup(key .. "Icon", rule.filter, {
+        maxFrameCount = 1,
+        candidateFilters = rule.candidates,
+        sortMethod = NEWEST_FIRST.sortMethod,
+        sortDirection = NEWEST_FIRST.sortDirection,
+        initializeFrame = BuildUncurableIcon,
+        layout = { elementWidth = icon, elementHeight = icon, groupSpacing = ns.DEBUFF_SPACING },
+      })
+    end
+  end
   for _, key in ipairs(bar.parts.spots) do
     local spot = SPOTS[key]
     local anchor = spot.area and areas[spot.area] or bar.Health
-    local frame = AddSlot(container, key, rules[spot.rule or key], anchor, spot.build, spot.sort)
+    local frame = AddSlot(bar, key, rules[spot.rule or key], anchor, spot.build, spot.sort)
     if spot.level then frame:SetFrameLevel(healthLevel + spot.level) end
   end
 
   container:SetEnabled(true)
-  bar.Auras = container
+end
+
+-- Saves how curable debuffs show, "edge" or "bar", and shows every bar's that way now, or
+-- when combat ends: the aura buttons can't be touched while auras are secret
+function ns.SetCurableDebuffLook(look)
+  HealWallDB.curableDebuffLook = look
+  ns.WhenOutOfCombat("curableDebuffLook", function()
+    for _, mark in ipairs(curableMarks) do ShowCurableLook(mark) end
+  end)
+end
+
+-- A plain frame over the health bar, at a level above it, hidden until shown
+local function NewMarkFrame(bar, level)
+  local frame = CreateFrame("Frame", nil, bar.Health)
+  frame:SetAllPoints(bar.Health)
+  frame:SetFrameLevel(bar.Health:GetFrameLevel() + level)
+  frame:SetAlpha(0)
+  return frame
+end
+
+-- D13: a magenta edge, and an "MC" tag where the status goes, over a Whole-bar color.
+-- Bar.lua sets their alpha from whether the unit is charmed.
+function ns.AddCharmMark(bar)
+  local isCompact = bar.parts.isCompact
+  local mark = NewMarkFrame(bar, ns.CHARM_LEVEL)
+  AddEdge(mark, isCompact and COMPACT_CURABLE_EDGE or CURABLE_EDGE, CHARM_MAGENTA)
+  local tagFrame = NewMarkFrame(bar, ns.CHARM_TAG_LEVEL)
+  local tag = tagFrame:CreateFontString(nil, "OVERLAY")
+  tag:SetFont(GameFontHighlightSmall:GetFont(), isCompact and COMPACT_CHARM_TEXT_SIZE or CHARM_TEXT_SIZE)
+  tag:SetPoint("BOTTOMLEFT", bar.Status, "BOTTOMLEFT", 2, 1)
+  tag:SetText("MC")
+  local back = tagFrame:CreateTexture(nil, "ARTWORK")
+  back:SetPoint("TOPLEFT", tag, "TOPLEFT", -1, 0)
+  back:SetPoint("BOTTOMRIGHT", tag, "BOTTOMRIGHT", 1, 0)
+  back:SetColorTexture(unpack(CHARM_MAGENTA))
+  local border = tagFrame:CreateTexture(nil, "BORDER")
+  border:SetPoint("TOPLEFT", back, "TOPLEFT", -KEYLINE, KEYLINE)
+  border:SetPoint("BOTTOMRIGHT", back, "BOTTOMRIGHT", KEYLINE, -KEYLINE)
+  border:SetColorTexture(0, 0, 0)
+  bar.Charm, bar.CharmTag = mark, tagFrame
 end
 
 -- Gives every debuff icon, built now or later, the labels for the current bindings. Only

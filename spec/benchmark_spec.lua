@@ -17,7 +17,7 @@ local FORTITUDE, BUFFS = 1243, { 1243, 14752, 976, 588 }
 local ME = "raid3"   -- as the helper has me
 local COMBAT_EVENTS = {
   "UNIT_HEALTH", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_HEAL_PREDICTION", "UNIT_AURA",
-  "UNIT_IN_RANGE_UPDATE", "UNIT_THREAT_SITUATION_UPDATE",
+  "UNIT_IN_RANGE_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "UNIT_FLAGS", "UNIT_FACTION",
 }
 local LAYOUT_ORDER = { "compact", "big", "small" }
 local LAYOUTS = { compact = "mine", big = "all", small = "small" }   -- each layout's bigRaidLayout choice
@@ -41,7 +41,9 @@ local LIMITS = {
     ["UNIT_AURA, in combat"] = { 40, 0, 0 },
     ["UNIT_IN_RANGE_UPDATE, in combat"] = { 119, 0, 0 },
     ["UNIT_THREAT_SITUATION_UPDATE, in combat"] = { 120, 0, 0 },
-    ["GROUP_ROSTER_UPDATE"] = { 2616, 15936, 2 },
+    ["UNIT_FLAGS, in combat"] = { 240, 0, 0 },   -- 120 for the status, 120 for the mind-control mark
+    ["UNIT_FACTION, in combat"] = { 120, 0, 0 },
+    ["GROUP_ROSTER_UPDATE"] = { 2736, 15936, 2 },   -- the mind-control mark: 3 calls a bar
     ["buff refresh, all buffed"] = { 235, 0, 1 },
     ["buff refresh, one missing"] = { 253, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },
@@ -55,7 +57,9 @@ local LIMITS = {
     ["UNIT_AURA, in combat"] = { 40, 0, 0 },
     ["UNIT_IN_RANGE_UPDATE, in combat"] = { 119, 0, 0 },
     ["UNIT_THREAT_SITUATION_UPDATE, in combat"] = { 120, 0, 0 },
-    ["GROUP_ROSTER_UPDATE"] = { 2616, 15936, 2 },
+    ["UNIT_FLAGS, in combat"] = { 240, 0, 0 },   -- 120 for the status, 120 for the mind-control mark
+    ["UNIT_FACTION, in combat"] = { 120, 0, 0 },
+    ["GROUP_ROSTER_UPDATE"] = { 2736, 15936, 2 },   -- the mind-control mark: 3 calls a bar
     ["buff refresh, all buffed"] = { 235, 0, 1 },
     ["buff refresh, one missing"] = { 253, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },
@@ -69,7 +73,9 @@ local LIMITS = {
     ["UNIT_AURA, in combat"] = { 40, 0, 0 },
     ["UNIT_IN_RANGE_UPDATE, in combat"] = { 119, 0, 0 },
     ["UNIT_THREAT_SITUATION_UPDATE, in combat"] = { 120, 0, 0 },
-    ["GROUP_ROSTER_UPDATE"] = { 2616, 15936, 2 },
+    ["UNIT_FLAGS, in combat"] = { 240, 0, 0 },   -- 120 for the status, 120 for the mind-control mark
+    ["UNIT_FACTION, in combat"] = { 120, 0, 0 },
+    ["GROUP_ROSTER_UPDATE"] = { 2736, 15936, 2 },   -- the mind-control mark: 3 calls a bar
     ["buff refresh, all buffed"] = { 235, 0, 1 },
     ["buff refresh, one missing"] = { 253, 0, 1 },
     ["idle frame"] = { 0, 0, 0 },

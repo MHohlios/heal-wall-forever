@@ -5,7 +5,8 @@
 --
 -- A fake aura has isHarmful, dispelName, duration (0 is permanent), applications, spellId,
 -- isBossAura and isRoleAura, plus what only the game knows in combat: castByMe (PLAYER),
--- curable (RAID: the player can dispel it) and crowdControl (CROWD_CONTROL).
+-- curable (RAID: the player can dispel it), crowdControl (CROWD_CONTROL) and isPriority
+-- (on the game's priority list, C_Spell.IsPriorityAura).
 local M = {}
 
 local TOKENS = {
@@ -16,11 +17,16 @@ local TOKENS = {
   CROWD_CONTROL = function(aura) return aura.crowdControl end,
 }
 
-local CANDIDATES = { includeSpellIDs = true, excludeDispelTypes = true, isBossOrRoleAura = true, maxDuration = true }
+local CANDIDATES = {
+  includeSpellIDs = true, excludeDispelTypes = true, isBossOrRoleAura = true, isPriorityAura = true, maxDuration = true,
+}
 
+-- A leading "!" negates a token (AuraUtil.AuraFilterNegationPrefix)
 local function PassesFilterString(filter, aura)
-  for token in filter:gmatch("[^|]+") do
-    if not assert(TOKENS[token], "unmodelled filter " .. token)(aura) then return false end
+  for component in filter:gmatch("[^|]+") do
+    local negated, token = component:match("^(!?)(.+)$")
+    local passes = assert(TOKENS[token], "unmodelled filter " .. token)(aura) == true
+    if passes == (negated == "!") then return false end
   end
   return true
 end
@@ -33,6 +39,7 @@ local function PassesCandidates(candidates, aura)
   if candidates.excludeDispelTypes and candidates.excludeDispelTypes[aura.dispelName] then return false end
   local bossOrRole = (aura.isBossAura or aura.isRoleAura) == true
   if candidates.isBossOrRoleAura ~= nil and bossOrRole ~= candidates.isBossOrRoleAura then return false end
+  if candidates.isPriorityAura ~= nil and (aura.isPriority == true) ~= candidates.isPriorityAura then return false end
   if candidates.maxDuration and (aura.duration > candidates.maxDuration or aura.duration == 0) then return false end
   return true
 end

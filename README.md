@@ -32,8 +32,12 @@ Each big bar, in your own group, shows up to 3 debuffs you can cure, newest on t
 each labelled with the click that cures it and bordered in its type's color: bright blue
 for magic, amber for disease, purple for curse and green for poison. Any debuff you can cure
 also lights the bar's edge in the newest one's color, with a thin black line inside so it
-shows on every class color. Crowd-control and boss debuffs light a thicker edge that pulses
-once. A Priest also sees their own Renew, Weakened Soul and any Prayer of
+shows on every class color. Crowd-control, boss and the game's own priority debuffs light a
+thicker edge that pulses once. Crowd control you can't cure, such as a fear, and priority
+debuffs you can't cure light a grey edge instead, and on big bars show the debuff's icon in
+a grey border after the curable icons and its name on the status line: heal through it. A friend under mind control gets a magenta edge and an "MC" tag; Dispel
+Magic frees them. When several apply, the thick edge wins, then the curable one, then mind
+control, then grey. A Priest also sees their own Renew, Weakened Soul and any Prayer of
 Mending on the left.
 
 Tanks, the raid leader's Main Tanks included, get a small dim "T" after their name and healers an "H", on big and compact bars; the click tooltip ends the class line with "· Tank", "· Healer" or "· DPS".
@@ -47,7 +51,8 @@ A compact bar, for the raid's other groups, shows health, mana, incoming heals, 
 range, the name cut to fit, Renew and Prayer of Mending as small green and gold squares,
 anyone's Power Word: Shield as a white square before Renew, and the newest debuff you can
 cure as a small icon with a thinner lit edge, your Weakened Soul as a red square before
-it, but no cure label or Loud edge. A
+it, but no cure label. Its Loud edge is 3 pixels and pulses once, and its grey and mind
+control edges are as thin as the curable one; the grey mark has no icon. A
 compact pet bar shows the pet's name, Prayer of Mending and one debuff. Every bar, big or
 compact, takes the same clicks. If you're moved to another raid group in combat, the big
 column switches to it when combat ends.
@@ -62,6 +67,11 @@ With the raid groups on the left, the buff button, its tiles and the consumable 
 with your column's right edge and grow left, over the raid groups, the consumables filling
 from that edge and a Small button's label on its left; on the right they line up with its
 left edge.
+
+"Show curable debuffs as" on the same card, for all your characters, picks "Edge", the lit
+edge above, or "Whole bar": while a debuff you can cure is on, the health bar takes its
+type's color instead of the edge, and the grey and mind control edges stay hidden, as under
+the edge. Names, heals on the way, Loud edges, the "MC" tag and the other marks still show. It starts on Edge, and a change made in combat waits for combat to end.
 
 A Priest also sees missing buffs while out of combat, in a group or alone. A bar shows a small
 red-outlined icon for each buff its player misses: Power Word: Fortitude, Divine Spirit (only
