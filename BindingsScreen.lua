@@ -58,9 +58,14 @@ local function BindingFor(choice)
   return { action = "spell", spell = choice }
 end
 
+-- Each spec group's name, by group
+function ns.SpecGroupNames()
+  return ns.SpecNames(TreeName(1), TreeName(2))
+end
+
 -- The active spec's name, then the other's
 local function SpecNames()
-  local names = ns.SpecNames(TreeName(1), TreeName(2))
+  local names = ns.SpecGroupNames()
   local active = ns.ActiveSpecGroup()
   return names[active], names[3 - active]
 end

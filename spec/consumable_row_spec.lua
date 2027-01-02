@@ -109,7 +109,7 @@ describe("the consumables row", function()
     Changed("GROUP_ROSTER_UPDATE")
     local slots = Slots()
     slots[1].scripts.OnEnter(slots[1])
-    assert.same({ "Well Fed", "Missing in raids", "Click to use one (4 in bags)" }, _G.GameTooltip.lines)
+    assert.same({ "Any buff food", "Missing in raids", "Click to use one (4 in bags)" }, _G.GameTooltip.lines)
     slots[2].scripts.OnEnter(slots[2])
     assert.same({ "Rumsey Rum Black Label", "Missing in raids", "None in your bags" }, _G.GameTooltip.lines)
     slots[6].scripts.OnEnter(slots[6])
@@ -180,9 +180,10 @@ describe("the consumables row", function()
     LogIn()
     local holder = Slots()[1].parent
     assert.same({ "BOTTOMLEFT", _G.HealWallFrame, "TOPLEFT", 0, 6 }, holder.anchor)
-    -- Eight icons 25 apart, the last's badge hanging 3 past it: 70 beyond my 130-wide column
-    assert.equal(200, holder.width)
-    assert.same({ 0, 70, 28, 0 }, _G.HealWallFrame.clampInsets)
+    -- Nine icons 25 apart, one a row, the last's badge hanging 3 past it: 95 beyond my
+    -- 130-wide column
+    assert.equal(225, holder.width)
+    assert.same({ 0, 95, 28, 0 }, _G.HealWallFrame.clampInsets)
   end)
 
   -- Whether a mouse click acts, as the game's SecureActionButton_OnClick decides for an
@@ -203,60 +204,186 @@ describe("the consumables row", function()
     assert.is_true(ClickActs(slot, false))
   end)
 
+  local function SwitchSpec(group)
+    addon.specGroup = group
+    fire("ACTIVE_TALENT_GROUP_CHANGED", group, 3 - group)
+    NextFrame()
+  end
+
+  it("follows the spec in use, once combat ends if it changes in combat", function()
+    LogIn()
+    local shadow = _G.HealWallCharDB.consumablesBySpec[2]
+    shadow[1].contexts.solo = false
+    shadow[3].contexts.solo = true
+    addon.bags[INTELLECT_ELIXIR] = 2
+    SwitchSpec(2)
+    assert.same({ "item9179 red item:item:9179" }, Row())
+
+    addon.inCombat, addon.secretAuras = true, true
+    fire("PLAYER_REGEN_DISABLED")
+    SwitchSpec(1)
+    assert.same({ "item9179 red item:item:9179" }, Row())
+    addon.inCombat, addon.secretAuras = false, false
+    fire("PLAYER_REGEN_ENABLED")
+    assert.same({ "item20452 grey 0" }, Row())
+  end)
+
+  it("uses Forever's second copy of an item when it's the one I carry", function()
+    LogIn()
+    local rows = _G.HealWallCharDB.consumablesBySpec[1]
+    rows[1].item = nil
+    rows[2] = { type = "Alcohol", item = "Rumsey Rum Dark", contexts = { solo = true } }
+    addon.bags[287972] = 2
+    Changed()
+    assert.same({ "item287972 red item:item:287972" }, Row())
+  end)
+
   describe("the Consumables page", function()
-    -- The page's checkboxes by consumable name, each a solo, group and raid box in turn, as
-    -- opening the page shows them
+    local TYPES = {
+      "Food", "Alcohol", "Elixir", "Elixir", "Elixir", "Flask", "Weapon oil", "Mana potion", "Healing potion",
+    }
+
+    local function Page() return addon.OpenSettingsPage("Consumables") end
+
+    -- Each row's solo, group and raid boxes, as opening the page shows them
     local function Boxes()
-      local page = addon.OpenSettingsPage("Consumables")
-      local names = {}
-      for _, list in ipairs({ _G.HealWall.BUFF_CONSUMABLES, _G.HealWall.CARRIED_CONSUMABLES }) do
-        for _, consumable in ipairs(list) do names[#names + 1] = consumable.name end
-      end
       local boxes = {}
-      for count, check in ipairs(addon.FramesOn(page, "CheckButton")) do
-        local name = names[math.ceil(count / 3)]
-        boxes[name] = boxes[name] or {}
-        table.insert(boxes[name], check)
+      for count, check in ipairs(addon.FramesOn(Page(), "CheckButton")) do
+        local index = math.ceil(count / 3)
+        boxes[index] = boxes[index] or {}
+        table.insert(boxes[index], check)
       end
       return boxes
     end
 
-    -- Each consumable's ticks for solo, group and raid, such as "--x"
-    local function Ticks()
-      local ticks = {}
-      for name, boxes in pairs(Boxes()) do
-        ticks[name] = ""
-        for _, box in ipairs(boxes) do ticks[name] = ticks[name] .. (box:GetChecked() and "x" or "-") end
+    -- Each row as the page shows it: its type, its pick and its ticks, such as
+    -- "Flask: None ---"
+    local function Rows()
+      local rows = {}
+      local picks = addon.DropdownsOn(Page())
+      for index, boxes in ipairs(Boxes()) do
+        local ticks = ""
+        for _, box in ipairs(boxes) do ticks = ticks .. (box:GetChecked() and "x" or "-") end
+        rows[index] = TYPES[index] .. ": " .. picks[index].label.text .. " " .. ticks
       end
-      return ticks
+      return rows
     end
 
-    local function Click(name, context)
-      local box = Boxes()[name][({ solo = 1, group = 2, raid = 3 })[context]]
+    local function Tick(index, context)
+      local box = Boxes()[index][({ solo = 1, group = 2, raid = 3 })[context]]
       box:SetChecked(not box:GetChecked())   -- the game flips it before its OnClick
       box.scripts.OnClick(box)
     end
 
-    it("starts from the defaults, even for a character saved before it existed", function()
+    -- Opens a row's pull-down and picks the choice of that text
+    local function Pick(index, text)
+      local pick = addon.DropdownsOn(Page())[index]
+      pick.scripts.OnClick(pick)
+      for _, item in ipairs(_G.HealWallDropdownList.items) do
+        if item:IsShown() and item.label.text == text then return item.scripts.OnClick(item) end
+      end
+      error("no choice " .. text)
+    end
+
+    local function Choose(group)
+      local switch = addon.FramesOn(Page(), "Button")[group]
+      switch.scripts.OnClick(switch)
+    end
+
+    local TODAY = {
+      "Food: Any buff food xxx", "Alcohol: Rumsey Rum Black Label --x", "Elixir: Elixir of Greater Intellect --x",
+      "Elixir: Greater Mageblood Elixir --x", "Elixir: None ---", "Flask: Flask of Distilled Wisdom ---",
+      "Weapon oil: Brilliant Mana Oil --x", "Mana potion: Major Mana Potion · 5 / 10 -xx",
+      "Healing potion: Major Healing Potion · 3 ---",
+    }
+
+    it("starts both specs from today's defaults, even for a character saved before it existed", function()
       LogIn({ version = 1, ignoredBuffs = { ["Inner Fire"] = true } })
-      assert.same({
-        ["Well Fed"] = "xxx", ["Rumsey Rum Black Label"] = "--x", ["Elixir of Greater Intellect"] = "--x",
-        ["Greater Mageblood Elixir"] = "--x",
-        ["Flask of Distilled Wisdom"] = "---", ["Brilliant Mana Oil"] = "--x",
-        ["Major Mana Potion"] = "-xx", ["Major Healing Potion"] = "---",
-      }, Ticks())
+      assert.same(TODAY, Rows())
+      Choose(2)
+      assert.same(TODAY, Rows())
     end)
 
-    it("saves a change for this character and shows it at once", function()
+    it("starts both specs from what I ticked and unticked before rows had pull-downs", function()
+      LogIn({
+        version = 1, consumables = { ["Well Fed"] = { solo = false }, ["Flask of Distilled Wisdom"] = { raid = true } },
+      })
+      local rows = Rows()
+      assert.equal("Food: Any buff food -xx", rows[1])
+      assert.equal("Flask: Flask of Distilled Wisdom --x", rows[6])
+      assert.same(_G.HealWallCharDB.consumablesBySpec[1], _G.HealWallCharDB.consumablesBySpec[2])
+    end)
+
+    it("offers each row its type's items with their costs, and None", function()
       LogIn()
-      addon.bags[INTELLECT_ELIXIR] = 2
-      Click("Well Fed", "solo")
-      Click("Elixir of Greater Intellect", "solo")
+      local pick = addon.DropdownsOn(Page())[3]
+      pick.scripts.OnClick(pick)
+      assert.same({
+        { "None", false, true }, { "Elixir of Wisdom", false, true }, { "Elixir of Greater Intellect", true, true },
+        { "Mageblood Elixir", false, true }, { "Greater Mageblood Elixir", false, true },
+        { "Arcane Elixir", false, true }, { "Greater Arcane Elixir", false, true },
+        { "Elixir of Shadow Power", false, true }, { "Elixir of Fortitude", false, true },
+      }, addon.ListShowing())
+      local dots = {}
+      for index, item in ipairs(_G.HealWallDropdownList.items) do
+        local shown = 0
+        for _, dot in ipairs(item.dots) do shown = shown + (dot:IsShown() and 1 or 0) end
+        dots[index] = shown
+      end
+      assert.same({ 0, 1, 2, 1, 2, 2, 3, 2, 1 }, dots)
+    end)
+
+    it("saves a pick and ticks for this row and spec, and reminds me at once", function()
+      LogIn()
+      addon.bags[9264] = 2   -- Elixir of Shadow Power
+      Tick(1, "solo")
+      Pick(5, "Elixir of Shadow Power")
+      Tick(5, "solo")
       NextFrame()
-      assert.same({ ["Well Fed"] = { solo = false }, ["Elixir of Greater Intellect"] = { solo = true } },
-        _G.HealWallCharDB.consumables)
-      assert.equal("x-x", Ticks()["Elixir of Greater Intellect"])
-      assert.same({ "item9179 red item:item:9179" }, Row())
+      local saved = _G.HealWallCharDB.consumablesBySpec[1]
+      assert.same({
+        type = "Elixir", item = "Elixir of Shadow Power", contexts = { solo = true, group = false, raid = false },
+      }, saved[5])
+      assert.is_false(saved[1].contexts.solo)
+      assert.equal("Elixir: Elixir of Shadow Power x--", Rows()[5])
+      assert.same({ "item9264 red item:item:9264" }, Row())
+
+      Pick(5, "None")
+      NextFrame()
+      assert.is_nil(saved[5].item)
+      assert.equal("Elixir: None x--", Rows()[5])
+      assert.same({}, Row())
+    end)
+
+    it("edits the spec in use until switched, each spec keeping its own list", function()
+      LogIn()
+      addon.points = { { 0, 30, 0 }, { 0, 0, 30 } }
+      local switch = addon.FramesOn(Page(), "Button")
+      assert.equal("Holy · in use", switch[1].text)
+      assert.equal("Shadow", switch[2].text)
+
+      Choose(2)
+      Pick(1, "Runn Tum Tuber Surprise")
+      NextFrame()
+      assert.equal("Food: Runn Tum Tuber Surprise xxx", Rows()[1])
+      assert.equal("Any buff food", _G.HealWallCharDB.consumablesBySpec[1][1].item)
+      assert.same({ "item20452 grey 0" }, Row())   -- the switch changes only what the page edits
+
+      Choose(1)
+      assert.equal("Food: Any buff food xxx", Rows()[1])
+      SwitchSpec(2)
+      assert.equal("Shadow · in use", addon.FramesOn(Page(), "Button")[2].text)
+      assert.equal("Food: Runn Tum Tuber Surprise xxx", Rows()[1])
+      assert.same({ "item18254 grey 0" }, Row())
+    end)
+
+    it("closes an open pull-down when the spec in use changes, so a pick can't land in the other list", function()
+      LogIn()
+      local pick = addon.DropdownsOn(Page())[1]
+      pick.scripts.OnClick(pick)
+      assert.is_table(addon.ListShowing())
+      SwitchSpec(2)
+      assert.is_nil(addon.ListShowing())
     end)
   end)
 end)

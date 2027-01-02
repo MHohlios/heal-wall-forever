@@ -39,13 +39,24 @@ local function RequestCheck()
   updater:Show()
 end
 
--- Saved per character: the contexts ticked or unticked for each consumable. The rest keep
--- their defaults.
-function ns.SetConsumableWanted(consumable, where, isWanted)
-  HealWallCharDB.consumables = HealWallCharDB.consumables or {}
-  local chosen = HealWallCharDB.consumables[consumable.name] or {}
-  chosen[where] = isWanted
-  HealWallCharDB.consumables[consumable.name] = chosen
+-- Saved per character and spec group: the rows of the Consumables page. The first time,
+-- both groups start from the choices saved before rows had pull-downs, which stay saved.
+function ns.ConsumableRowsFor(group)
+  if not HealWallCharDB.consumablesBySpec then
+    local choices = HealWallCharDB.consumables
+    HealWallCharDB.consumablesBySpec = { ns.FirstConsumableRows(choices), ns.FirstConsumableRows(choices) }
+  end
+  return HealWallCharDB.consumablesBySpec[group]
+end
+
+-- Picks a row's consumable by name, or None with nil
+function ns.SetConsumablePick(group, index, name)
+  ns.ConsumableRowsFor(group)[index].item = name
+  RequestCheck()
+end
+
+function ns.SetConsumableWanted(group, index, where, isWanted)
+  ns.ConsumableRowsFor(group)[index].contexts[where] = isWanted
   RequestCheck()
 end
 
@@ -170,7 +181,8 @@ function Refresh()
 
   context = ns.ConsumableContext(IsInGroup(), IsInRaid())
   look.level = UnitLevel("player")
-  local reminders, nextDue = ns.ConsumableReminders(context, HealWallCharDB.consumables, GetTime(), look)
+  local rows = ns.ConsumableRowsFor(ns.ActiveSpecGroup())
+  local reminders, nextDue = ns.ConsumableReminders(context, rows, GetTime(), look)
   for index, slot in ipairs(slots) do
     if reminders[index] then ShowSlot(slot, reminders[index]) else HideSlot(slot) end
   end
@@ -187,7 +199,7 @@ updater:SetScript("OnEvent", RequestCheck)
 -- above the display and its width when full, to keep on screen.
 function ns.CreateConsumableRow(root)
   -- The game hides what this holds as combat starts, and shows it again after
-  local count = #ns.BUFF_CONSUMABLES + #ns.CARRIED_CONSUMABLES
+  local count = #ns.CONSUMABLE_ROWS
   local width = count * (SLOT_SIZE + GAP) - GAP + BADGE_X
   local holder = CreateFrame("Frame", nil, root, "SecureFrameTemplate")
   holder:SetSize(width, SLOT_SIZE)
@@ -195,9 +207,10 @@ function ns.CreateConsumableRow(root)
   RegisterStateDriver(holder, "visibility", "[combat] hide; show")
   for index = 1, count do slots[index] = AddSlot(holder, index) end
 
+  -- A spec change is read at the check, after Clicks.lua has read the new spec group
   for _, event in ipairs({
     "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_ENTERING_WORLD",
-    "PLAYER_LEVEL_UP",
+    "PLAYER_LEVEL_UP", "ACTIVE_TALENT_GROUP_CHANGED",
   }) do
     updater:RegisterEvent(event)
   end

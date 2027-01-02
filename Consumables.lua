@@ -45,52 +45,148 @@ for _, foods in ipairs(BUFF_FOODS_BY_LEVEL) do
   end
 end
 
--- Buffs on me, each from one of its items, and the contexts that want it unless I choose
--- otherwise. Clicking uses the first item I carry and am high enough level for, where
--- levels gives the level an item needs. A weapon oil is an enchant on my main hand, not an
--- aura. iconItem is the item to picture it by, when not the first.
-ns.BUFF_CONSUMABLES = {
-  {
-    name = "Well Fed", note = "any buff food", cost = "$", items = BUFF_FOODS, levels = FOOD_LEVELS,
-    iconItem = 20452, buffs = FOOD_BUFFS, defaults = { solo = true, group = true, raid = true },
+-- A consumable's items are those that give it, and clicking uses the first I carry and am
+-- high enough level for, where levels gives the level each item needs. copyID is Forever's
+-- second item of the same name and effect, when there is one; every copy needs level 1.
+local COPY_LEVEL = 1
+
+local function LevelsOf(itemID, level, copyID)
+  local levels = { [itemID] = level }
+  if copyID then levels[copyID] = COPY_LEVEL end
+  return levels
+end
+
+-- A buff on me from one item, needing level, or its copy
+local function Buff(name, cost, itemID, level, buffID, copyID)
+  return {
+    name = name, cost = cost, items = { itemID, copyID }, levels = LevelsOf(itemID, level, copyID), buffs = { buffID },
+  }
+end
+
+-- A weapon oil: an enchant on my main hand, not an aura
+local function Oil(name, cost, itemID, level, enchantID, copyID)
+  return {
+    name = name, cost = cost, items = { itemID, copyID }, levels = LevelsOf(itemID, level, copyID),
+    enchant = enchantID,
+  }
+end
+
+-- A potion to carry, wanted as many as its row wants in each context, the copy counted too
+local MANA_POTIONS = { solo = 5, group = 5, raid = 10 }
+local HEALING_POTIONS = { solo = 3, group = 3, raid = 3 }
+local function Potion(name, cost, itemID, wanted, copyID)
+  return { name = name, cost = cost, items = { itemID, copyID }, wanted = wanted }
+end
+
+ns.ANY_BUFF_FOOD = "Any buff food"
+
+-- The Consumables page's rows by type, each with the items its pull-down offers. Elixirs
+-- stack, so three rows pick from them. A consumable is known by its name.
+local FOOD = {
+  name = "Food",
+  choices = {
+    {
+      name = ns.ANY_BUFF_FOOD, cost = "$", items = BUFF_FOODS, levels = FOOD_LEVELS, iconItem = 20452,
+      buffs = FOOD_BUFFS,
+    },
+    Buff("Nightfin Soup", "$", 13931, 35, 1249520),
+    Buff("Runn Tum Tuber Surprise", "$", 18254, 35, 1248421),
   },
-  {
-    name = "Rumsey Rum Black Label", note = "+15 Stamina", cost = "$", items = { 21151 }, buffs = { 25804 },
-    defaults = { raid = true },
+}
+local ALCOHOL = {
+  name = "Alcohol",
+  choices = {
+    Buff("Rumsey Rum Black Label", "$", 21151, 0, 25804),
+    Buff("Rumsey Rum Dark", "$", 21114, 0, 25722, 287972),
+    Buff("Rumsey Rum Light", "$", 20709, 0, 25037),
+    Buff("Gordok Green Grog", "$", 18269, 0, 22789),
   },
-  {
-    name = "Elixir of Greater Intellect", cost = "$$", items = { 9179 }, buffs = { 11396 },
-    defaults = { raid = true },
+}
+local ELIXIR = {
+  name = "Elixir",
+  choices = {
+    Buff("Elixir of Wisdom", "$", 3383, 10, 3166),
+    Buff("Elixir of Greater Intellect", "$$", 9179, 37, 11396),
+    Buff("Mageblood Elixir", "$", 20007, 40, 24363),
+    Buff("Greater Mageblood Elixir", "$$", 250341, 55, 1250948),
+    Buff("Arcane Elixir", "$$", 9155, 37, 11390),
+    Buff("Greater Arcane Elixir", "$$$", 13454, 47, 17539),
+    Buff("Elixir of Shadow Power", "$$", 9264, 40, 11474),
+    Buff("Elixir of Fortitude", "$", 250334, 45, 1250928),
   },
-  {
-    name = "Greater Mageblood Elixir", note = "mana per 5", cost = "$$", items = { 250341 }, buffs = { 1250948 },
-    defaults = { raid = true },
+}
+local FLASK = {
+  name = "Flask",
+  choices = {
+    Buff("Flask of Distilled Wisdom", "$$$", 13511, 50, 17627),
+    Buff("Flask of Supreme Power", "$$$", 13512, 50, 17628),
   },
-  {
-    name = "Flask of Distilled Wisdom", cost = "$$$", items = { 13511 }, buffs = { 17627 },
-    defaults = {},
+}
+local WEAPON_OIL = {
+  name = "Weapon oil",
+  choices = {
+    Oil("Lesser Mana Oil", "$", 20747, 40, 2625),
+    Oil("Brilliant Mana Oil", "$$", 20748, 45, 2629),
+    Oil("Lesser Wizard Oil", "$", 20746, 30, 2626, 287979),
+    Oil("Wizard Oil", "$", 20750, 40, 2627),
+    Oil("Brilliant Wizard Oil", "$$", 20749, 45, 2628),
   },
-  {
-    name = "Brilliant Mana Oil", note = "on your weapon", cost = "$$", items = { 20748 }, enchant = 2629,
-    defaults = { raid = true },
+}
+local MANA_POTION = {
+  name = "Mana potion",
+  choices = {
+    Potion("Major Mana Potion", "$$", 13444, MANA_POTIONS),
+    Potion("Superior Mana Potion", "$", 13443, MANA_POTIONS, 288897),
   },
+}
+local HEALING_POTION = {
+  name = "Healing potion",
+  choices = {
+    Potion("Major Healing Potion", "$", 13446, HEALING_POTIONS),
+    Potion("Superior Healing Potion", "$", 3928, HEALING_POTIONS, 288896),
+  },
+}
+ns.CONSUMABLE_ROWS = { FOOD, ALCOHOL, ELIXIR, ELIXIR, ELIXIR, FLASK, WEAPON_OIL, MANA_POTION, HEALING_POTION }
+
+ns.CONSUMABLES = {}
+for _, rowType in ipairs({ FOOD, ALCOHOL, ELIXIR, FLASK, WEAPON_OIL, MANA_POTION, HEALING_POTION }) do
+  for _, consumable in ipairs(rowType.choices) do ns.CONSUMABLES[consumable.name] = consumable end
+end
+
+-- Each row's pick before rows had pull-downs, the name its ticks were saved under then when
+-- not the pick's, and the contexts that wanted it unless ticked otherwise
+local FIRST_ROWS = {
+  { item = ns.ANY_BUFF_FOOD, savedAs = "Well Fed", defaults = { solo = true, group = true, raid = true } },
+  { item = "Rumsey Rum Black Label", defaults = { raid = true } },
+  { item = "Elixir of Greater Intellect", defaults = { raid = true } },
+  { item = "Greater Mageblood Elixir", defaults = { raid = true } },
+  { defaults = {} },
+  { item = "Flask of Distilled Wisdom", defaults = {} },
+  { item = "Brilliant Mana Oil", defaults = { raid = true } },
+  { item = "Major Mana Potion", defaults = { group = true, raid = true } },
+  { item = "Major Healing Potion", defaults = {} },
 }
 
--- Potions to carry, with how many I want in each context
-ns.CARRIED_CONSUMABLES = {
-  {
-    name = "Major Mana Potion", note = "at least 5 / 10 in raids", cost = "$$", item = 13444,
-    wanted = { solo = 5, group = 5, raid = 10 }, defaults = { group = true, raid = true },
-  },
-  {
-    name = "Major Healing Potion", note = "at least 3", cost = "$", item = 13446,
-    wanted = { solo = 3, group = 3, raid = 3 }, defaults = {},
-  },
-}
+-- A spec's first rows, each { type, item, contexts }, from choices saved before rows had
+-- pull-downs: a consumable's name mapped to the contexts ticked or unticked
+function ns.FirstConsumableRows(choices)
+  local rows = {}
+  for index, first in ipairs(FIRST_ROWS) do
+    local chosen = choices and choices[first.savedAs or first.item] or {}
+    local contexts = {}
+    for _, where in ipairs(ns.CONTEXTS) do
+      local isWanted = chosen[where]
+      if isWanted == nil then isWanted = first.defaults[where] == true end
+      contexts[where] = isWanted
+    end
+    rows[index] = { type = ns.CONSUMABLE_ROWS[index].name, item = first.item, contexts = contexts }
+  end
+  return rows
+end
 
 -- The item to picture a consumable by when I carry none
 function ns.PictureItem(consumable)
-  return consumable.iconItem or consumable.item or consumable.items[1]
+  return consumable.iconItem or consumable.items[1]
 end
 
 function ns.ConsumableContext(isInGroup, isInRaid)
@@ -98,12 +194,17 @@ function ns.ConsumableContext(isInGroup, isInRaid)
   return isInGroup and "group" or "solo"
 end
 
--- choices maps a consumable's name to the contexts ticked or unticked; one not chosen keeps
--- its default.
-function ns.IsConsumableWanted(consumable, context, choices)
-  local chosen = choices and choices[consumable.name]
-  if chosen and chosen[context] ~= nil then return chosen[context] end
-  return consumable.defaults[context] == true
+-- The consumable a row reminds me of in this context, nil for None or an unticked context
+local function WantedIn(row, context)
+  return row.contexts[context] and ns.CONSUMABLES[row.item] or nil
+end
+
+-- Whether a row above this one already reminds me of the same consumable
+local function IsWantedAbove(rows, index, context, consumable)
+  for above = 1, index - 1 do
+    if WantedIn(rows[above], context) == consumable then return true end
+  end
+  return false
 end
 
 -- When a buff runs out: 0 for a permanent one, nil when it is missing or runs low
@@ -130,28 +231,30 @@ local function FirstUsable(consumable, look)
   return nil, 0
 end
 
--- The reminders for this context, in list order, and when a buff I have starts to count as
--- missing, nil if never. look gives expirationOf(spellID), enchantExpiration(enchantID),
--- countOf(itemID), the number I carry, and my level. A buff reminder has the item to use,
--- if any, and its count; a carried one has and wants a count.
-function ns.ConsumableReminders(context, choices, now, look)
+-- The reminders for this context from a spec's rows, in row order, a consumable picked twice
+-- once, and when a buff I have starts to count as missing, nil if never. look gives
+-- expirationOf(spellID), enchantExpiration(enchantID), countOf(itemID), the number I carry,
+-- and my level. A buff reminder has the item to use, if any, and its count; a potion's has
+-- and wants a count.
+function ns.ConsumableReminders(context, rows, now, look)
   local reminders, nextDue = {}, nil
-  for _, consumable in ipairs(ns.BUFF_CONSUMABLES) do
-    if ns.IsConsumableWanted(consumable, context, choices) then
-      local expiration = ExpirationOf(consumable, now, look)
-      if not expiration then
-        local itemID, count = FirstUsable(consumable, look)
-        reminders[#reminders + 1] = { consumable = consumable, item = itemID, count = count }
-      elseif expiration > 0 then
-        nextDue = math.min(nextDue or math.huge, expiration - ns.BUFF_RENEW_SECONDS)
-      end
-    end
-  end
-  for _, consumable in ipairs(ns.CARRIED_CONSUMABLES) do
-    if ns.IsConsumableWanted(consumable, context, choices) then
-      local have, wanted = look.countOf(consumable.item), consumable.wanted[context]
-      if have < wanted then
-        reminders[#reminders + 1] = { consumable = consumable, count = have, wanted = wanted }
+  for index, row in ipairs(rows) do
+    local consumable = WantedIn(row, context)
+    if consumable and not IsWantedAbove(rows, index, context, consumable) then
+      if consumable.wanted then
+        local have, wanted = 0, consumable.wanted[context]
+        for _, itemID in ipairs(consumable.items) do have = have + look.countOf(itemID) end
+        if have < wanted then
+          reminders[#reminders + 1] = { consumable = consumable, count = have, wanted = wanted }
+        end
+      else
+        local expiration = ExpirationOf(consumable, now, look)
+        if not expiration then
+          local itemID, count = FirstUsable(consumable, look)
+          reminders[#reminders + 1] = { consumable = consumable, item = itemID, count = count }
+        elseif expiration > 0 then
+          nextDue = math.min(nextDue or math.huge, expiration - ns.BUFF_RENEW_SECONDS)
+        end
       end
     end
   end

@@ -211,76 +211,148 @@ local function CreateBuffsPage(page, buffs)
   end
 end
 
--- The Remind me table's columns: where the cost's dots start, and the centre of each context's
+-- The Remind me table's columns: where the pull-down and the cost's dots start, and the
+-- centre of each context's
+local PICK_X, PICK_WIDTH = 102, 206
 local COST_X = 320
 local CONTEXT_X = { solo = 395, group = 448, raid = 501 }
 local CONSUMABLE_ROW_HEIGHT, CONSUMABLE_TOP = 26, -50
+local SPEC_WIDTH = 120   -- fits "Discipline · in use"
+local NONE = "none"      -- the pull-down's value for None, saved as no item
 -- A consumable's cost, "$" to "$$$", as that many dots, the pricier the more golden
 local COST_COLORS = { { 0.78, 0.78, 0.81 }, { 0.91, 0.76, 0.35 }, { 0.94, 0.82, 0.38 } }
 
-local function AddCostDots(card, cost, y)
-  for index = 1, #cost do
-    local dot = UI.Dot(card, 7, COST_COLORS[#cost])
-    dot:SetPoint("LEFT", card, "TOPLEFT", COST_X + (index - 1) * 10, y)
+-- How many of a potion a row wants, such as "5 / 10" for 5 and 10 in raids
+local function WantedText(wanted)
+  if wanted.raid == wanted.group then return tostring(wanted.group) end
+  return wanted.group .. " / " .. wanted.raid
+end
+
+-- A row's pull-down choices: None, then its type's items with their costs
+local function PickEntries(rowType)
+  local entries = { { value = NONE, text = "None" } }
+  for _, consumable in ipairs(rowType.choices) do
+    local text = consumable.name
+    if consumable.wanted then text = text .. " · " .. WantedText(consumable.wanted) end
+    entries[#entries + 1] = {
+      value = consumable.name, text = text, icon = C_Item.GetItemIconByID(ns.PictureItem(consumable)),
+      dots = #consumable.cost, dotColor = COST_COLORS[#consumable.cost],
+    }
+  end
+  return entries
+end
+
+-- Shows a cost as that many dots, none for None
+local function ShowCostDots(dots, cost)
+  for index, dot in ipairs(dots) do
+    dot:SetShown(cost ~= nil and index <= #cost)
+    if cost then dot:SetVertexColor(unpack(COST_COLORS[#cost])) end
   end
 end
 
--- A consumable's row: a line above it, its icon, name, note and cost, and a checkbox for
--- each context, added to boxes
-local function AddConsumable(card, index, consumable, boxes)
+-- A row of the Remind me table: a line above it, its type, the pull-down of its items, the
+-- pick's cost and a checkbox for each context. Group() is the spec group the page edits,
+-- and Rows() its rows. Returns its Refresh.
+local function AddConsumableRow(card, index, rowType, Rows, Group)
   local top = CONSUMABLE_TOP - (index - 1) * CONSUMABLE_ROW_HEIGHT
   local y = top - CONSUMABLE_ROW_HEIGHT / 2
   local line = UI.Fill(card, "ARTWORK", C.line)
   line:SetHeight(1)
   line:SetPoint("TOPLEFT", UI.CARD_PADDING, top)
   line:SetPoint("TOPRIGHT", -UI.CARD_PADDING, top)
+  local label = UI.Text(card, 12, C.dim)
+  label:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
+  label:SetText(rowType.name)
 
-  local icon = card:CreateTexture(nil, "ARTWORK")
-  icon:SetTexture(C_Item.GetItemIconByID(ns.PictureItem(consumable)))
-  icon:SetSize(18, 18)
-  icon:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
-  local name = UI.Text(card, 12)
-  name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
-  name:SetText(consumable.name)
-  local note = UI.Text(card, 11, C.faint)
-  note:SetPoint("LEFT", name, "RIGHT", 6, 0)
-  note:SetText(consumable.note or "")
-  AddCostDots(card, consumable.cost, y)
+  local dots = {}
+  for dot = 1, 3 do
+    dots[dot] = UI.Dot(card, 7, COST_COLORS[1])
+    dots[dot]:SetPoint("LEFT", card, "TOPLEFT", COST_X + (dot - 1) * 10, y)
+  end
+  local boxes = {}
+  local function ShowCostAndTicks()
+    local row = Rows()[index]
+    local consumable = ns.CONSUMABLES[row.item]
+    ShowCostDots(dots, consumable and consumable.cost)
+    for where, box in pairs(boxes) do box:SetChecked(row.contexts[where]) end
+  end
+
+  local entries = PickEntries(rowType)
+  local pick
+  pick = UI.Dropdown(card, PICK_WIDTH, function() return entries, Rows()[index].item or NONE end,
+    function(name)
+      ns.SetConsumablePick(Group(), index, name ~= NONE and name or nil)
+      pick.Refresh()
+      ShowCostAndTicks()
+    end)
+  pick:SetPoint("LEFT", card, "TOPLEFT", PICK_X, y)
 
   for _, where in ipairs(ns.CONTEXTS) do
-    local box = UI.Check(card, "", 14, function(checked) ns.SetConsumableWanted(consumable, where, checked) end)
+    local box = UI.Check(card, "", 14, function(checked) ns.SetConsumableWanted(Group(), index, where, checked) end)
     box:SetPoint("CENTER", card, "TOPLEFT", CONTEXT_X[where], y)
-    boxes[#boxes + 1] = { check = box, consumable = consumable, where = where }
+    boxes[where] = box
+  end
+
+  return function()
+    pick.Refresh()
+    ShowCostAndTicks()
   end
 end
 
--- The Consumables page: which consumables to be reminded of alone, in a party and in a raid
+-- The Consumables page: which spec's list it edits, then for each type of consumable the
+-- one to be reminded of, and where: alone, in a party and in a raid. Each spec group keeps
+-- its own list; the reminders follow the spec in use. It edits that one's until switched.
 local function CreateConsumablesPage(page)
+  local editing, activeShown   -- the spec group edited, and the one in use when last shown
+  local Refresh
+
+  local spec = UI.Card(page, "Spec", true)
+  UI.Stack(spec)
+  spec:SetHeight(CardHeight(1))
+  local specs = UI.Segmented(spec, { { 1, "" }, { 2, "" } }, SPEC_WIDTH, function(group)
+    editing = group
+    Refresh()
+  end)
+  AddRow(spec, 1, "Consumables for", specs, "each spec keeps its own")
+
   local card = UI.Card(page, "Remind me", true)
-  UI.Stack(card)
-  UI.Heading(card, "Consumable"):SetPoint("TOPLEFT", UI.CARD_PADDING, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "Type"):SetPoint("TOPLEFT", UI.CARD_PADDING, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "Use"):SetPoint("TOPLEFT", PICK_X, UI.CARD_CONTENT_TOP)
   UI.Heading(card, "Cost"):SetPoint("TOPLEFT", COST_X, UI.CARD_CONTENT_TOP)
   for where, x in pairs(CONTEXT_X) do
     UI.Heading(card, where):SetPoint("TOP", card, "TOPLEFT", x, UI.CARD_CONTENT_TOP)
   end
 
-  local boxes, count = {}, 0
-  for _, list in ipairs({ ns.BUFF_CONSUMABLES, ns.CARRIED_CONSUMABLES }) do
-    for _, consumable in ipairs(list) do
-      count = count + 1
-      AddConsumable(card, count, consumable, boxes)
-    end
+  local function Group() return editing end
+  local function Rows() return ns.ConsumableRowsFor(editing) end
+  local rowRefreshes = {}
+  for index, rowType in ipairs(ns.CONSUMABLE_ROWS) do
+    rowRefreshes[index] = AddConsumableRow(card, index, rowType, Rows, Group)
   end
-  card:SetHeight(-CONSUMABLE_TOP + count * CONSUMABLE_ROW_HEIGHT + 6)
+  card:SetHeight(-CONSUMABLE_TOP + #ns.CONSUMABLE_ROWS * CONSUMABLE_ROW_HEIGHT + 6)
 
   UI.Note(page, card):SetText("Solo is when you are alone, Group in a party, Raid in a raid. Untick a box to stop "
-    .. "the reminder there. Defaults keep the pricey ones to raids.")
+    .. "the reminder there. Set a row to None to drop it. An elixir picked twice reminds you once.")
 
-  return function()
-    for _, box in ipairs(boxes) do
-      box.check:SetChecked(ns.IsConsumableWanted(box.consumable, box.where, HealWallCharDB.consumables))
+  -- A character with one spec has no list to switch to, so the Spec card hides
+  function Refresh()
+    local active = ns.ActiveSpecGroup()
+    local hasTwoSpecs = GetNumSpecGroups() > 1
+    if active ~= activeShown or not hasTwoSpecs then
+      -- An open menu was for the list edited until now
+      if editing ~= active then UI.CloseDropdown() end
+      editing, activeShown = active, active
     end
+    spec:SetShown(hasTwoSpecs)
+    UI.Stack(card, hasTwoSpecs and spec or nil)
+
+    local names = ns.SpecGroupNames()
+    for group = 1, 2 do specs.SetLabel(group, names[group] .. (group == active and " · in use" or "")) end
+    specs.ShowChosen(editing)
+    card.chipText:SetText("Only " .. UnitName("player") .. (hasTwoSpecs and (" · " .. names[editing]) or ""))
+    for _, RefreshRow in ipairs(rowRefreshes) do RefreshRow() end
   end
+  return Refresh
 end
 
 -- Esc > Options > AddOns > HealWall: a pointer to the window, and a button that opens it

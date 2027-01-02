@@ -118,7 +118,8 @@ function UI.Dot(parent, size, color)
 end
 
 -- A panel headed with its name, and on the right a chip saying whose settings it holds:
--- every character's, or only this one's, in the accent
+-- every character's, or only this one's, in the accent. chipText is the chip's text, for a
+-- page to say more, such as which spec.
 function UI.Card(parent, heading, forCharacter)
   local card = UI.Panel(parent, C.panel)
   UI.Heading(card, heading):SetPoint("TOPLEFT", UI.CARD_PADDING, -12)
@@ -126,6 +127,7 @@ function UI.Card(parent, heading, forCharacter)
   local chip = UI.Text(card, 10, forCharacter and C.accent or C.dim)
   chip:SetPoint("TOPRIGHT", -UI.CARD_PADDING - 7, -12)
   chip:SetText(forCharacter and ("Only " .. UnitName("player")) or "All characters")
+  card.chipText = chip
   local chipFill = UI.Fill(card, "BACKGROUND", C.bg)
   chipFill:SetDrawLayer("BACKGROUND", 1)   -- over the card's fill, under the borders
   chipFill:SetPoint("TOPLEFT", chip, -7, 3)
@@ -269,6 +271,7 @@ end
 local DROPDOWN_HEIGHT = 22
 local ITEM_HEIGHT, HEADER_HEIGHT, SEPARATOR_HEIGHT = 20, 16, 7
 local LIST_MAX_HEIGHT, LIST_PADDING = 400, 3
+local MAX_DOTS = 3   -- on a choice's right, such as a cost
 local ARROW = "Interface\\Buttons\\Arrow-Down-Up"
 
 -- The open dropdown's list. There is one, so only one list is ever open.
@@ -292,6 +295,11 @@ local function CloseList()
   list:UnregisterEvent("GLOBAL_MOUSE_DOWN")
   list:Hide()
   ShowDropdownState(owner)
+end
+
+-- Closes the open dropdown's list, if one is open, such as when what it picks for changes
+function UI.CloseDropdown()
+  CloseList()
 end
 
 -- Scrolls the list's content to offset pixels down, with a thin thumb on the right while
@@ -328,6 +336,11 @@ local function CreateListItem()
   item.line:SetHeight(1)
   item.line:SetPoint("LEFT", 6, 0)
   item.line:SetPoint("RIGHT", -6, 0)
+  item.dots = {}
+  for index = 1, MAX_DOTS do
+    item.dots[index] = UI.Dot(item, 7, C.dim)
+    item.dots[index]:SetPoint("RIGHT", -10 - (MAX_DOTS - index) * 10, 0)
+  end
   item:SetScript("OnClick", function(self)
     local owner = list.owner
     CloseList()
@@ -347,6 +360,12 @@ local function ShowListItem(item, entry, selected)
   item.marker:SetShown(isChoice and selected)
   item.icon:SetShown(entry.icon ~= nil)
   item.icon:SetTexture(entry.icon)
+  local dots = entry.dots or 0
+  for index, dot in ipairs(item.dots) do
+    local shown = index > MAX_DOTS - dots   -- right-aligned
+    dot:SetShown(shown)
+    if shown then Paint(dot, entry.dotColor) end
+  end
 
   item.label:ClearAllPoints()
   if entry.icon then item.label:SetPoint("LEFT", item.icon, "RIGHT", 7, 0) else item.label:SetPoint("LEFT", 9, 0) end
@@ -416,7 +435,8 @@ local function OpenList(dropdown)
 end
 
 -- A flat button that opens a list of choices under it. Entries() returns the list, each
--- { value, text, icon } for a choice, { separator = true } or { header = text }, and the
+-- { value, text, icon, dots, dotColor } for a choice, with up to three dots on its right,
+-- { separator = true } or { header = text }, and the
 -- value chosen now, then the text to show when no entry has that value. Picking a choice
 -- closes the list and calls onSelect with its value. Refresh shows the chosen entry's icon
 -- and text on the button.
