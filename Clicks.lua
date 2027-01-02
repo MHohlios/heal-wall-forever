@@ -137,5 +137,6 @@ function ns.SetUpClicks()
     if specGroup ~= previousGroup then ns.HideBindingsPopups() end
     ns.RefreshSettings("Clicks")
     ns.RefreshSettings("Consumables")   -- it marks the spec in use
+    ns.RefreshSettings("Alerts")        -- so does this, and it lists the spells I know
   end)
 end

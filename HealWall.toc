@@ -13,6 +13,7 @@ Bindings.lua
 Auras.lua
 Buffs.lua
 Consumables.lua
+Alerts.lua
 BarAuras.lua
 MissingBuffs.lua
 ConsumableRow.lua
@@ -21,6 +22,7 @@ Frames.lua
 Clicks.lua
 ClickTooltip.lua
 UIKit.lua
+SpellAlerts.lua
 Perf.lua
 SettingsWindow.lua
 Settings.lua

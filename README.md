@@ -11,7 +11,7 @@ them. While you hover, a tooltip beside the frame, or where the game puts its ow
 gives the player's level, class and zone, their health and mana as numbers and a percentage, and lists what each click does, highlighting the
 modifier you hold. `/healwall`, or the
 "HW" button on the minimap, opens HealWall's own settings window, with pages for the Frame (lock,
-the click tooltip and where it goes, the raid groups' side and layout, and scale), Clicks, Buffs and Consumables. Each card in it
+the click tooltip and where it goes, the raid groups' side and layout, and scale), Clicks, Buffs, Consumables and Alerts. Each card in it
 says whether it applies to all your characters or only this one, and the footer says whether
 changes apply now or once combat ends. `/healwall perf` prints HealWall's own time a frame from
 the game's add-on profiler (now, this session and the last boss fight), its slowest frame and
@@ -119,6 +119,17 @@ beside it. An elixir picked twice reminds you once. Each spec keeps its own list
 character: the reminders follow the spec you're in, and "Consumables for" at the top picks
 which spec's list you're editing. By default both specs remind you of food everywhere, mana
 potions in groups and raids, and the pricier elixirs, rum and mana oil only in raids.
+
+Priests can ask for spell alerts. As a spell you cast comes off cooldown, "Prayer of Mending
+ready" shows with its icon a little above the middle of the screen for 2 seconds, with a
+sound. On the Alerts page, "+ Add a spell" adds one of the spells you know with a cooldown;
+each row has a pull-down for the spell and one for the sound (None, Chime, Raid warning,
+Ready check or Alarm, played even with effects turned down), and "In combat only", ticked
+at first. "Show a test alert" shows one. Each spec keeps its own list, for this character,
+and "Alerts for" picks which you're editing. Each cooldown alerts once; cast the spell
+again for the next. In combat the game hides cooldowns from add-ons, so HealWall counts from
+your cast: if something resets a cooldown early in combat, the alert still comes at the
+usual time.
 
 ## Install
 

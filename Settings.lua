@@ -1,8 +1,8 @@
 -- HealWall: the settings window's pages, and the short page under Esc > Options > AddOns >
 -- HealWall that opens it. The pages are Frame, Clicks (BindingsScreen.lua), Buffs for a
--- class with buffs to keep up, and Consumables. Each card says whose settings it changes:
--- the frame's and the buff button's size are shared by every character; the rest are only
--- this character's.
+-- class with buffs to keep up, Consumables, and Alerts for a Priest. Each card says whose
+-- settings it changes: the frame's and the buff button's size are shared by every
+-- character; the rest are only this character's.
 local _, ns = ...
 local UI = ns.UI
 local C = UI.COLORS
@@ -299,43 +299,26 @@ local function AddConsumableRow(card, index, rowType, Rows, Group)
   end
 end
 
--- The Consumables page: which spec's list it edits, then for each type of consumable the
--- one to be reminded of, and where: alone, in a party and in a raid. Each spec group keeps
--- its own list; the reminders follow the spec in use. It edits that one's until switched.
-local function CreateConsumablesPage(page)
+-- A Spec card at the top of a page whose lists are per spec group, labelled as label, with
+-- a switch for which group's list the page edits, marking the one in use. It edits that
+-- one's until switched, and again when the spec in use changes. Switching calls
+-- onSwitch(). Returns Editing(), the group edited, and Refresh(card), which shows the
+-- specs and stacks card, the page's next card, under it. A character with one spec has no
+-- list to switch to, so the card hides; Refresh then returns nil, else the edited spec's
+-- name.
+local function AddSpecCard(page, label, onSwitch)
   local editing, activeShown   -- the spec group edited, and the one in use when last shown
-  local Refresh
-
   local spec = UI.Card(page, "Spec", true)
   UI.Stack(spec)
   spec:SetHeight(CardHeight(1))
   local specs = UI.Segmented(spec, { { 1, "" }, { 2, "" } }, SPEC_WIDTH, function(group)
     editing = group
-    Refresh()
+    onSwitch()
   end)
-  AddRow(spec, 1, "Consumables for", specs, "each spec keeps its own")
+  AddRow(spec, 1, label, specs, "each spec keeps its own")
 
-  local card = UI.Card(page, "Remind me", true)
-  UI.Heading(card, "Type"):SetPoint("TOPLEFT", UI.CARD_PADDING, UI.CARD_CONTENT_TOP)
-  UI.Heading(card, "Use"):SetPoint("TOPLEFT", PICK_X, UI.CARD_CONTENT_TOP)
-  UI.Heading(card, "Cost"):SetPoint("TOPLEFT", COST_X, UI.CARD_CONTENT_TOP)
-  for where, x in pairs(CONTEXT_X) do
-    UI.Heading(card, where):SetPoint("TOP", card, "TOPLEFT", x, UI.CARD_CONTENT_TOP)
-  end
-
-  local function Group() return editing end
-  local function Rows() return ns.ConsumableRowsFor(editing) end
-  local rowRefreshes = {}
-  for index, rowType in ipairs(ns.CONSUMABLE_ROWS) do
-    rowRefreshes[index] = AddConsumableRow(card, index, rowType, Rows, Group)
-  end
-  card:SetHeight(-CONSUMABLE_TOP + #ns.CONSUMABLE_ROWS * CONSUMABLE_ROW_HEIGHT + 6)
-
-  UI.Note(page, card):SetText("Solo is when you are alone, Group in a party, Raid in a raid. Untick a box to stop "
-    .. "the reminder there. Set a row to None to drop it. An elixir picked twice reminds you once.")
-
-  -- A character with one spec has no list to switch to, so the Spec card hides
-  function Refresh()
+  local function Editing() return editing end
+  local function Refresh(card)
     local active = ns.ActiveSpecGroup()
     local hasTwoSpecs = GetNumSpecGroups() > 1
     if active ~= activeShown or not hasTwoSpecs then
@@ -349,8 +332,166 @@ local function CreateConsumablesPage(page)
     local names = ns.SpecGroupNames()
     for group = 1, 2 do specs.SetLabel(group, names[group] .. (group == active and " · in use" or "")) end
     specs.ShowChosen(editing)
-    card.chipText:SetText("Only " .. UnitName("player") .. (hasTwoSpecs and (" · " .. names[editing]) or ""))
+    return hasTwoSpecs and names[editing] or nil
+  end
+  return Editing, Refresh
+end
+
+-- Says on a card's chip that it holds this character's settings, for this spec if named
+local function ShowCharacterChip(card, specName)
+  card.chipText:SetText("Only " .. UnitName("player") .. (specName and (" · " .. specName) or ""))
+end
+
+-- The Consumables page: which spec's list it edits, then for each type of consumable the
+-- one to be reminded of, and where: alone, in a party and in a raid. Each spec group keeps
+-- its own list; the reminders follow the spec in use.
+local function CreateConsumablesPage(page)
+  local Refresh
+  local Editing, RefreshSpecs = AddSpecCard(page, "Consumables for", function() Refresh() end)
+
+  local card = UI.Card(page, "Remind me", true)
+  UI.Heading(card, "Type"):SetPoint("TOPLEFT", UI.CARD_PADDING, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "Use"):SetPoint("TOPLEFT", PICK_X, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "Cost"):SetPoint("TOPLEFT", COST_X, UI.CARD_CONTENT_TOP)
+  for where, x in pairs(CONTEXT_X) do
+    UI.Heading(card, where):SetPoint("TOP", card, "TOPLEFT", x, UI.CARD_CONTENT_TOP)
+  end
+
+  local function Rows() return ns.ConsumableRowsFor(Editing()) end
+  local rowRefreshes = {}
+  for index, rowType in ipairs(ns.CONSUMABLE_ROWS) do
+    rowRefreshes[index] = AddConsumableRow(card, index, rowType, Rows, Editing)
+  end
+  card:SetHeight(-CONSUMABLE_TOP + #ns.CONSUMABLE_ROWS * CONSUMABLE_ROW_HEIGHT + 6)
+
+  UI.Note(page, card):SetText("Solo is when you are alone, Group in a party, Raid in a raid. Untick a box to stop "
+    .. "the reminder there. Set a row to None to drop it. An elixir picked twice reminds you once.")
+
+  function Refresh()
+    ShowCharacterChip(card, RefreshSpecs(card))
     for _, RefreshRow in ipairs(rowRefreshes) do RefreshRow() end
+  end
+  return Refresh
+end
+
+-- The When a spell is ready table's columns: where each pull-down starts, the centre of the
+-- In combat only box, and where the remove cross is
+local SOUND_X, SPELL_WIDTH, SOUND_WIDTH = 236, 206, 120
+local COMBAT_ONLY_X, REMOVE_X = 420, 490
+local ALERT_ROW_HEIGHT, ALERT_TOP = 28, -50
+
+-- A spell's pull-down choices: the spells I know with a cooldown, the row's own even if I
+-- no longer know it, and none another row watches
+local function AlertSpellEntries(rows, index)
+  local own = rows[index].spell
+  local taken = {}
+  for other, row in ipairs(rows) do
+    if other ~= index then taken[row.spell] = true end
+  end
+  local entries, isOwnListed = {}, false
+  for _, spell in ipairs(ns.KnownAlertSpellsNow()) do
+    if not taken[spell.name] then
+      entries[#entries + 1] = { value = spell.name, text = spell.name, icon = C_Spell.GetSpellTexture(spell.ranks[1]) }
+      isOwnListed = isOwnListed or spell.name == own
+    end
+  end
+  if not isOwnListed then
+    local spell = ns.ALERT_SPELL_NAMED[own]
+    table.insert(entries, 1, { value = own, text = own, icon = C_Spell.GetSpellTexture(spell.ranks[1]) })
+  end
+  return entries, own
+end
+
+local SOUND_ENTRIES = { { value = NONE, text = "None" } }
+for _, sound in ipairs(ns.ALERT_SOUNDS) do
+  SOUND_ENTRIES[#SOUND_ENTRIES + 1] = { value = sound.key, text = sound.name }
+end
+
+-- A row of the When a spell is ready table, for the index'th row of Rows(), the list of the
+-- spec group Group() the page edits: a line above it, its spell's and sound's pull-downs,
+-- the In combat only box and a cross that removes it. Changed() shows the list again.
+-- Returns its Show(shown).
+local function AddAlertRow(card, index, Rows, Group, Changed)
+  local top = ALERT_TOP - (index - 1) * ALERT_ROW_HEIGHT
+  local y = top - ALERT_ROW_HEIGHT / 2
+  local line = UI.Fill(card, "ARTWORK", C.line)
+  line:SetHeight(1)
+  line:SetPoint("TOPLEFT", UI.CARD_PADDING, top)
+  line:SetPoint("TOPRIGHT", -UI.CARD_PADDING, top)
+
+  local spell = UI.Dropdown(card, SPELL_WIDTH, function() return AlertSpellEntries(Rows(), index) end, function(name)
+    ns.SetAlert(Group(), index, "spell", name)
+    Changed()
+  end)
+  spell:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, y)
+  local sound = UI.Dropdown(card, SOUND_WIDTH, function() return SOUND_ENTRIES, Rows()[index].sound or NONE end,
+    function(key)
+      ns.SetAlert(Group(), index, "sound", key ~= NONE and key or nil)
+      Changed()
+    end)
+  sound:SetPoint("LEFT", card, "TOPLEFT", SOUND_X, y)
+  local combatOnly = UI.Check(card, "", 14, function(checked) ns.SetAlert(Group(), index, "combatOnly", checked) end)
+  combatOnly:SetPoint("CENTER", card, "TOPLEFT", COMBAT_ONLY_X, y)
+  local remove = UI.Button(card, "x", 14, function()
+    ns.RemoveAlert(Group(), index)
+    Changed()
+  end)
+  remove:SetPoint("LEFT", card, "TOPLEFT", REMOVE_X, y)
+
+  local parts = { line, spell, sound, combatOnly, remove }
+  return function(shown)
+    for _, part in ipairs(parts) do part:SetShown(shown) end
+    if not shown then return end
+    spell.Refresh()
+    sound.Refresh()
+    combatOnly:SetChecked(Rows()[index].combatOnly)
+  end
+end
+
+-- The Alerts page: which spec's list it edits, then the spells to be told of as they come
+-- off cooldown, each with a sound and whether only in combat, and a test alert. Each spec
+-- group keeps its own list; the alerts follow the spec in use.
+local function CreateAlertsPage(page)
+  local Refresh
+  local Editing, RefreshSpecs = AddSpecCard(page, "Alerts for", function() Refresh() end)
+
+  local card = UI.Card(page, "When a spell is ready", true)
+  UI.Heading(card, "Spell"):SetPoint("TOPLEFT", UI.CARD_PADDING, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "Sound"):SetPoint("TOPLEFT", SOUND_X, UI.CARD_CONTENT_TOP)
+  UI.Heading(card, "In combat only"):SetPoint("TOP", card, "TOPLEFT", COMBAT_ONLY_X, UI.CARD_CONTENT_TOP)
+
+  local function Rows() return ns.AlertRowsFor(Editing()) end
+  local function Changed() Refresh() end
+  local add = UI.RaisedButton(card, "+ Add a spell", 100, function()
+    ns.AddAlert(Editing())
+    Refresh()
+  end)
+  local addHint = UI.Text(card, 11, C.faint)
+  addHint:SetPoint("LEFT", add, "RIGHT", 10, 0)
+  local rowShows = {}   -- made as the list first grows to them
+
+  local show = UI.Card(page, "Show", false)
+  UI.Stack(show, card)
+  show:SetHeight(CardHeight(1))
+  local test = UI.RaisedButton(show, "Show a test alert", 130, function() ns.ShowTestAlert(Editing()) end)
+  AddRow(show, 1, "Test", test, "in the middle of the screen")
+  UI.Note(page, show):SetText("An alert shows for 2 seconds as a spell you cast comes off cooldown, and once only: "
+    .. "cast it again for the next. In combat the game hides cooldowns, so HealWall counts from your cast, and a "
+    .. "cooldown reset early still alerts at the usual time.")
+
+  function Refresh()
+    ShowCharacterChip(card, RefreshSpecs(card))
+    local rows = Rows()
+    for index = #rowShows + 1, #rows do rowShows[index] = AddAlertRow(card, index, Rows, Editing, Changed) end
+    for index, ShowRow in ipairs(rowShows) do ShowRow(index <= #rows) end
+
+    local addY = ALERT_TOP - #rows * ALERT_ROW_HEIGHT - ALERT_ROW_HEIGHT / 2
+    add:SetPoint("LEFT", card, "TOPLEFT", UI.CARD_PADDING, addY)
+    local canAdd = ns.NextAlertSpell(rows, ns.KnownAlertSpellsNow()) ~= nil
+    add:SetShown(canAdd)
+    addHint:SetText(canAdd and "Lists your spells that have a cooldown"
+      or "Every spell you know with a cooldown is here")
+    card:SetHeight(-ALERT_TOP + (#rows + 1) * ALERT_ROW_HEIGHT + 6)
   end
   return Refresh
 end
@@ -393,6 +534,10 @@ function ns.CreateSettings()
     }
   end
   pages[#pages + 1] = { name = "Consumables", color = { 0.604, 0.290, 0.227 }, Create = CreateConsumablesPage }
+  -- Every spell an alert can watch is a priest's
+  if select(2, UnitClass("player")) == "PRIEST" then
+    pages[#pages + 1] = { name = "Alerts", color = { 0.722, 0.525, 0.165 }, Create = CreateAlertsPage }
+  end
   ns.CreateSettingsWindow(pages)
   CreateOptionsPage()
 end

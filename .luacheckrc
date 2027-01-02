@@ -27,7 +27,7 @@ read_globals = {
   "UISpecialFrames", "HideUIPanel", "SettingsPanel", "STANDARD_TEXT_FONT", "BreakUpLargeNumbers",
   "GameTooltipDefaultContainer", "GetRealZoneText", "C_Map", "UnitCreatureFamily", "UnitCreatureType",
   "UnitPowerType", "UnitHealthPercent", "UnitPowerPercent", "CurveConstants", "hooksecurefunc",
-  "C_AddOnProfiler",
+  "C_AddOnProfiler", "PlaySound",
 }
 
 files["spec/"] = { std = "+busted" }
